@@ -21,7 +21,7 @@ class FinanceHrdSyncPage extends Page
     protected static ?string $navigationGroup = 'Finance';
     protected static ?int $navigationSort = 9;
     protected static ?string $navigationLabel = 'Sinkronisasi Finance & HRD';
-    protected static ?string $title = 'Command Center — Sinkronisasi Finance ↔ HRD';
+    protected static ?string $title = 'Sinkronisasi Finance & HRD';
     protected static string $view = 'filament.admin.pages.finance-hrd-sync-page';
 
     public string $selectedPeriode = '';
@@ -29,6 +29,11 @@ class FinanceHrdSyncPage extends Page
     public function getMaxContentWidth(): MaxWidth
     {
         return MaxWidth::Full;
+    }
+
+    public function getSubheading(): ?string
+    {
+        return 'Rekonsiliasi payroll, borongan, NPB, BPJS, kasbon karyawan, dan alokasi COA Cost Center secara real-time';
     }
 
     public static function getNavigationBadge(): ?string
@@ -62,9 +67,12 @@ class FinanceHrdSyncPage extends Page
     protected static function getCashBankOptions(): array
     {
         return MasterCOA::where(function ($q) {
-            $q->where('kode_akun', 'like', '111%')
+            $q->where('kode_akun', 'like', '101%')
+                ->orWhere('kode_akun', 'like', '111%')
                 ->orWhere('account_class', 'like', '%Bank%')
-                ->orWhere('account_class', 'like', '%Cash%');
+                ->orWhere('account_class', 'like', '%Cash%')
+                ->orWhere('nama_akun', 'like', '%KAS%')
+                ->orWhere('nama_akun', 'like', '%BANK%');
         })
             ->orderBy('kode_akun')
             ->get()
@@ -78,7 +86,8 @@ class FinanceHrdSyncPage extends Page
             Actions\Action::make('syncToNpb')
                 ->label('Sinkron ke NPB')
                 ->icon('heroicon-o-document-currency-dollar')
-                ->color('primary')
+                ->color('gray')
+                ->outlined()
                 ->modalHeading('Sinkronkan Anggaran Gaji, BPJS & Borongan HRD ke NPB')
                 ->modalDescription('Otomatis memperbarui atau menambahkan pos Gaji Karyawan, BPJS Ketenagakerjaan (2% + 3,7%), dan Upah Borongan ke Nota Pengajuan Biaya (NPB).')
                 ->form([
@@ -120,65 +129,13 @@ class FinanceHrdSyncPage extends Page
                     }
                 }),
 
-            Actions\Action::make('batchPay')
-                ->label('Bayar & Posting GL Massal')
-                ->icon('heroicon-o-banknotes')
-                ->color('success')
-                ->modalHeading('Pembayaran & Posting Jurnal Multi-Line PSAK Massal')
-                ->modalDescription('Membayar seluruh slip gaji periode terpilih sekaligus membentuk jurnal seimbang: DEBIT Beban Gaji (per Cost Center) + BPJS Perusahaan (6502) vs KREDIT Bank (THP) + Piutang Karyawan (1131) + BPJS Terutang (2133).')
-                ->form([
-                    Forms\Components\Select::make('account_kas_id')
-                        ->label('Rekening Kas / Bank Pembayar (111x)')
-                        ->options(fn () => self::getCashBankOptions())
-                        ->default(fn () => HrPayrollSetting::first()?->default_account_kas_id)
-                        ->searchable()
-                        ->required(),
-
-                    Forms\Components\Select::make('metode_pembayaran')
-                        ->label('Metode Pembayaran')
-                        ->options([
-                            'Transfer Bank' => 'Transfer Bank',
-                            'Tunai'         => 'Tunai (Kas)',
-                        ])
-                        ->default('Transfer Bank')
-                        ->required(),
-
-                    Forms\Components\Toggle::make('post_to_ledger')
-                        ->label('Posting Jurnal Multi-Line ke Buku Besar (GL)')
-                        ->helperText('Aktifkan untuk mencatat otomatis Beban Gaji, BPJS PT, Kasbon (1131), dan BPJS Terutang (2133). Matikan jika pembayaran sudah diimpor lewat mutasi bank agar kas tidak dobel.')
-                        ->default(true),
-
-                    Forms\Components\Toggle::make('include_borongan')
-                        ->label('Ikutkan Batch Payroll Borongan Periode Ini')
-                        ->default(true),
-                ])
-                ->action(function (array $data) {
-                    try {
-                        $res = app(FinanceHrdSyncService::class)->batchApproveAndPayPeriod(
-                            $this->selectedPeriode,
-                            (int) $data['account_kas_id'],
-                            $data['metode_pembayaran'],
-                            (bool) ($data['post_to_ledger'] ?? true),
-                            (bool) ($data['include_borongan'] ?? false)
-                        );
-
-                        Notification::make()
-                            ->title('Pembayaran Massal Selesai!')
-                            ->body("Periode {$res['periode']}: {$res['paid_slips']} slip dibayar, {$res['reposted_slips']} slip di-sync ulang ke GL, {$res['paid_borongan']} batch borongan dibayar. Total Kas THP: Rp " . number_format($res['total_cash'], 0, ',', '.'))
-                            ->success()
-                            ->duration(9000)
-                            ->send();
-                    } catch (\Throwable $e) {
-                        Notification::make()->title('Gagal Bayar Massal')->body($e->getMessage())->danger()->send();
-                    }
-                }),
-
             Actions\Action::make('remitBpjs')
-                ->label('Setor BPJS ke GL')
+                ->label('Setor BPJS')
                 ->icon('heroicon-o-shield-check')
-                ->color('warning')
+                ->color('gray')
+                ->outlined()
                 ->modalHeading('Catat Penyetoran Iuran BPJS Ketenagakerjaan & Kesehatan')
-                ->modalDescription('Membentuk jurnal penyetoran: DEBIT Kewajiban BPJS Terutang (2133) / KREDIT Kas atau Bank (111x).')
+                ->modalDescription('Membentuk jurnal penyetoran: DEBIT Kewajiban BPJS Terutang / KREDIT Kas atau Bank.')
                 ->form([
                     Forms\Components\TextInput::make('nominal')
                         ->label('Nominal Disetorkan ke BPJS (Rp)')
@@ -188,7 +145,7 @@ class FinanceHrdSyncPage extends Page
                         ->required(),
 
                     Forms\Components\Select::make('account_kas_id')
-                        ->label('Rekening Bank / Kas Pembayar (111x)')
+                        ->label('Rekening Kas / Bank Pembayar')
                         ->options(fn () => self::getCashBankOptions())
                         ->default(fn () => HrPayrollSetting::first()?->default_account_kas_id)
                         ->searchable()
@@ -215,7 +172,7 @@ class FinanceHrdSyncPage extends Page
                         );
                         Notification::make()
                             ->title('Penyetoran BPJS Tercatat di Buku Besar!')
-                            ->body('DEBIT 2133 BPJS Terutang / KREDIT Bank sebesar Rp ' . number_format($nom, 0, ',', '.'))
+                            ->body('DEBIT BPJS Terutang / KREDIT Bank sebesar Rp ' . number_format($nom, 0, ',', '.'))
                             ->success()
                             ->send();
                     } catch (\Throwable $e) {
@@ -224,11 +181,65 @@ class FinanceHrdSyncPage extends Page
                 }),
 
             Actions\Action::make('previewRekapPdf')
-                ->label('PDF Rekap Payroll')
+                ->label('PDF Rekap')
                 ->icon('heroicon-o-printer')
                 ->color('gray')
+                ->outlined()
                 ->url(fn () => route('hrd.rekap-payroll.preview', ['periode' => $this->selectedPeriode]))
                 ->openUrlInNewTab(),
+
+            Actions\Action::make('batchPay')
+                ->label('Bayar & Posting GL')
+                ->icon('heroicon-o-banknotes')
+                ->color('primary')
+                ->modalHeading('Pembayaran & Posting Jurnal Multi-Line PSAK Massal')
+                ->modalDescription('Membayar seluruh slip gaji periode terpilih sekaligus membentuk jurnal seimbang: DEBIT Beban Gaji (per Cost Center) + BPJS Perusahaan vs KREDIT Bank (THP) + Piutang Karyawan + BPJS Terutang.')
+                ->form([
+                    Forms\Components\Select::make('account_kas_id')
+                        ->label('Rekening Kas / Bank Pembayar')
+                        ->options(fn () => self::getCashBankOptions())
+                        ->default(fn () => HrPayrollSetting::first()?->default_account_kas_id)
+                        ->searchable()
+                        ->required(),
+
+                    Forms\Components\Select::make('metode_pembayaran')
+                        ->label('Metode Pembayaran')
+                        ->options([
+                            'Transfer Bank' => 'Transfer Bank',
+                            'Tunai'         => 'Tunai (Kas)',
+                        ])
+                        ->default('Transfer Bank')
+                        ->required(),
+
+                    Forms\Components\Toggle::make('post_to_ledger')
+                        ->label('Posting Jurnal Multi-Line ke Buku Besar (GL)')
+                        ->helperText('Aktifkan untuk mencatat otomatis Beban Gaji, BPJS PT, Kasbon, dan BPJS Terutang. Matikan jika pembayaran sudah diimpor lewat mutasi bank agar kas tidak dobel.')
+                        ->default(true),
+
+                    Forms\Components\Toggle::make('include_borongan')
+                        ->label('Ikutkan Batch Payroll Borongan Periode Ini')
+                        ->default(true),
+                ])
+                ->action(function (array $data) {
+                    try {
+                        $res = app(FinanceHrdSyncService::class)->batchApproveAndPayPeriod(
+                            $this->selectedPeriode,
+                            (int) $data['account_kas_id'],
+                            $data['metode_pembayaran'],
+                            (bool) ($data['post_to_ledger'] ?? true),
+                            (bool) ($data['include_borongan'] ?? false)
+                        );
+
+                        Notification::make()
+                            ->title('Pembayaran Massal Selesai!')
+                            ->body("Periode {$res['periode']}: {$res['paid_slips']} slip dibayar, {$res['reposted_slips']} slip di-sync ulang ke GL, {$res['paid_borongan']} batch borongan dibayar. Total Kas THP: Rp " . number_format($res['total_cash'], 0, ',', '.'))
+                            ->success()
+                            ->duration(9000)
+                            ->send();
+                    } catch (\Throwable $e) {
+                        Notification::make()->title('Gagal Bayar Massal')->body($e->getMessage())->danger()->send();
+                    }
+                }),
         ];
     }
 }
