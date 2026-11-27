@@ -2,843 +2,839 @@
     @php
         $data = $this->ledgerData;
         $fmt = fn ($val, $dec = 0) => 'Rp ' . number_format((float) $val, $dec, ',', '.');
+        $afm = $data['account_filter_meta'] ?? null;
+        $hasActiveFilter = $this->selectedCoaId !== '' || $this->selectedRefType !== '' || trim($this->searchQuery) !== '';
     @endphp
 
     <style>
-        .ttc-gl-wrap {
+        .gl-page {
+            --gl-surface: #ffffff;
+            --gl-surface-subtle: #f8fafc;
+            --gl-border: #e5e7eb;
+            --gl-border-subtle: #f1f5f9;
+            --gl-text: #0f172a;
+            --gl-text-secondary: #475569;
+            --gl-text-muted: #64748b;
+            --gl-hover: #f8fafc;
+            --gl-chip-bg: #f1f5f9;
+            --gl-chip-fg: #334155;
+            --gl-chip-border: #e2e8f0;
+            --gl-blue: #2563eb;
+            --gl-violet: #7c3aed;
+            --gl-emerald: #059669;
+            --gl-amber: #d97706;
+            --gl-rose: #e11d48;
+            --gl-b-blue-bg: #eff6ff;
+            --gl-b-blue-fg: #1d4ed8;
+            --gl-b-violet-bg: #f5f3ff;
+            --gl-b-violet-fg: #6d28d9;
+            --gl-b-emerald-bg: #ecfdf5;
+            --gl-b-emerald-fg: #047857;
+            --gl-b-amber-bg: #fffbeb;
+            --gl-b-amber-fg: #b45309;
+            --gl-b-rose-bg: #fef2f2;
+            --gl-b-rose-fg: #b91c1c;
+            --gl-b-gray-bg: #f1f5f9;
+            --gl-b-gray-fg: #475569;
+
             display: flex;
             flex-direction: column;
-            gap: 22px;
-            font-family: 'Inter', system-ui, -apple-system, sans-serif;
-            color: #0f172a;
-        }
-        .dark .ttc-gl-wrap { color: #f1f5f9; }
-
-        .ttc-card {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 16px;
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-            overflow: hidden;
-        }
-        .dark .ttc-card {
-            background: #111827;
-            border-color: #1f2937;
+            gap: 18px;
+            color: var(--gl-text);
         }
 
-        .ttc-hero {
-            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #1e1b4b 100%);
-            color: #ffffff;
-            padding: 22px 28px;
+        .dark .gl-page {
+            --gl-surface: #18181b;
+            --gl-surface-subtle: rgba(255, 255, 255, 0.03);
+            --gl-border: rgba(255, 255, 255, 0.09);
+            --gl-border-subtle: rgba(255, 255, 255, 0.06);
+            --gl-text: #f8fafc;
+            --gl-text-secondary: #cbd5e1;
+            --gl-text-muted: #94a3b8;
+            --gl-hover: rgba(255, 255, 255, 0.03);
+            --gl-chip-bg: rgba(255, 255, 255, 0.06);
+            --gl-chip-fg: #e2e8f0;
+            --gl-chip-border: rgba(255, 255, 255, 0.1);
+            --gl-blue: #60a5fa;
+            --gl-violet: #a78bfa;
+            --gl-emerald: #34d399;
+            --gl-amber: #fbbf24;
+            --gl-rose: #fb7185;
+            --gl-b-blue-bg: rgba(59, 130, 246, 0.14);
+            --gl-b-blue-fg: #93c5fd;
+            --gl-b-violet-bg: rgba(139, 92, 246, 0.15);
+            --gl-b-violet-fg: #c4b5fd;
+            --gl-b-emerald-bg: rgba(16, 185, 129, 0.14);
+            --gl-b-emerald-fg: #6ee7b7;
+            --gl-b-amber-bg: rgba(245, 158, 11, 0.14);
+            --gl-b-amber-fg: #fcd34d;
+            --gl-b-rose-bg: rgba(244, 63, 94, 0.14);
+            --gl-b-rose-fg: #fda4af;
+            --gl-b-gray-bg: rgba(255, 255, 255, 0.07);
+            --gl-b-gray-fg: #cbd5e1;
+        }
+
+        /* Filter Bar */
+        .gl-filter-card {
+            background: var(--gl-surface);
+            border: 1px solid var(--gl-border);
+            border-radius: 12px;
+            padding: 16px 18px;
             display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 16px;
-        }
-        .ttc-badge-amber {
-            display: inline-block;
-            background: #f59e0b;
-            color: #0f172a;
-            font-size: 11px;
-            font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 0.06em;
-            padding: 4px 12px;
-            border-radius: 999px;
-        }
-        .ttc-hero-sub {
-            font-size: 13px;
-            color: #bfdbfe;
-            font-weight: 500;
-            margin-left: 8px;
-        }
-        .ttc-hero-title {
-            font-size: 20px;
-            font-weight: 800;
-            color: #ffffff;
-            margin-top: 8px;
-            letter-spacing: -0.01em;
-        }
-
-        .ttc-btn-group {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            flex-wrap: wrap;
-        }
-        .ttc-btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 9px 16px;
-            border-radius: 10px;
-            font-size: 12px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            text-decoration: none;
-            white-space: nowrap;
-            transition: all 0.15s ease;
-            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
-        }
-        .ttc-btn-blue { background: #2563eb; color: #ffffff; }
-        .ttc-btn-blue:hover { background: #1d4ed8; }
-        .ttc-btn-amber { background: #f59e0b; color: #0f172a; }
-        .ttc-btn-amber:hover { background: #fbbf24; }
-        .ttc-btn-emerald { background: #10b981; color: #052e16; }
-        .ttc-btn-emerald:hover { background: #34d399; }
-        .ttc-btn-indigo { background: #4f46e5; color: #ffffff; }
-        .ttc-btn-indigo:hover { background: #4338ca; }
-
-        @media print {
-            @page {
-                size: A4 landscape;
-                margin: 8mm 8mm;
-            }
-            /* Reset dark mode to pure black-on-white so print is never blank */
-            *, .dark *, .dark {
-                color: #0f172a !important;
-                background-color: transparent !important;
-                box-shadow: none !important;
-                text-shadow: none !important;
-            }
-            html, body, .fi-body, .fi-layout, .fi-main-ctn, .fi-main, .fi-page, .fi-page-content-wrapper, .fi-section, main {
-                height: auto !important;
-                min-height: 0 !important;
-                max-height: none !important;
-                overflow: visible !important;
-                position: static !important;
-                display: block !important;
-                margin: 0 !important;
-                padding: 0 !important;
-                background: #ffffff !important;
-                color: #0f172a !important;
-            }
-            .fi-sidebar, 
-            .fi-topbar, 
-            .fi-breadcrumbs, 
-            .fi-header, 
-            .fi-footer,
-            aside, 
-            nav, 
-            header,
-            .ttc-finance-tabs-nav, 
-            .ttc-btn-group, 
-            .ttc-filter-bar, 
-            .ttc-preset-group,
-            .ttc-hide-print {
-                display: none !important;
-            }
-            .ttc-gl-wrap {
-                display: block !important;
-                overflow: visible !important;
-                width: 100% !important;
-            }
-            .ttc-card, .dark .ttc-card {
-                box-shadow: none !important;
-                border: 1px solid #cbd5e1 !important;
-                background: #ffffff !important;
-                overflow: visible !important;
-                display: block !important;
-                page-break-inside: auto !important;
-                break-inside: auto !important;
-                margin-bottom: 12px !important;
-            }
-            .ttc-hero {
-                background: #1e3a8a !important;
-                color: #ffffff !important;
-                padding: 12px 16px !important;
-                -webkit-print-color-adjust: exact !important;
-                print-color-adjust: exact !important;
-            }
-            .ttc-hero *, .ttc-hero-title, .ttc-hero-sub {
-                color: #ffffff !important;
-            }
-            .ttc-hero-title {
-                font-size: 15px !important;
-            }
-            .ttc-hero-sub {
-                color: #dbeafe !important;
-            }
-            .ttc-kpi-grid {
-                display: grid !important;
-                grid-template-columns: repeat(4, 1fr) !important;
-                gap: 8px !important;
-            }
-            .ttc-kpi-card, .dark .ttc-kpi-card {
-                padding: 8px 10px !important;
-                background: #ffffff !important;
-                border: 1px solid #cbd5e1 !important;
-                break-inside: avoid !important;
-            }
-            .ttc-table-wrap {
-                overflow: visible !important;
-                display: block !important;
-                padding: 8px 12px !important;
-                width: 100% !important;
-            }
-            table.ttc-gl-table {
-                width: 100% !important;
-                border-collapse: collapse !important;
-                font-size: 9.5px !important;
-            }
-            table.ttc-gl-table th, .dark table.ttc-gl-table th {
-                background: #f1f5f9 !important;
-                color: #0f172a !important;
-                border: 1px solid #cbd5e1 !important;
-                padding: 5px 6px !important;
-            }
-            table.ttc-gl-table td, .dark table.ttc-gl-table td {
-                padding: 5px 6px !important;
-                border-bottom: 1px solid #cbd5e1 !important;
-                color: #0f172a !important;
-            }
-            thead {
-                display: table-header-group !important;
-            }
-            tr {
-                page-break-inside: avoid !important;
-                break-inside: avoid !important;
-            }
-        }
-
-        .ttc-filter-bar {
-            padding: 20px 26px;
-            background: #f8fafc;
-            border-top: 1px solid #e2e8f0;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: flex-end;
-            justify-content: space-between;
-            gap: 16px;
-        }
-        .dark .ttc-filter-bar {
-            background: #1f2937;
-            border-top-color: #374151;
-        }
-        .ttc-filter-inputs {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: flex-end;
+            flex-direction: column;
             gap: 14px;
         }
-        .ttc-field label {
-            display: block;
-            font-size: 11px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: #475569;
-            margin-bottom: 6px;
+
+        .gl-filter-grid {
+            display: grid;
+            grid-template-columns: repeat(12, minmax(0, 1fr));
+            gap: 12px;
+            align-items: end;
         }
-        .dark .ttc-field label { color: #9ca3af; }
-        .ttc-input {
-            border: 1px solid #cbd5e1;
-            background-color: #ffffff;
-            color: #0f172a;
-            border-radius: 10px;
-            padding: 9px 14px;
-            font-size: 13px;
+
+        .gl-col-2 { grid-column: span 2 / span 2; }
+        .gl-col-3 { grid-column: span 3 / span 3; }
+
+        @media (max-width: 1200px) {
+            .gl-col-2, .gl-col-3 { grid-column: span 4 / span 4; }
+        }
+
+        @media (max-width: 768px) {
+            .gl-col-2, .gl-col-3 { grid-column: span 12 / span 12; }
+        }
+
+        .gl-field {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .gl-field label {
+            font-size: 11.5px;
             font-weight: 500;
-            min-width: 145px;
+            color: var(--gl-text-muted);
         }
-        select.ttc-input {
-            padding-right: 38px !important;
+
+        .gl-input {
+            width: 100%;
+            border: 1px solid var(--gl-border);
+            background-color: var(--gl-surface-subtle) !important;
+            color: var(--gl-text);
+            border-radius: 8px;
+            padding: 7px 11px;
+            font-size: 12.5px;
+            font-weight: 500;
+            line-height: 1.35;
+            transition: border-color 0.15s ease;
+        }
+
+        select.gl-input {
+            appearance: none !important;
+            -webkit-appearance: none !important;
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%2394a3b8' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.75' d='M6 8l4 4 4-4'/%3e%3c/svg%3e") !important;
+            background-position: right 0.55rem center !important;
             background-repeat: no-repeat !important;
-            background-position: right 12px center !important;
-            background-size: 16px 16px !important;
+            background-size: 1.05em 1.05em !important;
+            padding-right: 30px !important;
+            cursor: pointer;
         }
-        .dark .ttc-input {
-            background-color: #111827;
-            border-color: #374151;
-            color: #f9fafb;
+
+        .gl-input:hover,
+        .gl-input:focus {
+            border-color: var(--gl-blue);
+            outline: none;
         }
-        .ttc-preset-group {
+
+        .gl-filter-foot {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding-top: 12px;
+            border-top: 1px solid var(--gl-border-subtle);
+        }
+
+        .gl-presets {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .gl-preset-label {
+            font-size: 11.5px;
+            color: var(--gl-text-muted);
+            margin-right: 4px;
+        }
+
+        .gl-chip-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 5px 10px;
+            border-radius: 7px;
+            font-size: 12px;
+            font-weight: 500;
+            border: 1px solid var(--gl-chip-border);
+            background: var(--gl-chip-bg);
+            color: var(--gl-chip-fg);
+            cursor: pointer;
+            text-decoration: none;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .gl-chip-btn:hover {
+            border-color: var(--gl-blue);
+            color: var(--gl-blue);
+        }
+
+        .gl-chip-btn.is-danger {
+            background: var(--gl-b-rose-bg);
+            color: var(--gl-b-rose-fg);
+            border-color: transparent;
+        }
+
+        .gl-chip-btn.is-danger:hover {
+            opacity: 0.85;
+            color: var(--gl-b-rose-fg);
+        }
+
+        /* 4 Minimalist KPI Cards */
+        .gl-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 14px;
+        }
+
+        @media (max-width: 1100px) {
+            .gl-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+
+        @media (max-width: 640px) {
+            .gl-kpi-grid { grid-template-columns: 1fr; }
+        }
+
+        .gl-kpi {
+            background: var(--gl-surface);
+            border: 1px solid var(--gl-border);
+            border-radius: 12px;
+            padding: 16px 18px;
+        }
+
+        .gl-kpi-head {
             display: flex;
             align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-        .ttc-preset-btn {
-            padding: 8px 13px;
-            font-size: 12px;
-            font-weight: 600;
-            border-radius: 8px;
-            border: 1px solid #cbd5e1;
-            background-color: #ffffff;
-            color: #334155;
-            cursor: pointer;
-            transition: all 0.15s;
-            white-space: nowrap;
-        }
-        .ttc-preset-btn:hover {
-            background-color: #eff6ff;
-            border-color: #93c5fd;
-            color: #1d4ed8;
-        }
-        .dark .ttc-preset-btn {
-            background-color: #1e293b;
-            border-color: #334155;
-            color: #e2e8f0;
-        }
-        .dark .ttc-preset-btn:hover {
-            background-color: #334155;
-            border-color: #60a5fa;
-            color: #93c5fd;
-        }
-        .ttc-gl-account-name {
-            font-weight: 700;
-            color: #0f172a;
-        }
-        .dark .ttc-gl-account-name {
-            color: #f8fafc;
-        }
-        .ttc-gl-date {
-            font-weight: 600;
-            color: #334155;
-        }
-        .dark .ttc-gl-date {
-            color: #cbd5e1;
-        }
-        .ttc-gl-remarks {
-            white-space: normal !important;
-            word-break: break-word !important;
-            overflow-wrap: break-word !important;
-            min-width: 250px;
-            max-width: 440px;
-            color: #334155;
-            line-height: 1.45;
-        }
-        .dark .ttc-gl-remarks {
-            color: #cbd5e1;
-        }
-        .ttc-gl-account-col {
-            white-space: normal !important;
-            min-width: 190px;
-        }
-        .ttc-nowrap {
-            white-space: nowrap !important;
-        }
-        .ttc-gl-amount {
-            white-space: nowrap !important;
-            text-align: right;
-            min-width: 140px;
-            font-variant-numeric: tabular-nums;
-        }
-        .ttc-row-active-filter {
-            background: #eff6ff;
-        }
-        .dark .ttc-row-active-filter {
-            background: rgba(30, 58, 138, 0.3) !important;
-        }
-        .ttc-gl-filter-btn {
-            padding: 5px 11px;
-            border-radius: 6px;
-            font-size: 11px;
-            font-weight: 700;
-            cursor: pointer;
-            border: 1px solid #cbd5e1;
-            background-color: #ffffff;
-            color: #334155;
-            transition: all 0.15s ease;
-        }
-        .ttc-gl-filter-btn:hover {
-            background-color: #eff6ff;
-            color: #1d4ed8;
-            border-color: #93c5fd;
-        }
-        .dark .ttc-gl-filter-btn {
-            border-color: #374151;
-            background-color: #1e293b;
-            color: #e2e8f0;
-        }
-        .dark .ttc-gl-filter-btn:hover {
-            background-color: #334155;
-            color: #93c5fd;
-            border-color: #60a5fa;
-        }
-        .ttc-gl-filter-btn-selected {
-            background-color: #1d4ed8 !important;
-            color: #ffffff !important;
-            border-color: #1d4ed8 !important;
+            gap: 7px;
         }
 
-        .ttc-kpi-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-            gap: 18px;
+        .gl-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 999px;
+            flex-shrink: 0;
         }
-        .ttc-kpi-card {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-left: 5px solid #2563eb;
-            border-radius: 14px;
-            padding: 18px 22px;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-        }
-        .dark .ttc-kpi-card {
-            background: #111827;
-            border-color: #1f2937;
-        }
-        .ttc-kpi-label {
-            font-size: 11px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: #64748b;
-        }
-        .ttc-kpi-value {
-            font-size: 21px;
-            font-weight: 800;
-            color: #0f172a;
-            margin-top: 6px;
-            white-space: nowrap;
-            font-variant-numeric: tabular-nums;
-        }
-        .dark .ttc-kpi-value { color: #f8fafc; }
-        .ttc-kpi-sub {
-            margin-top: 6px;
+
+        .gl-kpi-label {
             font-size: 12px;
-            color: #64748b;
+            font-weight: 500;
+            color: var(--gl-text-muted);
+        }
+
+        .gl-kpi-val {
+            margin-top: 8px;
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            line-height: 1.2;
+            font-variant-numeric: tabular-nums;
+            color: var(--gl-text);
             white-space: nowrap;
         }
 
-        .ttc-section-head {
-            padding: 16px 24px;
-            background: #f8fafc;
-            border-bottom: 1px solid #e2e8f0;
+        .gl-kpi-sub {
+            margin-top: 5px;
+            font-size: 11.5px;
+            color: var(--gl-text-muted);
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Segmented View Switcher & Main Table Card */
+        .gl-main-card {
+            background: var(--gl-surface);
+            border: 1px solid var(--gl-border);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        .gl-view-bar {
+            padding: 12px 18px;
+            border-bottom: 1px solid var(--gl-border-subtle);
             display: flex;
             flex-wrap: wrap;
             align-items: center;
             justify-content: space-between;
             gap: 12px;
         }
-        .dark .ttc-section-head {
-            background: #1f2937;
-            border-bottom-color: #374151;
-        }
-        .ttc-section-title {
-            font-size: 13.5px;
-            font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            color: #0f172a;
-        }
-        .dark .ttc-section-title { color: #f8fafc; }
-        .ttc-section-desc {
-            font-size: 12px;
-            color: #64748b;
-            margin-top: 2px;
+
+        .gl-seg {
+            display: inline-flex;
+            padding: 3px;
+            border-radius: 9px;
+            background: var(--gl-chip-bg);
+            border: 1px solid var(--gl-chip-border);
+            gap: 3px;
         }
 
-        .ttc-table-wrap {
+        .gl-seg-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 6px 13px;
+            border-radius: 7px;
+            border: none;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--gl-text-secondary);
+            background: transparent;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .gl-seg-btn:hover {
+            color: var(--gl-text);
+        }
+
+        .gl-seg-btn.is-active {
+            background: var(--gl-blue);
+            color: #ffffff;
+            font-weight: 600;
+        }
+
+        .gl-seg-count {
+            font-size: 11px;
+            font-weight: 600;
+            padding: 1px 7px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.18);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .gl-seg-btn.is-active .gl-seg-count {
+            background: rgba(255, 255, 255, 0.22);
+            color: #ffffff;
+        }
+
+        /* Active Account Banner */
+        .gl-account-banner {
+            margin: 14px 18px 4px;
+            padding: 12px 16px;
+            border-radius: 10px;
+            background: var(--gl-b-blue-bg);
+            border: 1px solid rgba(59, 130, 246, 0.25);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .gl-account-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--gl-text);
+        }
+
+        .gl-account-meta {
+            margin-top: 2px;
+            font-size: 12px;
+            color: var(--gl-text-secondary);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .gl-warn-banner {
+            margin: 10px 18px 4px;
+            padding: 10px 14px;
+            border-radius: 9px;
+            background: var(--gl-b-amber-bg);
+            color: var(--gl-b-amber-fg);
+            font-size: 12px;
+            line-height: 1.45;
+        }
+
+        /* Tables */
+        .gl-table-wrap {
             width: 100%;
-            overflow-x: auto !important;
-            -webkit-overflow-scrolling: touch;
-            padding-bottom: 8px;
-            scrollbar-width: thin;
-            scrollbar-color: #3b82f6 #1e293b;
+            overflow-x: auto;
         }
-        .ttc-table-wrap::-webkit-scrollbar {
-            height: 10px;
-        }
-        .ttc-table-wrap::-webkit-scrollbar-track {
-            background: #f1f5f9;
-            border-radius: 6px;
-        }
-        .dark .ttc-table-wrap::-webkit-scrollbar-track {
-            background: #1e293b;
-        }
-        .ttc-table-wrap::-webkit-scrollbar-thumb {
-            background: #3b82f6;
-            border-radius: 6px;
-        }
-        .ttc-table-wrap::-webkit-scrollbar-thumb:hover {
-            background: #2563eb;
-        }
-        table.ttc-gl-table {
+
+        table.gl-table {
             width: 100%;
-            min-width: 1250px;
             border-collapse: collapse;
             font-size: 12.5px;
             font-variant-numeric: tabular-nums;
         }
-        table.ttc-gl-table thead th {
-            background: #f1f5f9;
-            color: #334155;
+
+        table.gl-table thead th {
+            background: var(--gl-surface-subtle);
+            color: var(--gl-text-muted);
             font-size: 11px;
-            font-weight: 800;
+            font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.04em;
-            padding: 12px 14px;
-            border-bottom: 2px solid #cbd5e1;
+            padding: 11px 14px;
+            border-bottom: 1px solid var(--gl-border);
             white-space: nowrap;
         }
-        .dark table.ttc-gl-table thead th {
-            background: #1e293b;
-            color: #cbd5e1;
-            border-bottom-color: #334155;
-        }
-        table.ttc-gl-table tbody td {
+
+        table.gl-table tbody td {
             padding: 12px 14px;
-            border-bottom: 1px solid #f1f5f9;
+            border-bottom: 1px solid var(--gl-border-subtle);
             vertical-align: middle;
+            color: var(--gl-text);
         }
-        .dark table.ttc-gl-table tbody td {
-            border-bottom-color: #1f2937;
+
+        table.gl-table tbody tr:last-child td {
+            border-bottom: none;
         }
-        table.ttc-gl-table tbody tr:hover td {
-            background: #f8fafc;
+
+        table.gl-table tbody tr:hover td {
+            background: var(--gl-hover);
         }
-        .dark table.ttc-gl-table tbody tr:hover td {
-            background: rgba(30, 41, 59, 0.4);
-        }
-        table.ttc-gl-table tfoot td {
-            background: #e2e8f0;
-            color: #0f172a;
-            font-weight: 800;
-            font-size: 13px;
-            padding: 14px 14px;
-            border-top: 2px solid #94a3b8;
+
+        table.gl-table tfoot td {
+            background: var(--gl-surface-subtle);
+            color: var(--gl-text);
+            font-weight: 600;
+            font-size: 12.5px;
+            padding: 13px 14px;
+            border-top: 1px solid var(--gl-border);
             white-space: nowrap;
         }
-        .dark table.ttc-gl-table tfoot td {
-            background: #1e293b;
-            color: #f8fafc;
-            border-top-color: #475569;
-        }
-        .ttc-code-pill {
+
+        .gl-code {
             display: inline-block;
-            background: #1e3a8a;
-            color: #ffffff;
-            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-            font-size: 11px;
-            font-weight: 700;
-            padding: 3px 9px;
+            padding: 2px 8px;
             border-radius: 6px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 11.5px;
+            font-weight: 600;
+            background: var(--gl-chip-bg);
+            border: 1px solid var(--gl-chip-border);
+            color: var(--gl-text);
+            white-space: nowrap;
+        }
+
+        .gl-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 10.5px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .gl-p-blue { background: var(--gl-b-blue-bg); color: var(--gl-b-blue-fg); }
+        .gl-p-violet { background: var(--gl-b-violet-bg); color: var(--gl-b-violet-fg); }
+        .gl-p-emerald { background: var(--gl-b-emerald-bg); color: var(--gl-b-emerald-fg); }
+        .gl-p-amber { background: var(--gl-b-amber-bg); color: var(--gl-b-amber-fg); }
+        .gl-p-rose { background: var(--gl-b-rose-bg); color: var(--gl-b-rose-fg); }
+        .gl-p-gray { background: var(--gl-b-gray-bg); color: var(--gl-b-gray-fg); }
+
+        .gl-t-blue { color: var(--gl-blue); font-weight: 600; }
+        .gl-t-violet { color: var(--gl-violet); font-weight: 600; }
+        .gl-t-emerald { color: var(--gl-emerald); font-weight: 600; }
+        .gl-t-amber { color: var(--gl-amber); font-weight: 600; }
+        .gl-t-rose { color: var(--gl-rose); font-weight: 600; }
+        .gl-t-muted { color: var(--gl-text-muted); }
+
+        .gl-remarks {
+            white-space: normal;
+            min-width: 240px;
+            max-width: 420px;
+            color: var(--gl-text-secondary);
+            line-height: 1.4;
+        }
+
+        .gl-act-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .gl-act-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 5px 9px;
+            border-radius: 7px;
+            border: none;
+            background: transparent;
+            color: var(--gl-text-secondary);
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            text-decoration: none;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .gl-act-link:hover {
+            background: var(--gl-chip-bg);
+            color: var(--gl-blue);
+        }
+
+        .gl-empty {
+            padding: 36px 20px;
+            text-align: center;
+            font-size: 13px;
+            color: var(--gl-text-muted);
+        }
+
+        @media print {
+            @page { size: A4 landscape; margin: 8mm; }
+            *, .dark *, .dark {
+                color: #0f172a !important;
+                background-color: transparent !important;
+                box-shadow: none !important;
+            }
+            .fi-sidebar, .fi-topbar, .fi-breadcrumbs, .fi-header-actions, .fi-footer,
+            .ttc-finance-tabs-nav, .gl-filter-card, .gl-view-bar, .gl-hide-print {
+                display: none !important;
+            }
+            .gl-kpi-grid { grid-template-columns: repeat(4, 1fr) !important; gap: 8px !important; }
+            .gl-kpi, .gl-main-card { border: 1px solid #cbd5e1 !important; }
+            .gl-table-wrap { overflow: visible !important; }
+            table.gl-table { font-size: 9.5px !important; }
+            table.gl-table th, table.gl-table td { padding: 5px 6px !important; }
         }
     </style>
 
-    <div class="ttc-gl-wrap">
+    <div class="gl-page">
         @include('filament.admin.partials.finance-report-tabs')
 
-        {{-- Hero & Filter Control Card --}}
-        <div class="ttc-card">
-            <div class="ttc-hero">
-                <div>
-                    <div>
-                        <span class="ttc-badge-amber">Buku Besar &amp; Jurnal Umum — Double-Entry Engine</span>
-                        <span class="ttc-hero-sub">PT. Teknografi Tri Cawanaska</span>
-                    </div>
-                    <div class="ttc-hero-title">
-                        General Ledger (Buku Besar Akun &amp; Mutasi Jurnal Umum)
-                    </div>
-                </div>
-                @php
-                    $pdfScopeLabel = ! empty($data['account_filter_meta'])
-                        ? $data['account_filter_meta']['kode_akun']
-                        : 'Semua Akun';
-                    $pdfParams = [
-                        'start_date' => $this->startDate,
-                        'end_date'   => $this->endDate,
-                        'coa_id'     => $this->selectedCoaId,
-                        'ref_type'   => $this->selectedRefType,
-                        'search'     => $this->searchQuery,
-                    ];
-                @endphp
-                <div class="ttc-btn-group">
-                    <a href="{{ route('finance.report.general-ledger.preview', $pdfParams) }}"
-                       target="_blank"
-                       class="ttc-btn ttc-btn-blue">
-                        🖨️ Preview PDF ({{ $pdfScopeLabel }})
-                    </a>
-                    <a href="{{ route('finance.report.general-ledger.download', $pdfParams) }}"
-                       target="_blank"
-                       class="ttc-btn ttc-btn-emerald">
-                        ⬇️ Simpan PDF ({{ $pdfScopeLabel }})
-                    </a>
-                    <a href="{{ url('/admin/jurnal-memorials/create') }}" class="ttc-btn ttc-btn-indigo">
-                        + Input Jurnal Memorial
-                    </a>
-                    <a href="{{ url('/admin/report-finaces') }}" class="ttc-btn ttc-btn-amber">
-                        Neraca Saldo
-                    </a>
-                </div>
-            </div>
-
-            <div class="ttc-filter-bar">
-                <div class="ttc-filter-inputs">
-                    <div class="ttc-field">
-                        <label>Periode Mulai</label>
-                        <input type="date" wire:model.live="startDate" class="ttc-input" />
-                    </div>
-                    <div style="padding-bottom: 10px; font-weight: 700; color: #64748b;">s/d</div>
-                    <div class="ttc-field">
-                        <label>Periode Akhir</label>
-                        <input type="date" wire:model.live="endDate" class="ttc-input" />
-                    </div>
-
-                    <div class="ttc-field">
-                        <label>Filter Akun Buku Besar (COA)</label>
-                        <select wire:model.live="selectedCoaId" class="ttc-input" style="min-width: 240px;">
-                            <option value="">-- Semua Akun COA ({{ $data['active_coa_count'] }} Akun) --</option>
-                            @foreach($data['coa_options'] as $id => $label)
-                                <option value="{{ $id }}">{{ $label }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="ttc-field">
-                        <label>Sumber Transaksi</label>
-                        <select wire:model.live="selectedRefType" class="ttc-input" style="min-width: 200px;">
-                            <option value="">-- Semua Sumber --</option>
-                            <option value="INVOICE">Invoice Penjualan</option>
-                            <option value="INV_PAYMENT">Pembayaran Bon/Invoice</option>
-                            <option value="OPERASIONAL_PAY">Operasional / Komisi Sales</option>
-                            <option value="JOURNAL_MEMORIAL">Jurnal Memorial / HPP</option>
-                            <option value="TRANS_KAS">Kas Masuk / Keluar</option>
-                            <option value="TRANS_BANK">Bank Masuk / Keluar</option>
-                        </select>
-                    </div>
-
-                    <div class="ttc-field">
-                        <label>Cari Referensi / Uraian</label>
-                        <input type="text" wire:model.live.debounce.300ms="searchQuery" placeholder="Contoh: INV-26, COM-26, Barbara..." class="ttc-input" style="min-width: 210px;" />
-                    </div>
+        {{-- Clean Unified Filter Card --}}
+        <div class="gl-filter-card">
+            <div class="gl-filter-grid">
+                <div class="gl-field gl-col-2">
+                    <label>Periode Mulai</label>
+                    <input type="date" wire:model.live="startDate" class="gl-input" />
                 </div>
 
-                <div class="ttc-preset-group">
-                    <button type="button" wire:click="setPreset('this_month')" class="ttc-preset-btn">Bulan Ini</button>
-                    <button type="button" wire:click="setPreset('last_month')" class="ttc-preset-btn">Bulan Lalu</button>
-                    <button type="button" wire:click="setPreset('this_year')" class="ttc-preset-btn">Tahun 2026</button>
-                    @if($this->selectedCoaId !== '' || $this->selectedRefType !== '' || $this->searchQuery !== '')
-                        <button type="button" wire:click="resetFilters" class="ttc-preset-btn" style="background-color: #fee2e2; color: #b91c1c; border-color: #fca5a5;">
-                            Reset Filter
-                        </button>
-                    @endif
+                <div class="gl-field gl-col-2">
+                    <label>Periode Akhir</label>
+                    <input type="date" wire:model.live="endDate" class="gl-input" />
                 </div>
-            </div>
-        </div>
 
-        {{-- 4 KPI Summary Cards --}}
-        <div class="ttc-kpi-grid">
-            <div class="ttc-kpi-card" style="border-left-color: #2563eb;">
-                <div class="ttc-kpi-label">Total Mutasi Debit</div>
-                <div class="ttc-kpi-value" style="color: #1d4ed8;">
-                    {{ $fmt($data['total_debit'], 2) }}
+                <div class="gl-field gl-col-3">
+                    <label>Akun Buku Besar (COA)</label>
+                    <select wire:model.live="selectedCoaId" class="gl-input">
+                        <option value="">Semua Akun ({{ $data['active_coa_count'] }} akun aktif)</option>
+                        @foreach($data['coa_options'] as $id => $label)
+                            <option value="{{ $id }}">{{ $label }}</option>
+                        @endforeach
+                    </select>
                 </div>
-                <div class="ttc-kpi-sub">{{ $data['debit_count'] }} Baris Ayat Jurnal Debit</div>
-            </div>
 
-            <div class="ttc-kpi-card" style="border-left-color: #7c3aed;">
-                <div class="ttc-kpi-label">Total Mutasi Kredit</div>
-                <div class="ttc-kpi-value" style="color: #6d28d9;">
-                    {{ $fmt($data['total_kredit'], 2) }}
+                <div class="gl-field gl-col-2">
+                    <label>Sumber Transaksi</label>
+                    <select wire:model.live="selectedRefType" class="gl-input">
+                        <option value="">Semua Sumber</option>
+                        <option value="INVOICE">Invoice Penjualan</option>
+                        <option value="INV_PAYMENT">Pembayaran Invoice</option>
+                        <option value="OPERASIONAL_PAY">Operasional / Komisi</option>
+                        <option value="JOURNAL_MEMORIAL">Jurnal Memorial / HPP</option>
+                        <option value="TRANS_KAS">Kas Masuk / Keluar</option>
+                        <option value="TRANS_BANK">Bank Masuk / Keluar</option>
+                        <option value="PO_BILLING">Tagihan PO</option>
+                        <option value="PO_BILL_PAY">Pembayaran PO</option>
+                        <option value="NPB_DISBURSEMENT">Pencairan NPB</option>
+                        <option value="NPB_SETTLEMENT">Penyelesaian NPB (LPJ)</option>
+                        <option value="PAYROLL">Penggajian (Payroll)</option>
+                        <option value="PAYROLL_BORONGAN">Payroll Borongan</option>
+                    </select>
                 </div>
-                <div class="ttc-kpi-sub">{{ $data['kredit_count'] }} Baris Ayat Jurnal Kredit</div>
-            </div>
 
-            <div class="ttc-kpi-card" style="border-left-color: {{ $data['is_balanced'] ? '#059669' : '#dc2626' }};">
-                <div class="ttc-kpi-label">Status Double-Entry</div>
-                <div class="ttc-kpi-value" style="color: {{ $data['is_balanced'] ? '#059669' : '#dc2626' }};">
-                    {{ $data['is_balanced'] ? 'SEIMBANG (BALANCE)' : ($this->selectedCoaId !== '' ? 'FILTER PER AKUN' : 'SELISIH') }}
-                </div>
-                <div class="ttc-kpi-sub">
-                    @if($this->selectedCoaId !== '')
-                        Menampilkan mutasi 1 akun spesifik
-                    @else
-                        Selisih Debit vs Kredit: {{ $fmt($data['selisih'], 2) }}
-                    @endif
+                <div class="gl-field gl-col-3">
+                    <label>Cari Referensi / Uraian</label>
+                    <input type="text" wire:model.live.debounce.300ms="searchQuery" placeholder="No. bukti, nama akun, atau uraian..." class="gl-input" />
                 </div>
             </div>
 
-            <div class="ttc-kpi-card" style="border-left-color: #d97706;">
-                <div class="ttc-kpi-label">Total Ayat Jurnal &amp; Akun</div>
-                <div class="ttc-kpi-value" style="color: #b45309;">
-                    {{ number_format($data['total_rows'], 0, ',', '.') }} Baris Mutasi
+            <div class="gl-filter-foot">
+                <div class="gl-presets">
+                    <span class="gl-preset-label">Pintasan periode:</span>
+                    <button type="button" wire:click="setPreset('this_month')" class="gl-chip-btn">Bulan Ini</button>
+                    <button type="button" wire:click="setPreset('last_month')" class="gl-chip-btn">Bulan Lalu</button>
+                    <button type="button" wire:click="setPreset('this_year')" class="gl-chip-btn">Tahun 2026</button>
                 </div>
-                <div class="ttc-kpi-sub">Melibatkan {{ $data['active_coa_count'] }} Akun COA Aktif</div>
-            </div>
-        </div>
 
-        {{-- Ringkasan Buku Besar per Akun COA (Klik untuk Filter) --}}
-        <div class="ttc-card">
-            <div class="ttc-section-head">
-                <div>
-                    <div class="ttc-section-title">1. Ringkasan Buku Besar per Akun COA Aktif</div>
-                    <div class="ttc-section-desc">Klik tombol <strong>Filter Buku Besar</strong> pada salah satu akun untuk melihat rincian mutasi khusus akun tersebut di bawah.</div>
-                </div>
-                @if($this->selectedCoaId !== '')
-                    <button type="button" wire:click="resetFilters" class="ttc-preset-btn" style="background-color: #eff6ff; color: #1d4ed8; border-color: #93c5fd;">
-                        Tampilkan Semua Akun Kembali
+                @if($hasActiveFilter)
+                    <button type="button" wire:click="resetFilters" class="gl-chip-btn is-danger">
+                        Reset Filter
                     </button>
                 @endif
             </div>
-            <div class="ttc-table-wrap">
-                <table class="ttc-gl-table">
-                    <thead>
-                        <tr>
-                            <th style="text-align: left;">Kode Akun</th>
-                            <th style="text-align: left;">Nama Akun Buku Besar (COA)</th>
-                            <th style="text-align: center;">Saldo Normal</th>
-                            <th style="text-align: center;">Jml. Mutasi</th>
-                            <th style="text-align: right;">Total Mutasi Debit</th>
-                            <th style="text-align: right;">Total Mutasi Kredit</th>
-                            <th style="text-align: right;">Saldo Akhir Akun</th>
-                            <th style="text-align: center;" class="ttc-hide-print">Aksi Filter</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($data['account_summaries'] as $acc)
-                            @php
-                                $isSelected = (string) $this->selectedCoaId === (string) $acc['coa_id'];
-                            @endphp
-                            <tr class="{{ $isSelected ? 'ttc-row-active-filter' : '' }}">
-                                <td>
-                                    <span class="ttc-code-pill">{{ $acc['kode_akun'] }}</span>
-                                </td>
-                                <td class="ttc-gl-account-name">
-                                    {{ $acc['nama_akun'] }}
-                                </td>
-                                <td style="text-align: center;">
-                                    <span style="padding: 3px 9px; border-radius: 6px; font-size: 10.5px; font-weight: 800; background: {{ $acc['posisi'] === 'DEBIT' ? '#dbeafe' : '#f3e8ff' }}; color: {{ $acc['posisi'] === 'DEBIT' ? '#1e40af' : '#6b21a8' }};">
-                                        {{ $acc['posisi'] }}
-                                    </span>
-                                </td>
-                                <td style="text-align: center; font-weight: 600; color: #475569;">
-                                    {{ $acc['count'] }}x
-                                </td>
-                                <td style="text-align: right; font-weight: 600; color: #1d4ed8;">
-                                    {{ $fmt($acc['debit'], 2) }}
-                                </td>
-                                <td style="text-align: right; font-weight: 600; color: #6d28d9;">
-                                    {{ $fmt($acc['kredit'], 2) }}
-                                </td>
-                                <td style="text-align: right; font-weight: 800; color: #059669;">
-                                    {{ $fmt($acc['saldo_akhir'], 2) }}
-                                </td>
-                                <td style="text-align: center; white-space: nowrap;" class="ttc-hide-print">
-                                    <button type="button"
-                                            wire:click="filterByAccount({{ $acc['coa_id'] }})"
-                                            class="ttc-gl-filter-btn {{ $isSelected ? 'ttc-gl-filter-btn-selected' : '' }}">
-                                        {{ $isSelected ? '✓ Sedang Difilter' : 'Lihat Mutasi Akun' }}
-                                    </button>
-                                    <a href="{{ route('finance.report.general-ledger.preview', ['start_date' => $this->startDate, 'end_date' => $this->endDate, 'coa_id' => $acc['coa_id']]) }}"
-                                       target="_blank"
-                                       class="ttc-gl-filter-btn"
-                                       style="display: inline-block; text-decoration: none; margin-left: 4px;"
-                                       title="Cetak PDF khusus akun {{ $acc['kode_akun'] }}">
-                                        🖨️ PDF
-                                    </a>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+        </div>
+
+        {{-- 4 Minimalist Executive KPI Cards --}}
+        <div class="gl-kpi-grid">
+            <div class="gl-kpi">
+                <div class="gl-kpi-head">
+                    <span class="gl-dot" style="background: var(--gl-blue);"></span>
+                    <span class="gl-kpi-label">Total Mutasi Debit</span>
+                </div>
+                <div class="gl-kpi-val" style="color: var(--gl-blue);">{{ $fmt($data['total_debit'], 2) }}</div>
+                <div class="gl-kpi-sub">{{ number_format($data['debit_count'], 0, ',', '.') }} baris jurnal debit</div>
+            </div>
+
+            <div class="gl-kpi">
+                <div class="gl-kpi-head">
+                    <span class="gl-dot" style="background: var(--gl-violet);"></span>
+                    <span class="gl-kpi-label">Total Mutasi Kredit</span>
+                </div>
+                <div class="gl-kpi-val" style="color: var(--gl-violet);">{{ $fmt($data['total_kredit'], 2) }}</div>
+                <div class="gl-kpi-sub">{{ number_format($data['kredit_count'], 0, ',', '.') }} baris jurnal kredit</div>
+            </div>
+
+            <div class="gl-kpi">
+                @if($afm)
+                    <div class="gl-kpi-head">
+                        <span class="gl-dot" style="background: var(--gl-emerald);"></span>
+                        <span class="gl-kpi-label">Saldo Akhir · {{ $afm['kode_akun'] }}</span>
+                    </div>
+                    <div class="gl-kpi-val" style="color: var(--gl-emerald);">{{ $fmt($afm['account_ending_balance'], 2) }}</div>
+                    <div class="gl-kpi-sub">Saldo normal {{ $afm['posisi'] }} · Netto filter {{ $fmt($afm['filtered_net'], 2) }}</div>
+                @else
+                    <div class="gl-kpi-head">
+                        <span class="gl-dot" style="background: {{ $data['is_balanced'] ? 'var(--gl-emerald)' : 'var(--gl-rose)' }};"></span>
+                        <span class="gl-kpi-label">Status Double-Entry</span>
+                    </div>
+                    <div class="gl-kpi-val" style="color: {{ $data['is_balanced'] ? 'var(--gl-emerald)' : 'var(--gl-rose)' }};">
+                        {{ $data['is_balanced'] ? 'Seimbang' : 'Selisih' }}
+                    </div>
+                    <div class="gl-kpi-sub">Selisih Debit vs Kredit: {{ $fmt($data['selisih'], 2) }}</div>
+                @endif
+            </div>
+
+            <div class="gl-kpi">
+                <div class="gl-kpi-head">
+                    <span class="gl-dot" style="background: var(--gl-amber);"></span>
+                    <span class="gl-kpi-label">Volume Mutasi</span>
+                </div>
+                <div class="gl-kpi-val">{{ number_format($data['total_rows'], 0, ',', '.') }} <span style="font-size: 13px; font-weight: 500; color: var(--gl-text-muted);">baris</span></div>
+                <div class="gl-kpi-sub">{{ $data['active_coa_count'] }} akun COA aktif pada periode ini</div>
             </div>
         </div>
 
-        {{-- Tabel Detail Mutasi Jurnal Umum & Buku Besar --}}
-        <div class="ttc-card">
-            <div class="ttc-section-head">
-                <div>
-                    <div class="ttc-section-title">2. Rincian Ayat Jurnal Umum &amp; Mutasi Buku Besar (Kronologis)</div>
-                    <div class="ttc-section-desc">Seluruh pencatatan akuntansi berpasangan (Double-Entry) dari Kas/Bank, Invoice Penjualan, Pembayaran DP/Pelunasan, Beban HPP, dan Operasional.</div>
+        {{-- Unified Workspace with Clear 2-Tab Switcher --}}
+        <div class="gl-main-card">
+            <div class="gl-view-bar">
+                <div class="gl-seg" role="tablist">
+                    <button
+                        type="button"
+                        wire:click="setActiveView('summary')"
+                        class="gl-seg-btn {{ $this->activeView === 'summary' ? 'is-active' : '' }}"
+                    >
+                        <span>Ringkasan per Akun</span>
+                        <span class="gl-seg-count">{{ $data['active_coa_count'] }}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        wire:click="setActiveView('mutations')"
+                        class="gl-seg-btn {{ $this->activeView === 'mutations' ? 'is-active' : '' }}"
+                    >
+                        <span>Rincian Mutasi Jurnal</span>
+                        <span class="gl-seg-count">{{ number_format($data['total_rows'], 0, ',', '.') }}</span>
+                    </button>
                 </div>
-                <div style="font-size: 12px; font-weight: 700; color: #1e40af;">
-                    Menampilkan {{ count($data['rows']) }} Baris Jurnal
+
+                <div style="font-size: 12px; color: var(--gl-text-muted);">
+                    @if($this->activeView === 'summary')
+                        Klik <strong>Lihat Mutasi</strong> pada akun untuk langsung membuka rincian jurnalnya
+                    @else
+                        Urutan kronologis double-entry · {{ number_format(count($data['rows']), 0, ',', '.') }} baris tampil
+                    @endif
                 </div>
             </div>
-            @if(! empty($data['account_filter_meta']) && ($data['account_filter_meta']['hidden_other_ref_count'] > 0 || abs((float) $data['account_filter_meta']['prior_balance']) >= 0.01))
-                @php $afm = $data['account_filter_meta']; @endphp
-                <div style="margin: 12px 20px 4px 20px; padding: 12px 16px; border-radius: 10px; border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.12); font-size: 12.5px; line-height: 1.5;">
-                    <strong style="color: #d97706;">Informasi Filter Akun {{ $afm['kode_akun'] }} ({{ $afm['nama_akun'] }}):</strong>
-                    @if($afm['hidden_other_ref_count'] > 0)
-                        Terdapat <strong>{{ $afm['hidden_other_ref_count'] }} mutasi lain</strong> pada periode ini ({{ $afm['hidden_ref_summary'] }}, netto <strong>{{ $fmt($afm['hidden_other_ref_net'], 2) }}</strong>) yang tidak tampil karena filter Sumber Transaksi / Pencarian aktif.
-                    @endif
-                    @if(abs((float) $afm['prior_balance']) >= 0.01)
-                        Saldo bawaan sebelum periode ({{ $this->startDate }}): <strong>{{ $fmt($afm['prior_balance'], 2) }}</strong>.
-                    @endif
-                    Netto baris tampil: <strong>{{ $fmt($afm['filtered_net'], 2) }}</strong> | Saldo Akhir Akun Keseluruhan: <strong>{{ $fmt($afm['account_ending_balance'], 2) }}</strong>.
+
+            {{-- Active Account Context Banner (only in mutations view when 1 account is selected) --}}
+            @if($this->activeView === 'mutations' && $afm)
+                <div class="gl-account-banner">
+                    <div>
+                        <div class="gl-account-title">
+                            Buku Besar: {{ $afm['kode_akun'] }} — {{ $afm['nama_akun'] }}
+                        </div>
+                        <div class="gl-account-meta">
+                            Saldo Normal: <strong>{{ $afm['posisi'] }}</strong>
+                            @if(abs((float) $afm['prior_balance']) >= 0.01)
+                                · Saldo Awal: <strong>{{ $fmt($afm['prior_balance'], 2) }}</strong>
+                            @endif
+                            · Saldo Akhir: <strong>{{ $fmt($afm['account_ending_balance'], 2) }}</strong>
+                        </div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;" class="gl-hide-print">
+                        <a
+                            href="{{ route('finance.report.general-ledger.preview', ['start_date' => $this->startDate, 'end_date' => $this->endDate, 'coa_id' => $this->selectedCoaId]) }}"
+                            target="_blank"
+                            class="gl-chip-btn"
+                        >
+                            Cetak PDF Akun
+                        </a>
+                        <button type="button" wire:click="clearAccountFilter" class="gl-chip-btn">
+                            &larr; Kembali ke Semua Akun
+                        </button>
+                    </div>
+                </div>
+
+                @if($afm['hidden_other_ref_count'] > 0)
+                    <div class="gl-warn-banner">
+                        Terdapat <strong>{{ $afm['hidden_other_ref_count'] }} mutasi lain</strong> pada periode ini ({{ $afm['hidden_ref_summary'] }}, netto {{ $fmt($afm['hidden_other_ref_net'], 2) }}) yang tersembunyi karena filter Sumber Transaksi / Pencarian aktif.
+                    </div>
+                @endif
+            @endif
+
+            {{-- TAB 1: Ringkasan per Akun COA --}}
+            @if($this->activeView === 'summary')
+                <div class="gl-table-wrap">
+                    <table class="gl-table">
+                        <thead>
+                            <tr>
+                                <th style="text-align: left;">Kode</th>
+                                <th style="text-align: left;">Nama Akun Buku Besar (COA)</th>
+                                <th style="text-align: center;">Normal</th>
+                                <th style="text-align: center;">Mutasi</th>
+                                <th style="text-align: right;">Total Debit</th>
+                                <th style="text-align: right;">Total Kredit</th>
+                                <th style="text-align: right;">Saldo Akhir</th>
+                                <th style="text-align: right;" class="gl-hide-print">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($data['account_summaries'] as $acc)
+                                <tr>
+                                    <td><span class="gl-code">{{ $acc['kode_akun'] }}</span></td>
+                                    <td style="font-weight: 600;">{{ $acc['nama_akun'] }}</td>
+                                    <td style="text-align: center;">
+                                        <span class="gl-pill {{ $acc['posisi'] === 'DEBIT' ? 'gl-p-blue' : 'gl-p-violet' }}">
+                                            {{ $acc['posisi'] }}
+                                        </span>
+                                    </td>
+                                    <td style="text-align: center;" class="gl-t-muted">{{ $acc['count'] }}x</td>
+                                    <td style="text-align: right;" class="{{ $acc['debit'] > 0 ? 'gl-t-blue' : 'gl-t-muted' }}">
+                                        {{ $fmt($acc['debit'], 2) }}
+                                    </td>
+                                    <td style="text-align: right;" class="{{ $acc['kredit'] > 0 ? 'gl-t-violet' : 'gl-t-muted' }}">
+                                        {{ $fmt($acc['kredit'], 2) }}
+                                    </td>
+                                    <td style="text-align: right;" class="gl-t-emerald">
+                                        {{ $fmt($acc['saldo_akhir'], 2) }}
+                                    </td>
+                                    <td style="text-align: right; white-space: nowrap;" class="gl-hide-print">
+                                        <div class="gl-act-group">
+                                            <button
+                                                type="button"
+                                                wire:click="filterByAccount({{ $acc['coa_id'] }})"
+                                                class="gl-act-link"
+                                            >
+                                                Lihat Mutasi &rarr;
+                                            </button>
+                                            <a
+                                                href="{{ route('finance.report.general-ledger.preview', ['start_date' => $this->startDate, 'end_date' => $this->endDate, 'coa_id' => $acc['coa_id']]) }}"
+                                                target="_blank"
+                                                class="gl-act-link"
+                                                title="Preview PDF {{ $acc['kode_akun'] }}"
+                                            >
+                                                PDF
+                                            </a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="8" class="gl-empty">Belum ada akun COA dengan mutasi pada periode ini.</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                {{-- TAB 2: Rincian Mutasi Jurnal Umum (Kronologis) --}}
+                <div class="gl-table-wrap">
+                    <table class="gl-table">
+                        <thead>
+                            <tr>
+                                <th style="text-align: center; width: 46px;">No</th>
+                                <th style="text-align: center; white-space: nowrap;">Tanggal</th>
+                                <th style="text-align: left;">Akun COA</th>
+                                <th style="text-align: center;">Sumber</th>
+                                <th style="text-align: left;">No. Referensi</th>
+                                <th style="text-align: left;">Uraian Transaksi</th>
+                                <th style="text-align: right; white-space: nowrap;">Debit</th>
+                                <th style="text-align: right; white-space: nowrap;">Kredit</th>
+                                <th style="text-align: right; white-space: nowrap;">Saldo Berjalan</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($data['rows'] as $idx => $row)
+                                @php
+                                    $srcPill = match ($row['ref_type']) {
+                                        'INVOICE', 'TRANS_KAS', 'TRANS_BANK' => 'gl-p-blue',
+                                        'INV_PAYMENT', 'NPB_SETTLEMENT'      => 'gl-p-emerald',
+                                        'OPERASIONAL_PAY', 'PAYROLL_BORONGAN'=> 'gl-p-amber',
+                                        'JOURNAL_MEMORIAL', 'PAYROLL'        => 'gl-p-violet',
+                                        'PO_BILLING', 'PO_BILL_PAY', 'NPB_DISBURSEMENT' => 'gl-p-rose',
+                                        default => 'gl-p-gray',
+                                    };
+                                @endphp
+                                <tr>
+                                    <td style="text-align: center;" class="gl-t-muted">{{ $idx + 1 }}</td>
+                                    <td style="text-align: center; white-space: nowrap; color: var(--gl-text-secondary);">{{ $row['tanggal'] }}</td>
+                                    <td style="min-width: 210px;">
+                                        <span class="gl-code">{{ $row['kode_akun'] }}</span>
+                                        <span style="margin-left: 6px; font-weight: 500;">{{ $row['nama_akun'] }}</span>
+                                    </td>
+                                    <td style="text-align: center;">
+                                        <span class="gl-pill {{ $srcPill }}">{{ $row['ref_label'] }}</span>
+                                    </td>
+                                    <td style="white-space: nowrap;" class="gl-t-blue">{{ $row['reference_no'] }}</td>
+                                    <td class="gl-remarks">{{ $row['remarks'] }}</td>
+                                    <td style="text-align: right; white-space: nowrap;" class="{{ $row['debit'] > 0 ? 'gl-t-blue' : 'gl-t-muted' }}">
+                                        {{ $row['debit'] > 0 ? $fmt($row['debit'], 2) : '—' }}
+                                    </td>
+                                    <td style="text-align: right; white-space: nowrap;" class="{{ $row['kredit'] > 0 ? 'gl-t-violet' : 'gl-t-muted' }}">
+                                        {{ $row['kredit'] > 0 ? $fmt($row['kredit'], 2) : '—' }}
+                                    </td>
+                                    <td style="text-align: right; white-space: nowrap;" class="gl-t-emerald">
+                                        {{ $fmt($row['running_balance'], 2) }}
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="9" class="gl-empty">Tidak ada mutasi jurnal yang sesuai dengan filter.</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="6" style="text-align: left; color: var(--gl-text-secondary);">
+                                    Total Mutasi ({{ number_format(count($data['rows']), 0, ',', '.') }} baris)
+                                </td>
+                                <td style="text-align: right;" class="gl-t-blue">{{ $fmt($data['total_debit'], 2) }}</td>
+                                <td style="text-align: right;" class="gl-t-violet">{{ $fmt($data['total_kredit'], 2) }}</td>
+                                <td style="text-align: right;" class="gl-t-emerald">
+                                    @if($afm)
+                                        Netto: {{ $fmt($afm['filtered_net'], 2) }}
+                                    @else
+                                        {{ $data['is_balanced'] ? '✓ Balance' : 'Selisih' }}
+                                    @endif
+                                </td>
+                            </tr>
+                        </tfoot>
+                    </table>
                 </div>
             @endif
-            <div class="ttc-table-wrap">
-                <table class="ttc-gl-table">
-                    <thead>
-                        <tr>
-                            <th class="ttc-nowrap" style="text-align: center; width: 44px;">No</th>
-                            <th class="ttc-nowrap" style="text-align: center; width: 95px;">Tanggal</th>
-                            <th style="text-align: left; min-width: 190px;">Kode &amp; Nama Akun COA</th>
-                            <th class="ttc-nowrap" style="text-align: center; width: 140px;">Sumber Transaksi</th>
-                            <th class="ttc-nowrap" style="text-align: left; width: 150px;">No. Referensi</th>
-                            <th style="text-align: left; min-width: 260px;">Keterangan / Uraian Transaksi</th>
-                            <th class="ttc-nowrap" style="text-align: right; min-width: 135px;">Debit (Rp)</th>
-                            <th class="ttc-nowrap" style="text-align: right; min-width: 135px;">Kredit (Rp)</th>
-                            <th class="ttc-nowrap" style="text-align: right; min-width: 140px;">Saldo Berjalan Akun</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($data['rows'] as $idx => $row)
-                            <tr>
-                                <td class="ttc-nowrap" style="text-align: center; color: #64748b; font-weight: 600;">
-                                    {{ $idx + 1 }}
-                                </td>
-                                <td class="ttc-nowrap ttc-gl-date" style="text-align: center;">
-                                    {{ $row['tanggal'] }}
-                                </td>
-                                <td class="ttc-gl-account-col">
-                                    <div style="display: flex; align-items: center; gap: 8px;">
-                                        <span class="ttc-code-pill">{{ $row['kode_akun'] }}</span>
-                                        <span class="ttc-gl-account-name">{{ $row['nama_akun'] }}</span>
-                                    </div>
-                                </td>
-                                <td class="ttc-nowrap" style="text-align: center;">
-                                    <span style="display: inline-block; padding: 3px 9px; border-radius: 6px; font-size: 10.5px; font-weight: 800; background: {{ $row['ref_bg'] }}; color: {{ $row['ref_fg'] }};">
-                                        {{ $row['ref_label'] }}
-                                    </span>
-                                </td>
-                                <td class="ttc-nowrap" style="font-weight: 700; color: #3b82f6;">
-                                    {{ $row['reference_no'] }}
-                                </td>
-                                <td class="ttc-gl-remarks">
-                                    {{ $row['remarks'] }}
-                                </td>
-                                <td class="ttc-gl-amount" style="font-weight: {{ $row['debit'] > 0 ? '800' : '500' }}; color: {{ $row['debit'] > 0 ? '#1d4ed8' : '#94a3b8' }};">
-                                    {{ $row['debit'] > 0 ? $fmt($row['debit'], 2) : '-' }}
-                                </td>
-                                <td class="ttc-gl-amount" style="font-weight: {{ $row['kredit'] > 0 ? '800' : '500' }}; color: {{ $row['kredit'] > 0 ? '#6d28d9' : '#94a3b8' }};">
-                                    {{ $row['kredit'] > 0 ? $fmt($row['kredit'], 2) : '-' }}
-                                </td>
-                                <td class="ttc-gl-amount" style="font-weight: 800; color: #059669;">
-                                    {{ $fmt($row['running_balance'], 2) }}
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="9" style="text-align: center; padding: 28px; color: #64748b;">
-                                    Tidak ada mutasi jurnal yang sesuai dengan filter.
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                    <tfoot>
-                        <tr>
-                            <td colspan="6" style="text-align: left;">TOTAL MUTASI JURNAL UMUM ({{ count($data['rows']) }} BARIS)</td>
-                            <td class="ttc-gl-amount" style="color: #1d4ed8;">{{ $fmt($data['total_debit'], 2) }}</td>
-                            <td class="ttc-gl-amount" style="color: #6d28d9;">{{ $fmt($data['total_kredit'], 2) }}</td>
-                            <td class="ttc-gl-amount" style="color: #059669;">
-                                @if(! empty($data['account_filter_meta']))
-                                    Netto: {{ $fmt($data['account_filter_meta']['filtered_net'], 2) }}
-                                @else
-                                    {{ $data['is_balanced'] ? '✓ BALANCE' : 'SELISIH' }}
-                                @endif
-                            </td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </div>
         </div>
     </div>
 </x-filament-panels::page>
-

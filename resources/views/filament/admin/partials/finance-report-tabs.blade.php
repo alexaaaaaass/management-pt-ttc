@@ -41,7 +41,7 @@
             'sub'    => 'Buku Besar & Jurnal',
             'url'    => url('/admin/coa-ledgers'),
             'active' => str_contains($currentPath, 'coa-ledgers'),
-            'color'  => '#0f172a',
+            'color'  => '#0284c7',
         ],
     ];
 @endphp

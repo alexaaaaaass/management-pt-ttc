@@ -6,13 +6,14 @@ use App\Filament\Admin\Resources\CoaLedgerResource;
 use App\Models\CoaMovement;
 use App\Models\MasterCOA;
 use Carbon\Carbon;
+use Filament\Actions;
 use Filament\Resources\Pages\Page;
 use Filament\Support\Enums\MaxWidth;
 
 class ListCoaLedgers extends Page
 {
     protected static string $resource = CoaLedgerResource::class;
-    protected static ?string $title = 'General Ledger — Buku Besar & Jurnal Umum';
+    protected static ?string $title = 'General Ledger';
     protected static string $view = 'filament.admin.pages.general-ledger';
 
     public string $startDate = '';
@@ -20,10 +21,51 @@ class ListCoaLedgers extends Page
     public string $selectedCoaId = '';
     public string $selectedRefType = '';
     public string $searchQuery = '';
+    public string $activeView = 'summary';
 
     public function getMaxContentWidth(): MaxWidth
     {
         return MaxWidth::Full;
+    }
+
+    public function getSubheading(): ?string
+    {
+        return 'Ringkasan saldo buku besar per akun COA dan rincian mutasi jurnal umum kronologis';
+    }
+
+    protected function getHeaderActions(): array
+    {
+        $pdfParams = fn (): array => [
+            'start_date' => $this->startDate,
+            'end_date'   => $this->endDate,
+            'coa_id'     => $this->selectedCoaId,
+            'ref_type'   => $this->selectedRefType,
+            'search'     => $this->searchQuery,
+        ];
+
+        return [
+            Actions\Action::make('previewPdf')
+                ->label('Preview PDF')
+                ->icon('heroicon-o-printer')
+                ->color('gray')
+                ->outlined()
+                ->url(fn () => route('finance.report.general-ledger.preview', $pdfParams()))
+                ->openUrlInNewTab(),
+
+            Actions\Action::make('downloadPdf')
+                ->label('Simpan PDF')
+                ->icon('heroicon-o-arrow-down-tray')
+                ->color('gray')
+                ->outlined()
+                ->url(fn () => route('finance.report.general-ledger.download', $pdfParams()))
+                ->openUrlInNewTab(),
+
+            Actions\Action::make('createMemorial')
+                ->label('Input Jurnal Memorial')
+                ->icon('heroicon-o-plus')
+                ->color('primary')
+                ->url(url('/admin/jurnal-memorials/create')),
+        ];
     }
 
     public function mount(): void
@@ -41,6 +83,33 @@ class ListCoaLedgers extends Page
 
         $this->selectedCoaId = (string) request()->query('coa_id', '');
         $this->selectedRefType = (string) request()->query('ref_type', '');
+        $this->activeView = ($this->selectedCoaId !== '' || $this->selectedRefType !== '') ? 'mutations' : 'summary';
+    }
+
+    public function setActiveView(string $view): void
+    {
+        $this->activeView = in_array($view, ['summary', 'mutations'], true) ? $view : 'summary';
+    }
+
+    public function updatedSelectedCoaId(string $value): void
+    {
+        if ($value !== '') {
+            $this->activeView = 'mutations';
+        }
+    }
+
+    public function updatedSelectedRefType(string $value): void
+    {
+        if ($value !== '') {
+            $this->activeView = 'mutations';
+        }
+    }
+
+    public function updatedSearchQuery(string $value): void
+    {
+        if (trim($value) !== '') {
+            $this->activeView = 'mutations';
+        }
     }
 
     public function setPreset(string $preset): void
@@ -61,7 +130,14 @@ class ListCoaLedgers extends Page
 
     public function filterByAccount(int|string $coaId): void
     {
-        $this->selectedCoaId = (string) $coaId === $this->selectedCoaId ? '' : (string) $coaId;
+        $this->selectedCoaId = (string) $coaId;
+        $this->activeView = 'mutations';
+    }
+
+    public function clearAccountFilter(): void
+    {
+        $this->selectedCoaId = '';
+        $this->activeView = 'summary';
     }
 
     public function resetFilters(): void
@@ -69,6 +145,7 @@ class ListCoaLedgers extends Page
         $this->selectedCoaId = '';
         $this->selectedRefType = '';
         $this->searchQuery = '';
+        $this->activeView = 'summary';
 
         $minDate = CoaMovement::min('tanggal');
         $maxDate = CoaMovement::max('tanggal');
