@@ -12,6 +12,7 @@ use App\Models\PengPinjaman;
 use Filament\Actions;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Support\Enums\MaxWidth;
 
 class HrdApprovalPage extends Page
 {
@@ -22,31 +23,45 @@ class HrdApprovalPage extends Page
     protected static ?string $navigationGroup = 'HRD';
     protected static ?int $navigationSort = 4;
 
+    public function getMaxContentWidth(): MaxWidth
+    {
+        return MaxWidth::Full;
+    }
+
+    public function getSubheading(): ?string
+    {
+        return 'Pusat persetujuan pengajuan cuti, izin/scorsing, lembur, dan pinjaman karyawan';
+    }
+
     protected function getHeaderActions(): array
     {
         return [
             Actions\Action::make('kelolaIzin')
                 ->label('Izin & Scorsing')
                 ->icon('heroicon-o-document-text')
-                ->color('warning')
+                ->color('gray')
+                ->outlined()
                 ->url(fn () => IzinResource::getUrl('index')),
 
             Actions\Action::make('kelolaCuti')
                 ->label('Cuti')
                 ->icon('heroicon-o-calendar')
-                ->color('info')
+                ->color('gray')
+                ->outlined()
                 ->url(fn () => CutiResource::getUrl('index')),
 
             Actions\Action::make('kelolaLembur')
                 ->label('Lembur')
                 ->icon('heroicon-o-clock')
-                ->color('success')
+                ->color('gray')
+                ->outlined()
                 ->url(fn () => LemburResource::getUrl('index')),
 
             Actions\Action::make('rekapCuti')
                 ->label('Rekap Cuti')
                 ->icon('heroicon-o-calendar-days')
                 ->color('gray')
+                ->outlined()
                 ->url(fn () => RekapCutiTahunan::getUrl()),
         ];
     }

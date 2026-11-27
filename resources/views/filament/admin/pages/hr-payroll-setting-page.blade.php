@@ -1,10 +1,10 @@
 <x-filament-panels::page>
-    <form wire:submit="save" class="space-y-6">
+    <form wire:submit="save" class="space-y-5">
         {{ $this->form }}
 
-        <div class="flex justify-end">
+        <div class="flex items-center justify-end pt-2">
             <x-filament::button type="submit" icon="heroicon-o-check">
-                Simpan Pengaturan Payroll & Shift
+                Simpan Pengaturan
             </x-filament::button>
         </div>
     </form>

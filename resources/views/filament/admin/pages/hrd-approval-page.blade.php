@@ -3,103 +3,470 @@
         $counts = $this->getCounts();
         $items = $this->getItems();
         $tabs = [
-            'cuti'     => 'Cuti',
-            'izin'     => 'Izin, Sakit & Scorsing',
-            'lembur'   => 'Lembur',
-            'pinjaman' => 'Pinjaman Karyawan',
+            'cuti'     => ['label' => 'Cuti', 'create' => url('/admin/cutis/create')],
+            'izin'     => ['label' => 'Izin, Sakit & Scorsing', 'create' => url('/admin/izins/create')],
+            'lembur'   => ['label' => 'Lembur', 'create' => url('/admin/lemburs/create')],
+            'pinjaman' => ['label' => 'Pinjaman Karyawan', 'create' => url('/admin/peng-pinjamen/create')],
         ];
+        $activeMeta = $tabs[$this->activeTab] ?? $tabs['cuti'];
     @endphp
 
-    <div class="mb-4 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-gray-800 p-3 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700">
-        <div class="flex flex-wrap gap-2">
-            @foreach($tabs as $key => $label)
-                <button type="button" wire:click="setTab('{{ $key }}')"
-                    class="px-3.5 py-2 text-xs font-semibold rounded-lg transition {{ $this->activeTab === $key ? 'bg-primary-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600' }}">
-                    {{ $label }}
-                    @if(($counts[$key] ?? 0) > 0)
-                        <span class="ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-amber-500 text-white">{{ $counts[$key] }}</span>
-                    @endif
-                </button>
-            @endforeach
+    <style>
+        .apv-page {
+            --apv-surface: #ffffff;
+            --apv-surface-subtle: #f8fafc;
+            --apv-border: #e5e7eb;
+            --apv-border-subtle: #f1f5f9;
+            --apv-text: #0f172a;
+            --apv-text-secondary: #475569;
+            --apv-text-muted: #64748b;
+            --apv-hover: #f8fafc;
+            --apv-tab-bg: #f1f5f9;
+            --apv-tab-fg: #475569;
+            --apv-tab-hover-bg: #e2e8f0;
+            --apv-tab-active-bg: #2563eb;
+            --apv-tab-active-fg: #ffffff;
+            --apv-toggle-track: #cbd5e1;
+            --apv-toggle-active: #2563eb;
+            --apv-badge-ok-bg: #ecfdf5;
+            --apv-badge-ok-fg: #047857;
+            --apv-badge-rej-bg: #fef2f2;
+            --apv-badge-rej-fg: #b91c1c;
+            --apv-badge-pend-bg: #fffbeb;
+            --apv-badge-pend-fg: #b45309;
+            --apv-btn-ok-bg: #ecfdf5;
+            --apv-btn-ok-fg: #047857;
+            --apv-btn-ok-border: #a7f3d0;
+            --apv-btn-rej-bg: #fef2f2;
+            --apv-btn-rej-fg: #b91c1c;
+            --apv-btn-rej-border: #fecaca;
+
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            color: var(--apv-text);
+        }
+
+        .dark .apv-page {
+            --apv-surface: #18181b;
+            --apv-surface-subtle: rgba(255, 255, 255, 0.03);
+            --apv-border: rgba(255, 255, 255, 0.09);
+            --apv-border-subtle: rgba(255, 255, 255, 0.06);
+            --apv-text: #f8fafc;
+            --apv-text-secondary: #cbd5e1;
+            --apv-text-muted: #94a3b8;
+            --apv-hover: rgba(255, 255, 255, 0.03);
+            --apv-tab-bg: rgba(255, 255, 255, 0.05);
+            --apv-tab-fg: #cbd5e1;
+            --apv-tab-hover-bg: rgba(255, 255, 255, 0.1);
+            --apv-tab-active-bg: #2563eb;
+            --apv-tab-active-fg: #ffffff;
+            --apv-toggle-track: rgba(255, 255, 255, 0.16);
+            --apv-toggle-active: #3b82f6;
+            --apv-badge-ok-bg: rgba(16, 185, 129, 0.14);
+            --apv-badge-ok-fg: #6ee7b7;
+            --apv-badge-rej-bg: rgba(244, 63, 94, 0.14);
+            --apv-badge-rej-fg: #fda4af;
+            --apv-badge-pend-bg: rgba(245, 158, 11, 0.14);
+            --apv-badge-pend-fg: #fcd34d;
+            --apv-btn-ok-bg: rgba(16, 185, 129, 0.15);
+            --apv-btn-ok-fg: #6ee7b7;
+            --apv-btn-ok-border: rgba(16, 185, 129, 0.3);
+            --apv-btn-rej-bg: rgba(244, 63, 94, 0.14);
+            --apv-btn-rej-fg: #fda4af;
+            --apv-btn-rej-border: rgba(244, 63, 94, 0.3);
+        }
+
+        .apv-toolbar {
+            background: var(--apv-surface);
+            border: 1px solid var(--apv-border);
+            border-radius: 12px;
+            padding: 10px 14px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .apv-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .apv-tab {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 7px 13px;
+            border-radius: 8px;
+            border: none;
+            font-size: 12.5px;
+            font-weight: 500;
+            cursor: pointer;
+            background: var(--apv-tab-bg);
+            color: var(--apv-tab-fg);
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .apv-tab:hover {
+            background: var(--apv-tab-hover-bg);
+            color: var(--apv-text);
+        }
+
+        .apv-tab.is-active {
+            background: var(--apv-tab-active-bg);
+            color: var(--apv-tab-active-fg);
+            font-weight: 600;
+        }
+
+        .apv-tab-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 5px;
+            border-radius: 999px;
+            font-size: 10.5px;
+            font-weight: 700;
+            background: #f59e0b;
+            color: #ffffff;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .apv-tab.is-active .apv-tab-badge {
+            background: rgba(255, 255, 255, 0.24);
+            color: #ffffff;
+        }
+
+        .apv-filter-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--apv-text-secondary);
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .apv-filter-toggle input {
+            position: absolute;
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .apv-switch {
+            position: relative;
+            width: 34px;
+            height: 20px;
+            border-radius: 999px;
+            background: var(--apv-toggle-track);
+            transition: background-color 0.15s ease;
+            flex-shrink: 0;
+        }
+
+        .apv-switch::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 16px;
+            height: 16px;
+            border-radius: 999px;
+            background: #ffffff;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+            transition: transform 0.15s ease;
+        }
+
+        .apv-filter-toggle input:checked + .apv-switch {
+            background: var(--apv-toggle-active);
+        }
+
+        .apv-filter-toggle input:checked + .apv-switch::after {
+            transform: translateX(14px);
+        }
+
+        .apv-card {
+            background: var(--apv-surface);
+            border: 1px solid var(--apv-border);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        .apv-table-wrap {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        table.apv-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        table.apv-table thead th {
+            background: var(--apv-surface-subtle);
+            color: var(--apv-text-muted);
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            padding: 12px 18px;
+            border-bottom: 1px solid var(--apv-border);
+            white-space: nowrap;
+        }
+
+        table.apv-table tbody td {
+            padding: 14px 18px;
+            border-bottom: 1px solid var(--apv-border-subtle);
+            vertical-align: middle;
+            color: var(--apv-text);
+        }
+
+        table.apv-table tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        table.apv-table tbody tr:hover td {
+            background: var(--apv-hover);
+        }
+
+        .apv-emp-name {
+            font-weight: 600;
+            color: var(--apv-text);
+        }
+
+        .apv-sub {
+            margin-top: 2px;
+            font-size: 11.5px;
+            color: var(--apv-text-muted);
+        }
+
+        .apv-detail-title {
+            font-weight: 600;
+            color: var(--apv-text);
+        }
+
+        .apv-note {
+            font-size: 12.5px;
+            color: var(--apv-text-secondary);
+        }
+
+        .apv-status {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 600;
+        }
+
+        .apv-status.is-approved {
+            background: var(--apv-badge-ok-bg);
+            color: var(--apv-badge-ok-fg);
+        }
+
+        .apv-status.is-rejected {
+            background: var(--apv-badge-rej-bg);
+            color: var(--apv-badge-rej-fg);
+        }
+
+        .apv-status.is-pending {
+            background: var(--apv-badge-pend-bg);
+            color: var(--apv-badge-pend-fg);
+        }
+
+        .apv-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .apv-act-btn {
+            display: inline-flex;
+            align-items: center;
+            padding: 5px 11px;
+            border-radius: 7px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.15s ease;
+        }
+
+        .apv-act-btn:hover {
+            opacity: 0.85;
+        }
+
+        .apv-act-approve {
+            background: var(--apv-btn-ok-bg);
+            color: var(--apv-btn-ok-fg);
+            border: 1px solid var(--apv-btn-ok-border);
+        }
+
+        .apv-act-reject {
+            background: var(--apv-btn-rej-bg);
+            color: var(--apv-btn-rej-fg);
+            border: 1px solid var(--apv-btn-rej-border);
+        }
+
+        .apv-empty {
+            padding: 40px 20px;
+            text-align: center;
+        }
+
+        .apv-empty-title {
+            font-size: 13.5px;
+            font-weight: 600;
+            color: var(--apv-text);
+        }
+
+        .apv-empty-sub {
+            margin-top: 4px;
+            font-size: 12px;
+            color: var(--apv-text-muted);
+        }
+
+        .apv-empty-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            margin-top: 12px;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 500;
+            background: var(--apv-tab-bg);
+            color: var(--apv-text);
+            border: 1px solid var(--apv-border);
+            text-decoration: none;
+            transition: background-color 0.15s ease;
+        }
+
+        .apv-empty-link:hover {
+            background: var(--apv-tab-hover-bg);
+        }
+    </style>
+
+    <div class="apv-page">
+        <div class="apv-toolbar">
+            <div class="apv-tabs">
+                @foreach($tabs as $key => $meta)
+                    <button
+                        type="button"
+                        wire:click="setTab('{{ $key }}')"
+                        class="apv-tab {{ $this->activeTab === $key ? 'is-active' : '' }}"
+                    >
+                        <span>{{ $meta['label'] }}</span>
+                        @if(($counts[$key] ?? 0) > 0)
+                            <span class="apv-tab-badge">{{ $counts[$key] }}</span>
+                        @endif
+                    </button>
+                @endforeach
+            </div>
+
+            <label class="apv-filter-toggle">
+                <input type="checkbox" wire:model.live="onlyPending">
+                <span class="apv-switch" aria-hidden="true"></span>
+                <span>Hanya yang Pending</span>
+            </label>
         </div>
 
-        <label class="inline-flex items-center gap-2 text-xs font-semibold text-gray-600 dark:text-gray-300 cursor-pointer">
-            <input type="checkbox" wire:model.live="onlyPending" class="rounded border-gray-300 text-primary-600">
-            Tampilkan hanya yang Pending
-        </label>
-    </div>
-
-    <div class="overflow-x-auto bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700">
-        <table class="w-full text-sm">
-            <thead>
-                <tr class="border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 text-xs uppercase text-gray-600 dark:text-gray-300">
-                    <th class="p-3 text-left">Karyawan</th>
-                    <th class="p-3 text-left">Detail Pengajuan</th>
-                    <th class="p-3 text-left">Keterangan</th>
-                    <th class="p-3 text-center">Status</th>
-                    <th class="p-3 text-right">Aksi</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
-                @forelse($items as $item)
-                    @php
-                        $st = $item->status ?: 'Approved';
-                        $badgeCls = match ($st) {
-                            'Approved' => 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
-                            'Rejected' => 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300',
-                            default    => 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
-                        };
-                    @endphp
-                    <tr class="hover:bg-gray-50/50 dark:hover:bg-gray-700/30">
-                        <td class="p-3 font-semibold text-gray-900 dark:text-white">
-                            {{ $item->karyawan?->nama ?? '-' }}
-                            <div class="text-xs font-normal text-gray-400">NIP: {{ $item->karyawan?->nip ?: '-' }}</div>
-                        </td>
-                        <td class="p-3 text-xs text-gray-700 dark:text-gray-200">
-                            @if($this->activeTab === 'cuti')
-                                <strong>{{ $item->jenis_cuti }}</strong> ({{ $item->jumlah_hari }} hari)<br>
-                                {{ optional($item->tanggal_mulai)->format('d/m/Y') }} s/d {{ optional($item->tanggal_selesai)->format('d/m/Y') }}
-                            @elseif($this->activeTab === 'izin')
-                                <strong>{{ \App\Models\Izin::JENIS_OPTIONS[$item->jenis_izin] ?? $item->jenis_izin }}</strong><br>
-                                Tgl: {{ optional($item->tanggal_izin)->format('d/m/Y') }}
-                            @elseif($this->activeTab === 'lembur')
-                                <strong>{{ $item->kode_lembur }}</strong> — {{ $item->durasi_lembur }} Jam<br>
-                                Tgl: {{ optional($item->tanggal_lembur)->format('d/m/Y') }} ({{ $item->jam_mulai }}–{{ $item->jam_selesai }})
-                            @else
-                                <strong>{{ $item->nomor_bukti }}</strong> — Rp {{ number_format((float) $item->nilai_pinjaman, 0, ',', '.') }}<br>
-                                Tenor {{ $item->jangka_waktu }} bln (Rp {{ number_format((float) $item->cicilan_per_bulan, 0, ',', '.') }}/bln)
-                            @endif
-                        </td>
-                        <td class="p-3 text-xs text-gray-500 dark:text-gray-400">
-                            {{ $this->activeTab === 'pinjaman' ? ($item->keperluan_pinjaman ?: '-') : ($item->keterangan ?: '-') }}
-                        </td>
-                        <td class="p-3 text-center">
-                            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold {{ $badgeCls }}">{{ $st }}</span>
-                            @if($item->approved_by)
-                                <div class="text-[10px] text-gray-400 mt-0.5">{{ $item->approved_by }}</div>
-                            @endif
-                        </td>
-                        <td class="p-3 text-right space-x-1 whitespace-nowrap">
-                            @if($st !== 'Approved')
-                                <button type="button" wire:click="approveItem('{{ $this->activeTab }}', {{ $item->id }})"
-                                    class="px-2.5 py-1 text-xs font-semibold rounded-md bg-emerald-600 text-white hover:bg-emerald-700">
-                                    Approve
-                                </button>
-                            @endif
-                            @if($st !== 'Rejected')
-                                <button type="button" wire:click="rejectItem('{{ $this->activeTab }}', {{ $item->id }})"
-                                    class="px-2.5 py-1 text-xs font-semibold rounded-md bg-red-600 text-white hover:bg-red-700">
-                                    Reject
-                                </button>
-                            @endif
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="5" class="p-6 text-center text-gray-400">Tidak ada data pengajuan pada tab ini.</td>
-                    </tr>
-                @endforelse
-            </tbody>
-        </table>
+        <div class="apv-card">
+            <div class="apv-table-wrap">
+                <table class="apv-table">
+                    <thead>
+                        <tr>
+                            <th style="text-align: left;">Karyawan</th>
+                            <th style="text-align: left;">Detail Pengajuan</th>
+                            <th style="text-align: left;">Keterangan</th>
+                            <th style="text-align: center;">Status</th>
+                            <th style="text-align: right;">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($items as $item)
+                            @php
+                                $st = $item->status ?: 'Approved';
+                                $statusCls = match ($st) {
+                                    'Approved' => 'is-approved',
+                                    'Rejected' => 'is-rejected',
+                                    default    => 'is-pending',
+                                };
+                            @endphp
+                            <tr>
+                                <td>
+                                    <div class="apv-emp-name">{{ $item->karyawan?->nama ?? '-' }}</div>
+                                    <div class="apv-sub">NIP: {{ $item->karyawan?->nip ?: '-' }}</div>
+                                </td>
+                                <td>
+                                    @if($this->activeTab === 'cuti')
+                                        <div class="apv-detail-title">{{ $item->jenis_cuti }} · {{ $item->jumlah_hari }} hari</div>
+                                        <div class="apv-sub">{{ optional($item->tanggal_mulai)->format('d/m/Y') }} – {{ optional($item->tanggal_selesai)->format('d/m/Y') }}</div>
+                                    @elseif($this->activeTab === 'izin')
+                                        <div class="apv-detail-title">{{ \App\Models\Izin::JENIS_OPTIONS[$item->jenis_izin] ?? $item->jenis_izin }}</div>
+                                        <div class="apv-sub">Tanggal: {{ optional($item->tanggal_izin)->format('d/m/Y') }}</div>
+                                    @elseif($this->activeTab === 'lembur')
+                                        <div class="apv-detail-title">{{ $item->kode_lembur }} · {{ $item->durasi_lembur }} jam</div>
+                                        <div class="apv-sub">{{ optional($item->tanggal_lembur)->format('d/m/Y') }} ({{ $item->jam_mulai }}–{{ $item->jam_selesai }})</div>
+                                    @else
+                                        <div class="apv-detail-title">{{ $item->nomor_bukti }} · Rp {{ number_format((float) $item->nilai_pinjaman, 0, ',', '.') }}</div>
+                                        <div class="apv-sub">Tenor {{ $item->jangka_waktu }} bln (Rp {{ number_format((float) $item->cicilan_per_bulan, 0, ',', '.') }}/bln)</div>
+                                    @endif
+                                </td>
+                                <td class="apv-note">
+                                    {{ $this->activeTab === 'pinjaman' ? ($item->keperluan_pinjaman ?: '-') : ($item->keterangan ?: '-') }}
+                                </td>
+                                <td style="text-align: center;">
+                                    <span class="apv-status {{ $statusCls }}">{{ $st }}</span>
+                                    @if($item->approved_by)
+                                        <div class="apv-sub">{{ $item->approved_by }}</div>
+                                    @endif
+                                </td>
+                                <td style="text-align: right; white-space: nowrap;">
+                                    <div class="apv-actions">
+                                        @if($st !== 'Approved')
+                                            <button
+                                                type="button"
+                                                wire:click="approveItem('{{ $this->activeTab }}', {{ $item->id }})"
+                                                class="apv-act-btn apv-act-approve"
+                                            >
+                                                Approve
+                                            </button>
+                                        @endif
+                                        @if($st !== 'Rejected')
+                                            <button
+                                                type="button"
+                                                wire:click="rejectItem('{{ $this->activeTab }}', {{ $item->id }})"
+                                                class="apv-act-btn apv-act-reject"
+                                            >
+                                                Reject
+                                            </button>
+                                        @endif
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="apv-empty">
+                                    <div class="apv-empty-title">Belum ada pengajuan {{ strtolower($activeMeta['label']) }}</div>
+                                    <div class="apv-empty-sub">
+                                        {{ $this->onlyPending ? 'Semua pengajuan pada tab ini sudah diproses.' : 'Data pengajuan yang masuk akan tampil di sini untuk persetujuan.' }}
+                                    </div>
+                                    <a href="{{ $activeMeta['create'] }}" class="apv-empty-link">
+                                        + Buat Pengajuan {{ $activeMeta['label'] }}
+                                    </a>
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
 </x-filament-panels::page>
