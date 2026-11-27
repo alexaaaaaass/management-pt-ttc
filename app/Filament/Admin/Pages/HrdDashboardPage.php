@@ -12,6 +12,7 @@ use App\Models\Lembur;
 use App\Models\PengPinjaman;
 use App\Services\HR\AttendanceService;
 use Carbon\Carbon;
+use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Support\Enums\MaxWidth;
 
@@ -21,12 +22,40 @@ class HrdDashboardPage extends Page
     protected static ?string $navigationGroup = 'HRD';
     protected static ?int $navigationSort = 1;
     protected static ?string $navigationLabel = 'Dashboard HRD';
-    protected static ?string $title = 'Dashboard HRD — Kepegawaian, Absensi & Kedisiplinan';
+    protected static ?string $title = 'Dashboard HRD';
     protected static string $view = 'filament.admin.pages.hrd-dashboard-page';
 
     public int $bulan;
     public int $tahun;
     public int $kontrakFilterHari;
+
+    public function getSubheading(): ?string
+    {
+        return 'Ringkasan kepegawaian, absensi, masa kontrak, dan kedisiplinan karyawan';
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('import_fingerprint')
+                ->label('Import Fingerprint')
+                ->icon('heroicon-o-finger-print')
+                ->color('gray')
+                ->outlined()
+                ->url(url('/admin/absensis')),
+            Action::make('penggajian')
+                ->label('Penggajian')
+                ->icon('heroicon-o-banknotes')
+                ->color('gray')
+                ->outlined()
+                ->url(url('/admin/gajis')),
+            Action::make('tambah_karyawan')
+                ->label('Tambah Karyawan')
+                ->icon('heroicon-o-plus')
+                ->color('primary')
+                ->url(url('/admin/karyawans/create')),
+        ];
+    }
 
     public function getMaxContentWidth(): MaxWidth
     {
