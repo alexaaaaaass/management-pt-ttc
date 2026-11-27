@@ -22,6 +22,9 @@ class ListCoaLedgers extends Page
     public string $selectedRefType = '';
     public string $searchQuery = '';
     public string $activeView = 'summary';
+    public string $activeFilterPanel = '';
+    public bool $showSummaryCards = false;
+    public bool $periodModified = false;
 
     public function getMaxContentWidth(): MaxWidth
     {
@@ -83,7 +86,10 @@ class ListCoaLedgers extends Page
 
         $this->selectedCoaId = (string) request()->query('coa_id', '');
         $this->selectedRefType = (string) request()->query('ref_type', '');
-        $this->activeView = ($this->selectedCoaId !== '' || $this->selectedRefType !== '') ? 'mutations' : 'summary';
+
+        $hasInitialFilter = $this->selectedCoaId !== '' || $this->selectedRefType !== '';
+        $this->activeView = $hasInitialFilter ? 'mutations' : 'summary';
+        $this->showSummaryCards = $hasInitialFilter;
     }
 
     public function setActiveView(string $view): void
@@ -91,10 +97,40 @@ class ListCoaLedgers extends Page
         $this->activeView = in_array($view, ['summary', 'mutations'], true) ? $view : 'summary';
     }
 
+    public function toggleFilterPanel(string $panel): void
+    {
+        $allowed = ['periode', 'coa', 'sumber', 'search'];
+        if (! in_array($panel, $allowed, true)) {
+            $this->activeFilterPanel = '';
+
+            return;
+        }
+
+        $this->activeFilterPanel = $this->activeFilterPanel === $panel ? '' : $panel;
+    }
+
+    public function toggleSummaryCards(): void
+    {
+        $this->showSummaryCards = ! $this->showSummaryCards;
+    }
+
+    public function updatedStartDate(): void
+    {
+        $this->periodModified = true;
+        $this->showSummaryCards = true;
+    }
+
+    public function updatedEndDate(): void
+    {
+        $this->periodModified = true;
+        $this->showSummaryCards = true;
+    }
+
     public function updatedSelectedCoaId(string $value): void
     {
         if ($value !== '') {
             $this->activeView = 'mutations';
+            $this->showSummaryCards = true;
         }
     }
 
@@ -102,6 +138,7 @@ class ListCoaLedgers extends Page
     {
         if ($value !== '') {
             $this->activeView = 'mutations';
+            $this->showSummaryCards = true;
         }
     }
 
@@ -109,6 +146,7 @@ class ListCoaLedgers extends Page
     {
         if (trim($value) !== '') {
             $this->activeView = 'mutations';
+            $this->showSummaryCards = true;
         }
     }
 
@@ -126,18 +164,27 @@ class ListCoaLedgers extends Page
             $this->startDate = '2026-01-01';
             $this->endDate = '2026-12-31';
         }
+
+        $this->periodModified = true;
+        $this->showSummaryCards = true;
     }
 
     public function filterByAccount(int|string $coaId): void
     {
         $this->selectedCoaId = (string) $coaId;
         $this->activeView = 'mutations';
+        $this->showSummaryCards = true;
+        $this->activeFilterPanel = '';
     }
 
     public function clearAccountFilter(): void
     {
         $this->selectedCoaId = '';
         $this->activeView = 'summary';
+
+        if (! $this->periodModified && $this->selectedRefType === '' && trim($this->searchQuery) === '') {
+            $this->showSummaryCards = false;
+        }
     }
 
     public function resetFilters(): void
@@ -145,6 +192,9 @@ class ListCoaLedgers extends Page
         $this->selectedCoaId = '';
         $this->selectedRefType = '';
         $this->searchQuery = '';
+        $this->activeFilterPanel = '';
+        $this->periodModified = false;
+        $this->showSummaryCards = false;
         $this->activeView = 'summary';
 
         $minDate = CoaMovement::min('tanggal');

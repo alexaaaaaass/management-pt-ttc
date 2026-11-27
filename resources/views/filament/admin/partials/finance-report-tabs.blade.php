@@ -1,46 +1,53 @@
 @php
     $currentPath = request()->path();
+    $componentClass = isset($this) ? $this::class : '';
     $tabs = [
         [
             'label'  => 'Laba Rugi (Global)',
             'sub'    => 'Income Statement',
             'url'    => url('/admin/laporan-laba-rugi'),
-            'active' => str_contains($currentPath, 'laporan-laba-rugi') && !str_contains($currentPath, 'mesin'),
+            'active' => $componentClass === \App\Filament\Admin\Pages\LaporanLabaRugi::class
+                || (str_contains($currentPath, 'laporan-laba-rugi') && !str_contains($currentPath, 'mesin')),
             'color'  => '#2563eb',
         ],
         [
             'label'  => 'Laba Rugi (Mesin)',
             'sub'    => 'Analisa per Mesin Cetak',
             'url'    => url('/admin/laporan-laba-rugi-mesin'),
-            'active' => str_contains($currentPath, 'laporan-laba-rugi-mesin'),
+            'active' => $componentClass === \App\Filament\Admin\Pages\LaporanLabaRugiMesin::class
+                || str_contains($currentPath, 'laporan-laba-rugi-mesin'),
             'color'  => '#7c3aed',
         ],
         [
             'label'  => 'Laporan Neraca',
             'sub'    => 'Aktiva & Pasiva',
             'url'    => url('/admin/laporan-neraca'),
-            'active' => str_contains($currentPath, 'laporan-neraca'),
+            'active' => $componentClass === \App\Filament\Admin\Pages\LaporanNeraca::class
+                || str_contains($currentPath, 'laporan-neraca'),
             'color'  => '#059669',
         ],
         [
             'label'  => 'Hutang & Piutang',
             'sub'    => 'Pinjaman Indigama, AP & AR',
             'url'    => url('/admin/laporan-hutang-piutang'),
-            'active' => str_contains($currentPath, 'laporan-hutang-piutang'),
+            'active' => $componentClass === \App\Filament\Admin\Pages\LaporanHutangPiutang::class
+                || str_contains($currentPath, 'laporan-hutang-piutang'),
             'color'  => '#e11d48',
         ],
         [
             'label'  => 'Trial Balance (Summary COA)',
             'sub'    => 'Neraca Saldo 255 Akun',
             'url'    => url('/admin/report-finaces'),
-            'active' => str_contains($currentPath, 'report-finaces'),
+            'active' => $componentClass === \App\Filament\Admin\Resources\ReportFinaceResource\Pages\ListReportFinaces::class
+                || str_contains($currentPath, 'report-finaces'),
             'color'  => '#d97706',
         ],
         [
             'label'  => 'General Ledger',
             'sub'    => 'Buku Besar & Jurnal',
             'url'    => url('/admin/coa-ledgers'),
-            'active' => str_contains($currentPath, 'coa-ledgers'),
+            'active' => $componentClass === \App\Filament\Admin\Resources\CoaLedgerResource\Pages\ListCoaLedgers::class
+                || str_contains($currentPath, 'coa-ledgers'),
             'color'  => '#0284c7',
         ],
     ];

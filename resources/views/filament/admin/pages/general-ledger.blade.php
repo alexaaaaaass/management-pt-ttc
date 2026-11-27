@@ -3,7 +3,29 @@
         $data = $this->ledgerData;
         $fmt = fn ($val, $dec = 0) => 'Rp ' . number_format((float) $val, $dec, ',', '.');
         $afm = $data['account_filter_meta'] ?? null;
-        $hasActiveFilter = $this->selectedCoaId !== '' || $this->selectedRefType !== '' || trim($this->searchQuery) !== '';
+        $hasActiveFilter = $this->periodModified
+            || $this->selectedCoaId !== ''
+            || $this->selectedRefType !== ''
+            || trim($this->searchQuery) !== '';
+
+        $refLabels = [
+            'INVOICE'          => 'Invoice Penjualan',
+            'INV_PAYMENT'      => 'Pembayaran Invoice',
+            'OPERASIONAL_PAY'  => 'Operasional / Komisi',
+            'JOURNAL_MEMORIAL' => 'Jurnal Memorial / HPP',
+            'TRANS_KAS'        => 'Kas Masuk / Keluar',
+            'TRANS_BANK'       => 'Bank Masuk / Keluar',
+            'PO_BILLING'       => 'Tagihan PO',
+            'PO_BILL_PAY'      => 'Pembayaran PO',
+            'NPB_DISBURSEMENT' => 'Pencairan NPB',
+            'NPB_SETTLEMENT'   => 'Penyelesaian NPB (LPJ)',
+            'PAYROLL'          => 'Penggajian (Payroll)',
+            'PAYROLL_BORONGAN' => 'Payroll Borongan',
+        ];
+
+        $periodCompact = \Carbon\Carbon::parse($this->startDate ?: '2026-01-01')->format('d/m/y')
+            . ' – '
+            . \Carbon\Carbon::parse($this->endDate ?: '2026-12-31')->format('d/m/y');
     @endphp
 
     <style>
@@ -39,7 +61,7 @@
 
             display: flex;
             flex-direction: column;
-            gap: 18px;
+            gap: 16px;
             color: var(--gl-text);
         }
 
@@ -52,9 +74,9 @@
             --gl-text-secondary: #cbd5e1;
             --gl-text-muted: #94a3b8;
             --gl-hover: rgba(255, 255, 255, 0.03);
-            --gl-chip-bg: rgba(255, 255, 255, 0.06);
-            --gl-chip-fg: #e2e8f0;
-            --gl-chip-border: rgba(255, 255, 255, 0.1);
+            --gl-chip-bg: rgba(255, 255, 255, 0.05);
+            --gl-chip-fg: #cbd5e1;
+            --gl-chip-border: rgba(255, 255, 255, 0.09);
             --gl-blue: #60a5fa;
             --gl-violet: #a78bfa;
             --gl-emerald: #34d399;
@@ -74,33 +96,163 @@
             --gl-b-gray-fg: #cbd5e1;
         }
 
-        /* Filter Bar */
-        .gl-filter-card {
+        /* Minimalist Interactive Filter Pill Strip */
+        .gl-bar {
             background: var(--gl-surface);
             border: 1px solid var(--gl-border);
             border-radius: 12px;
-            padding: 16px 18px;
+            padding: 10px 14px;
             display: flex;
-            flex-direction: column;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .gl-seg {
+            display: inline-flex;
+            padding: 3px;
+            border-radius: 9px;
+            background: var(--gl-chip-bg);
+            border: 1px solid var(--gl-chip-border);
+            gap: 3px;
+        }
+
+        .gl-seg-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 6px 12px;
+            border-radius: 7px;
+            border: none;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--gl-text-secondary);
+            background: transparent;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .gl-seg-btn:hover { color: var(--gl-text); }
+
+        .gl-seg-btn.is-active {
+            background: #2563eb;
+            color: #ffffff;
+            font-weight: 600;
+        }
+
+        .gl-seg-count {
+            font-size: 11px;
+            font-weight: 600;
+            padding: 1px 7px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.18);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .gl-seg-btn.is-active .gl-seg-count {
+            background: rgba(255, 255, 255, 0.22);
+            color: #ffffff;
+        }
+
+        .gl-pill-triggers {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .gl-trigger {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 11px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 500;
+            border: 1px solid var(--gl-chip-border);
+            background: var(--gl-chip-bg);
+            color: var(--gl-text-secondary);
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .gl-trigger:hover {
+            border-color: var(--gl-blue);
+            color: var(--gl-text);
+        }
+
+        .gl-trigger.is-open {
+            background: var(--gl-b-blue-bg);
+            border-color: rgba(59, 130, 246, 0.45);
+            color: var(--gl-b-blue-fg);
+            font-weight: 600;
+        }
+
+        .gl-trigger.has-value {
+            border-color: rgba(59, 130, 246, 0.35);
+            color: var(--gl-text);
+        }
+
+        .gl-trigger-val {
+            font-size: 11px;
+            font-weight: 600;
+            padding: 1px 6px;
+            border-radius: 999px;
+            background: var(--gl-b-blue-bg);
+            color: var(--gl-b-blue-fg);
+            max-width: 120px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .gl-trigger svg {
+            width: 14px;
+            height: 14px;
+            flex-shrink: 0;
+            opacity: 0.78;
+        }
+
+        .gl-divider {
+            width: 1px;
+            height: 20px;
+            background: var(--gl-border);
+            margin: 0 2px;
+        }
+
+        .gl-trigger.is-reset {
+            background: var(--gl-b-rose-bg);
+            color: var(--gl-b-rose-fg);
+            border-color: transparent;
+        }
+
+        .gl-trigger.is-reset:hover {
+            opacity: 0.85;
+            color: var(--gl-b-rose-fg);
+            border-color: transparent;
+        }
+
+        /* Reactive Single-Focus Filter Drawer */
+        .gl-drawer {
+            background: var(--gl-surface);
+            border: 1px solid var(--gl-border);
+            border-radius: 12px;
+            padding: 14px 18px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            justify-content: space-between;
             gap: 14px;
         }
 
-        .gl-filter-grid {
-            display: grid;
-            grid-template-columns: repeat(12, minmax(0, 1fr));
+        .gl-drawer-body {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
             gap: 12px;
-            align-items: end;
-        }
-
-        .gl-col-2 { grid-column: span 2 / span 2; }
-        .gl-col-3 { grid-column: span 3 / span 3; }
-
-        @media (max-width: 1200px) {
-            .gl-col-2, .gl-col-3 { grid-column: span 4 / span 4; }
-        }
-
-        @media (max-width: 768px) {
-            .gl-col-2, .gl-col-3 { grid-column: span 12 / span 12; }
+            flex: 1;
         }
 
         .gl-field {
@@ -116,7 +268,6 @@
         }
 
         .gl-input {
-            width: 100%;
             border: 1px solid var(--gl-border);
             background-color: var(--gl-surface-subtle) !important;
             color: var(--gl-text);
@@ -145,34 +296,11 @@
             outline: none;
         }
 
-        .gl-filter-foot {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            padding-top: 12px;
-            border-top: 1px solid var(--gl-border-subtle);
-        }
-
-        .gl-presets {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .gl-preset-label {
-            font-size: 11.5px;
-            color: var(--gl-text-muted);
-            margin-right: 4px;
-        }
-
         .gl-chip-btn {
             display: inline-flex;
             align-items: center;
             gap: 5px;
-            padding: 5px 10px;
+            padding: 6px 11px;
             border-radius: 7px;
             font-size: 12px;
             font-weight: 500;
@@ -181,7 +309,7 @@
             color: var(--gl-chip-fg);
             cursor: pointer;
             text-decoration: none;
-            transition: background-color 0.15s ease, border-color 0.15s ease;
+            transition: border-color 0.15s ease, color 0.15s ease;
         }
 
         .gl-chip-btn:hover {
@@ -189,18 +317,28 @@
             color: var(--gl-blue);
         }
 
-        .gl-chip-btn.is-danger {
-            background: var(--gl-b-rose-bg);
-            color: var(--gl-b-rose-fg);
-            border-color: transparent;
+        .gl-close-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 30px;
+            height: 30px;
+            border-radius: 7px;
+            border: 1px solid var(--gl-chip-border);
+            background: transparent;
+            color: var(--gl-text-muted);
+            cursor: pointer;
+            font-size: 15px;
+            line-height: 1;
+            transition: background-color 0.15s ease, color 0.15s ease;
         }
 
-        .gl-chip-btn.is-danger:hover {
-            opacity: 0.85;
-            color: var(--gl-b-rose-fg);
+        .gl-close-btn:hover {
+            background: var(--gl-chip-bg);
+            color: var(--gl-text);
         }
 
-        /* 4 Minimalist KPI Cards */
+        /* Reactive 4 Minimalist KPI Cards (shown on filter / toggle) */
         .gl-kpi-grid {
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -259,7 +397,7 @@
             font-variant-numeric: tabular-nums;
         }
 
-        /* Segmented View Switcher & Main Table Card */
+        /* Main Table Card */
         .gl-main-card {
             background: var(--gl-surface);
             border: 1px solid var(--gl-border);
@@ -267,71 +405,10 @@
             overflow: hidden;
         }
 
-        .gl-view-bar {
-            padding: 12px 18px;
-            border-bottom: 1px solid var(--gl-border-subtle);
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-        }
-
-        .gl-seg {
-            display: inline-flex;
-            padding: 3px;
-            border-radius: 9px;
-            background: var(--gl-chip-bg);
-            border: 1px solid var(--gl-chip-border);
-            gap: 3px;
-        }
-
-        .gl-seg-btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 7px;
-            padding: 6px 13px;
-            border-radius: 7px;
-            border: none;
-            font-size: 12.5px;
-            font-weight: 500;
-            color: var(--gl-text-secondary);
-            background: transparent;
-            cursor: pointer;
-            transition: background-color 0.15s ease, color 0.15s ease;
-        }
-
-        .gl-seg-btn:hover {
-            color: var(--gl-text);
-        }
-
-        .gl-seg-btn.is-active {
-            background: var(--gl-blue);
-            color: #ffffff;
-            font-weight: 600;
-        }
-
-        .gl-seg-count {
-            font-size: 11px;
-            font-weight: 600;
-            padding: 1px 7px;
-            border-radius: 999px;
-            background: rgba(148, 163, 184, 0.18);
-            font-variant-numeric: tabular-nums;
-        }
-
-        .gl-seg-btn.is-active .gl-seg-count {
-            background: rgba(255, 255, 255, 0.22);
-            color: #ffffff;
-        }
-
-        /* Active Account Banner */
         .gl-account-banner {
-            margin: 14px 18px 4px;
-            padding: 12px 16px;
-            border-radius: 10px;
+            padding: 13px 18px;
+            border-bottom: 1px solid var(--gl-border-subtle);
             background: var(--gl-b-blue-bg);
-            border: 1px solid rgba(59, 130, 246, 0.25);
             display: flex;
             flex-wrap: wrap;
             align-items: center;
@@ -353,16 +430,14 @@
         }
 
         .gl-warn-banner {
-            margin: 10px 18px 4px;
-            padding: 10px 14px;
-            border-radius: 9px;
+            padding: 10px 18px;
+            border-bottom: 1px solid var(--gl-border-subtle);
             background: var(--gl-b-amber-bg);
             color: var(--gl-b-amber-fg);
             font-size: 12px;
             line-height: 1.45;
         }
 
-        /* Tables */
         .gl-table-wrap {
             width: 100%;
             overflow-x: auto;
@@ -394,13 +469,8 @@
             color: var(--gl-text);
         }
 
-        table.gl-table tbody tr:last-child td {
-            border-bottom: none;
-        }
-
-        table.gl-table tbody tr:hover td {
-            background: var(--gl-hover);
-        }
+        table.gl-table tbody tr:last-child td { border-bottom: none; }
+        table.gl-table tbody tr:hover td { background: var(--gl-hover); }
 
         table.gl-table tfoot td {
             background: var(--gl-surface-subtle);
@@ -499,7 +569,7 @@
                 box-shadow: none !important;
             }
             .fi-sidebar, .fi-topbar, .fi-breadcrumbs, .fi-header-actions, .fi-footer,
-            .ttc-finance-tabs-nav, .gl-filter-card, .gl-view-bar, .gl-hide-print {
+            .ttc-finance-tabs-nav, .gl-bar, .gl-drawer, .gl-hide-print {
                 display: none !important;
             }
             .gl-kpi-grid { grid-template-columns: repeat(4, 1fr) !important; gap: 8px !important; }
@@ -513,153 +583,229 @@
     <div class="gl-page">
         @include('filament.admin.partials.finance-report-tabs')
 
-        {{-- Clean Unified Filter Card --}}
-        <div class="gl-filter-card">
-            <div class="gl-filter-grid">
-                <div class="gl-field gl-col-2">
-                    <label>Periode Mulai</label>
-                    <input type="date" wire:model.live="startDate" class="gl-input" />
-                </div>
+        {{-- Single Minimalist View & Reactive Filter Trigger Bar --}}
+        <div class="gl-bar">
+            <div class="gl-seg" role="tablist">
+                <button
+                    type="button"
+                    wire:click="setActiveView('summary')"
+                    class="gl-seg-btn {{ $this->activeView === 'summary' ? 'is-active' : '' }}"
+                >
+                    <span>Ringkasan per Akun</span>
+                    <span class="gl-seg-count">{{ $data['active_coa_count'] }}</span>
+                </button>
 
-                <div class="gl-field gl-col-2">
-                    <label>Periode Akhir</label>
-                    <input type="date" wire:model.live="endDate" class="gl-input" />
-                </div>
-
-                <div class="gl-field gl-col-3">
-                    <label>Akun Buku Besar (COA)</label>
-                    <select wire:model.live="selectedCoaId" class="gl-input">
-                        <option value="">Semua Akun ({{ $data['active_coa_count'] }} akun aktif)</option>
-                        @foreach($data['coa_options'] as $id => $label)
-                            <option value="{{ $id }}">{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <div class="gl-field gl-col-2">
-                    <label>Sumber Transaksi</label>
-                    <select wire:model.live="selectedRefType" class="gl-input">
-                        <option value="">Semua Sumber</option>
-                        <option value="INVOICE">Invoice Penjualan</option>
-                        <option value="INV_PAYMENT">Pembayaran Invoice</option>
-                        <option value="OPERASIONAL_PAY">Operasional / Komisi</option>
-                        <option value="JOURNAL_MEMORIAL">Jurnal Memorial / HPP</option>
-                        <option value="TRANS_KAS">Kas Masuk / Keluar</option>
-                        <option value="TRANS_BANK">Bank Masuk / Keluar</option>
-                        <option value="PO_BILLING">Tagihan PO</option>
-                        <option value="PO_BILL_PAY">Pembayaran PO</option>
-                        <option value="NPB_DISBURSEMENT">Pencairan NPB</option>
-                        <option value="NPB_SETTLEMENT">Penyelesaian NPB (LPJ)</option>
-                        <option value="PAYROLL">Penggajian (Payroll)</option>
-                        <option value="PAYROLL_BORONGAN">Payroll Borongan</option>
-                    </select>
-                </div>
-
-                <div class="gl-field gl-col-3">
-                    <label>Cari Referensi / Uraian</label>
-                    <input type="text" wire:model.live.debounce.300ms="searchQuery" placeholder="No. bukti, nama akun, atau uraian..." class="gl-input" />
-                </div>
+                <button
+                    type="button"
+                    wire:click="setActiveView('mutations')"
+                    class="gl-seg-btn {{ $this->activeView === 'mutations' ? 'is-active' : '' }}"
+                >
+                    <span>Rincian Mutasi Jurnal</span>
+                    <span class="gl-seg-count">{{ number_format($data['total_rows'], 0, ',', '.') }}</span>
+                </button>
             </div>
 
-            <div class="gl-filter-foot">
-                <div class="gl-presets">
-                    <span class="gl-preset-label">Pintasan periode:</span>
-                    <button type="button" wire:click="setPreset('this_month')" class="gl-chip-btn">Bulan Ini</button>
-                    <button type="button" wire:click="setPreset('last_month')" class="gl-chip-btn">Bulan Lalu</button>
-                    <button type="button" wire:click="setPreset('this_year')" class="gl-chip-btn">Tahun 2026</button>
-                </div>
+            <div class="gl-pill-triggers">
+                <button
+                    type="button"
+                    wire:click="toggleFilterPanel('periode')"
+                    class="gl-trigger {{ $this->activeFilterPanel === 'periode' ? 'is-open' : '' }} {{ $this->periodModified ? 'has-value' : '' }}"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                    </svg>
+                    <span>Periode</span>
+                    @if($this->periodModified)
+                        <span class="gl-trigger-val">{{ $periodCompact }}</span>
+                    @endif
+                </button>
+
+                <button
+                    type="button"
+                    wire:click="toggleFilterPanel('coa')"
+                    class="gl-trigger {{ $this->activeFilterPanel === 'coa' ? 'is-open' : '' }} {{ $this->selectedCoaId !== '' ? 'has-value' : '' }}"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25" />
+                    </svg>
+                    <span>Akun COA</span>
+                    @if($afm)
+                        <span class="gl-trigger-val">{{ $afm['kode_akun'] }}</span>
+                    @endif
+                </button>
+
+                <button
+                    type="button"
+                    wire:click="toggleFilterPanel('sumber')"
+                    class="gl-trigger {{ $this->activeFilterPanel === 'sumber' ? 'is-open' : '' }} {{ $this->selectedRefType !== '' ? 'has-value' : '' }}"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 0 1-.659 1.591l-5.432 5.432a2.25 2.25 0 0 0-.659 1.591v2.927a2.25 2.25 0 0 1-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 0 0-.659-1.591L3.659 7.409A2.25 2.25 0 0 1 3 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0 1 12 3Z" />
+                    </svg>
+                    <span>Sumber</span>
+                    @if($this->selectedRefType !== '')
+                        <span class="gl-trigger-val">{{ $refLabels[$this->selectedRefType] ?? $this->selectedRefType }}</span>
+                    @endif
+                </button>
+
+                <button
+                    type="button"
+                    wire:click="toggleFilterPanel('search')"
+                    class="gl-trigger {{ $this->activeFilterPanel === 'search' ? 'is-open' : '' }} {{ trim($this->searchQuery) !== '' ? 'has-value' : '' }}"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+                    </svg>
+                    <span>Cari</span>
+                    @if(trim($this->searchQuery) !== '')
+                        <span class="gl-trigger-val">{{ $this->searchQuery }}</span>
+                    @endif
+                </button>
+
+                <span class="gl-divider" aria-hidden="true"></span>
+
+                <button
+                    type="button"
+                    wire:click="toggleSummaryCards"
+                    class="gl-trigger {{ $this->showSummaryCards ? 'is-open' : '' }}"
+                    title="Tampilkan atau sembunyikan kartu ringkasan saldo"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" />
+                    </svg>
+                    <span>Ringkasan</span>
+                </button>
 
                 @if($hasActiveFilter)
-                    <button type="button" wire:click="resetFilters" class="gl-chip-btn is-danger">
-                        Reset Filter
+                    <button type="button" wire:click="resetFilters" class="gl-trigger is-reset">
+                        Reset
                     </button>
                 @endif
             </div>
         </div>
 
-        {{-- 4 Minimalist Executive KPI Cards --}}
-        <div class="gl-kpi-grid">
-            <div class="gl-kpi">
-                <div class="gl-kpi-head">
-                    <span class="gl-dot" style="background: var(--gl-blue);"></span>
-                    <span class="gl-kpi-label">Total Mutasi Debit</span>
+        {{-- Reactive Focused Filter Drawer (appears ONLY for the clicked filter pill) --}}
+        @if($this->activeFilterPanel === 'periode')
+            <div class="gl-drawer">
+                <div class="gl-drawer-body">
+                    <div class="gl-field">
+                        <label>Periode Mulai</label>
+                        <input type="date" wire:model.live="startDate" class="gl-input" />
+                    </div>
+                    <div class="gl-field">
+                        <label>Periode Akhir</label>
+                        <input type="date" wire:model.live="endDate" class="gl-input" />
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-bottom: 1px;">
+                        <button type="button" wire:click="setPreset('this_month')" class="gl-chip-btn">Bulan Ini</button>
+                        <button type="button" wire:click="setPreset('last_month')" class="gl-chip-btn">Bulan Lalu</button>
+                        <button type="button" wire:click="setPreset('this_year')" class="gl-chip-btn">Tahun 2026</button>
+                    </div>
                 </div>
-                <div class="gl-kpi-val" style="color: var(--gl-blue);">{{ $fmt($data['total_debit'], 2) }}</div>
-                <div class="gl-kpi-sub">{{ number_format($data['debit_count'], 0, ',', '.') }} baris jurnal debit</div>
+                <button type="button" wire:click="toggleFilterPanel('periode')" class="gl-close-btn" title="Tutup panel">&times;</button>
             </div>
-
-            <div class="gl-kpi">
-                <div class="gl-kpi-head">
-                    <span class="gl-dot" style="background: var(--gl-violet);"></span>
-                    <span class="gl-kpi-label">Total Mutasi Kredit</span>
+        @elseif($this->activeFilterPanel === 'coa')
+            <div class="gl-drawer">
+                <div class="gl-drawer-body">
+                    <div class="gl-field" style="min-width: 320px; flex: 1; max-width: 480px;">
+                        <label>Pilih Akun Buku Besar (COA)</label>
+                        <select wire:model.live="selectedCoaId" class="gl-input">
+                            <option value="">Semua Akun ({{ $data['active_coa_count'] }} akun aktif)</option>
+                            @foreach($data['coa_options'] as $id => $label)
+                                <option value="{{ $id }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                 </div>
-                <div class="gl-kpi-val" style="color: var(--gl-violet);">{{ $fmt($data['total_kredit'], 2) }}</div>
-                <div class="gl-kpi-sub">{{ number_format($data['kredit_count'], 0, ',', '.') }} baris jurnal kredit</div>
+                <button type="button" wire:click="toggleFilterPanel('coa')" class="gl-close-btn" title="Tutup panel">&times;</button>
             </div>
+        @elseif($this->activeFilterPanel === 'sumber')
+            <div class="gl-drawer">
+                <div class="gl-drawer-body">
+                    <div class="gl-field" style="min-width: 280px; flex: 1; max-width: 400px;">
+                        <label>Filter Sumber Transaksi</label>
+                        <select wire:model.live="selectedRefType" class="gl-input">
+                            <option value="">Semua Sumber Transaksi</option>
+                            @foreach($refLabels as $code => $lbl)
+                                <option value="{{ $code }}">{{ $lbl }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+                <button type="button" wire:click="toggleFilterPanel('sumber')" class="gl-close-btn" title="Tutup panel">&times;</button>
+            </div>
+        @elseif($this->activeFilterPanel === 'search')
+            <div class="gl-drawer">
+                <div class="gl-drawer-body">
+                    <div class="gl-field" style="min-width: 300px; flex: 1; max-width: 480px;">
+                        <label>Cari No. Referensi, Nama Akun, atau Uraian Transaksi</label>
+                        <input
+                            type="text"
+                            wire:model.live.debounce.300ms="searchQuery"
+                            placeholder="Contoh: INV-26, COM-26, BCA, atau nama customer..."
+                            class="gl-input"
+                            autofocus
+                        />
+                    </div>
+                </div>
+                <button type="button" wire:click="toggleFilterPanel('search')" class="gl-close-btn" title="Tutup panel">&times;</button>
+            </div>
+        @endif
 
-            <div class="gl-kpi">
-                @if($afm)
+        {{-- Reactive 4 Minimalist KPI Cards (hidden by default; auto-shown on filter or Ringkasan toggle) --}}
+        @if($this->showSummaryCards)
+            <div class="gl-kpi-grid">
+                <div class="gl-kpi">
                     <div class="gl-kpi-head">
-                        <span class="gl-dot" style="background: var(--gl-emerald);"></span>
-                        <span class="gl-kpi-label">Saldo Akhir · {{ $afm['kode_akun'] }}</span>
+                        <span class="gl-dot" style="background: var(--gl-blue);"></span>
+                        <span class="gl-kpi-label">Total Mutasi Debit</span>
                     </div>
-                    <div class="gl-kpi-val" style="color: var(--gl-emerald);">{{ $fmt($afm['account_ending_balance'], 2) }}</div>
-                    <div class="gl-kpi-sub">Saldo normal {{ $afm['posisi'] }} · Netto filter {{ $fmt($afm['filtered_net'], 2) }}</div>
-                @else
+                    <div class="gl-kpi-val" style="color: var(--gl-blue);">{{ $fmt($data['total_debit'], 2) }}</div>
+                    <div class="gl-kpi-sub">{{ number_format($data['debit_count'], 0, ',', '.') }} baris jurnal debit</div>
+                </div>
+
+                <div class="gl-kpi">
                     <div class="gl-kpi-head">
-                        <span class="gl-dot" style="background: {{ $data['is_balanced'] ? 'var(--gl-emerald)' : 'var(--gl-rose)' }};"></span>
-                        <span class="gl-kpi-label">Status Double-Entry</span>
+                        <span class="gl-dot" style="background: var(--gl-violet);"></span>
+                        <span class="gl-kpi-label">Total Mutasi Kredit</span>
                     </div>
-                    <div class="gl-kpi-val" style="color: {{ $data['is_balanced'] ? 'var(--gl-emerald)' : 'var(--gl-rose)' }};">
-                        {{ $data['is_balanced'] ? 'Seimbang' : 'Selisih' }}
-                    </div>
-                    <div class="gl-kpi-sub">Selisih Debit vs Kredit: {{ $fmt($data['selisih'], 2) }}</div>
-                @endif
-            </div>
-
-            <div class="gl-kpi">
-                <div class="gl-kpi-head">
-                    <span class="gl-dot" style="background: var(--gl-amber);"></span>
-                    <span class="gl-kpi-label">Volume Mutasi</span>
-                </div>
-                <div class="gl-kpi-val">{{ number_format($data['total_rows'], 0, ',', '.') }} <span style="font-size: 13px; font-weight: 500; color: var(--gl-text-muted);">baris</span></div>
-                <div class="gl-kpi-sub">{{ $data['active_coa_count'] }} akun COA aktif pada periode ini</div>
-            </div>
-        </div>
-
-        {{-- Unified Workspace with Clear 2-Tab Switcher --}}
-        <div class="gl-main-card">
-            <div class="gl-view-bar">
-                <div class="gl-seg" role="tablist">
-                    <button
-                        type="button"
-                        wire:click="setActiveView('summary')"
-                        class="gl-seg-btn {{ $this->activeView === 'summary' ? 'is-active' : '' }}"
-                    >
-                        <span>Ringkasan per Akun</span>
-                        <span class="gl-seg-count">{{ $data['active_coa_count'] }}</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        wire:click="setActiveView('mutations')"
-                        class="gl-seg-btn {{ $this->activeView === 'mutations' ? 'is-active' : '' }}"
-                    >
-                        <span>Rincian Mutasi Jurnal</span>
-                        <span class="gl-seg-count">{{ number_format($data['total_rows'], 0, ',', '.') }}</span>
-                    </button>
+                    <div class="gl-kpi-val" style="color: var(--gl-violet);">{{ $fmt($data['total_kredit'], 2) }}</div>
+                    <div class="gl-kpi-sub">{{ number_format($data['kredit_count'], 0, ',', '.') }} baris jurnal kredit</div>
                 </div>
 
-                <div style="font-size: 12px; color: var(--gl-text-muted);">
-                    @if($this->activeView === 'summary')
-                        Klik <strong>Lihat Mutasi</strong> pada akun untuk langsung membuka rincian jurnalnya
+                <div class="gl-kpi">
+                    @if($afm)
+                        <div class="gl-kpi-head">
+                            <span class="gl-dot" style="background: var(--gl-emerald);"></span>
+                            <span class="gl-kpi-label">Saldo Akhir · {{ $afm['kode_akun'] }}</span>
+                        </div>
+                        <div class="gl-kpi-val" style="color: var(--gl-emerald);">{{ $fmt($afm['account_ending_balance'], 2) }}</div>
+                        <div class="gl-kpi-sub">Normal {{ $afm['posisi'] }} · Netto {{ $fmt($afm['filtered_net'], 2) }}</div>
                     @else
-                        Urutan kronologis double-entry · {{ number_format(count($data['rows']), 0, ',', '.') }} baris tampil
+                        <div class="gl-kpi-head">
+                            <span class="gl-dot" style="background: {{ $data['is_balanced'] ? 'var(--gl-emerald)' : 'var(--gl-rose)' }};"></span>
+                            <span class="gl-kpi-label">Status Double-Entry</span>
+                        </div>
+                        <div class="gl-kpi-val" style="color: {{ $data['is_balanced'] ? 'var(--gl-emerald)' : 'var(--gl-rose)' }};">
+                            {{ $data['is_balanced'] ? 'Seimbang' : 'Selisih' }}
+                        </div>
+                        <div class="gl-kpi-sub">Selisih Debit vs Kredit: {{ $fmt($data['selisih'], 2) }}</div>
                     @endif
                 </div>
-            </div>
 
-            {{-- Active Account Context Banner (only in mutations view when 1 account is selected) --}}
+                <div class="gl-kpi">
+                    <div class="gl-kpi-head">
+                        <span class="gl-dot" style="background: var(--gl-amber);"></span>
+                        <span class="gl-kpi-label">Volume Mutasi</span>
+                    </div>
+                    <div class="gl-kpi-val">{{ number_format($data['total_rows'], 0, ',', '.') }} <span style="font-size: 13px; font-weight: 500; color: var(--gl-text-muted);">baris</span></div>
+                    <div class="gl-kpi-sub">{{ $data['active_coa_count'] }} akun aktif · {{ $periodCompact }}</div>
+                </div>
+            </div>
+        @endif
+
+        {{-- Main Table Card --}}
+        <div class="gl-main-card">
             @if($this->activeView === 'mutations' && $afm)
                 <div class="gl-account-banner">
                     <div>
@@ -683,7 +829,7 @@
                             Cetak PDF Akun
                         </a>
                         <button type="button" wire:click="clearAccountFilter" class="gl-chip-btn">
-                            &larr; Kembali ke Semua Akun
+                            &larr; Semua Akun
                         </button>
                     </div>
                 </div>
@@ -695,7 +841,6 @@
                 @endif
             @endif
 
-            {{-- TAB 1: Ringkasan per Akun COA --}}
             @if($this->activeView === 'summary')
                 <div class="gl-table-wrap">
                     <table class="gl-table">
@@ -760,7 +905,6 @@
                     </table>
                 </div>
             @else
-                {{-- TAB 2: Rincian Mutasi Jurnal Umum (Kronologis) --}}
                 <div class="gl-table-wrap">
                     <table class="gl-table">
                         <thead>
