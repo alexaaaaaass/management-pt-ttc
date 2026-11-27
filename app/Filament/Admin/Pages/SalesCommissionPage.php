@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Filament\Admin\Resources\OperasionalPayResource;
 use App\Models\Invoice;
 use App\Models\OperasionalPay;
 use Filament\Actions\Action;
@@ -12,7 +13,8 @@ class SalesCommissionPage extends Page
 {
     protected static ?string $navigationIcon = 'heroicon-o-currency-dollar';
     protected static ?string $navigationGroup = 'Finance';
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 6;
+    protected static bool $shouldRegisterNavigation = false;
     protected static ?string $navigationLabel = 'Sales Commission';
     protected static ?string $title = 'Sales Commission';
     protected static string $view = 'filament.admin.pages.sales-commission-page';
@@ -25,12 +27,12 @@ class SalesCommissionPage extends Page
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('operasional_keluar')
-                ->label('Operasional Keluar')
-                ->icon('heroicon-o-arrow-top-right-on-square')
+            Action::make('backOperasional')
+                ->label('← Kembali ke Operasional & Komisi')
+                ->icon('heroicon-o-arrow-left')
                 ->color('gray')
                 ->outlined()
-                ->url(url('/admin/operasional-pays')),
+                ->url(fn () => OperasionalPayResource::getUrl('index')),
             Action::make('input_komisi')
                 ->label('Input Pembayaran Komisi')
                 ->icon('heroicon-o-plus')
