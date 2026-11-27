@@ -36,7 +36,7 @@
         ],
         [
             'label'  => 'Trial Balance (Summary COA)',
-            'sub'    => 'Neraca Saldo 255 Akun',
+            'sub'    => 'Neraca Saldo COA',
             'url'    => url('/admin/report-finaces'),
             'active' => $componentClass === \App\Filament\Admin\Resources\ReportFinaceResource\Pages\ListReportFinaces::class
                 || str_contains($currentPath, 'report-finaces'),
@@ -56,42 +56,40 @@
 <style>
     .ttc-finance-tabs-nav {
         background: #ffffff;
-        border: 1px solid #cbd5e1;
-        border-radius: 14px;
-        padding: 10px 14px;
+        border: 1px solid #e5e7eb;
+        border-radius: 12px;
+        padding: 8px 12px;
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+        gap: 8px;
     }
     .dark .ttc-finance-tabs-nav {
-        background: #111827;
-        border-color: #1f2937;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        background: #18181b;
+        border-color: rgba(255, 255, 255, 0.09);
     }
     .ttc-tab-pill-badge {
-        background: #0f172a;
-        color: #f8fafc;
+        background: #f1f5f9;
+        color: #475569;
         font-size: 10.5px;
-        font-weight: 800;
+        font-weight: 700;
         text-transform: uppercase;
-        letter-spacing: 0.06em;
-        padding: 6px 12px;
+        letter-spacing: 0.05em;
+        padding: 6px 10px;
         border-radius: 8px;
         white-space: nowrap;
     }
     .dark .ttc-tab-pill-badge {
-        background: #1e293b;
-        color: #93c5fd;
-        border: 1px solid #334155;
+        background: rgba(255, 255, 255, 0.05);
+        color: #94a3b8;
+        border: 1px solid rgba(255, 255, 255, 0.08);
     }
     .ttc-tab-item {
         display: inline-flex;
         flex-direction: column;
-        padding: 8px 15px;
-        border-radius: 10px;
+        padding: 7px 14px;
+        border-radius: 9px;
         text-decoration: none;
         transition: all 0.15s ease;
         white-space: nowrap;
@@ -102,14 +100,14 @@
         border: 1px solid #e2e8f0;
     }
     .dark .ttc-tab-item-inactive {
-        background: #1e293b;
+        background: rgba(255, 255, 255, 0.035);
         color: #e2e8f0;
-        border-color: #334155;
+        border-color: rgba(255, 255, 255, 0.08);
     }
     .dark .ttc-tab-item-inactive:hover {
-        background: #334155;
+        background: rgba(255, 255, 255, 0.08);
         color: #ffffff;
-        border-color: #475569;
+        border-color: rgba(255, 255, 255, 0.16);
     }
     .ttc-tab-item-inactive:hover {
         background: #eff6ff;

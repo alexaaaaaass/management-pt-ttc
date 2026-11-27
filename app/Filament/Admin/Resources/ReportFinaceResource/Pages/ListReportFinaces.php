@@ -5,22 +5,73 @@ namespace App\Filament\Admin\Resources\ReportFinaceResource\Pages;
 use App\Filament\Admin\Resources\ReportFinaceResource;
 use App\Models\CoaMovement;
 use App\Models\MasterCOA;
+use Filament\Actions;
 use Filament\Resources\Pages\Page;
 use Filament\Support\Enums\MaxWidth;
 
 class ListReportFinaces extends Page
 {
     protected static string $resource = ReportFinaceResource::class;
-    protected static ?string $title = 'Report Finance — Trial Balance (Neraca Saldo)';
+    protected static ?string $title = 'Trial Balance (Neraca Saldo)';
     protected static string $view = 'filament.admin.pages.trial-balance';
 
-    public bool $onlyActiveAccounts = false;
+    public bool $onlyActiveAccounts = true;
     public string $selectedGroup = '';
     public string $searchQuery = '';
 
     public function getMaxContentWidth(): MaxWidth
     {
         return MaxWidth::Full;
+    }
+
+    public function getSubheading(): ?string
+    {
+        return 'Rekapitulasi saldo awal, mutasi debit/kredit, dan saldo akhir akun COA';
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Actions\Action::make('masterCoa')
+                ->label('Master COA')
+                ->icon('heroicon-o-list-bullet')
+                ->color('gray')
+                ->outlined()
+                ->url(url('/admin/master-c-o-as')),
+
+            Actions\Action::make('previewPdf')
+                ->label('Preview PDF')
+                ->icon('heroicon-o-printer')
+                ->color('gray')
+                ->outlined()
+                ->url(fn () => route('finance.report.trial-balance.preview', [
+                    'group'       => $this->selectedGroup,
+                    'only_active' => $this->onlyActiveAccounts ? 1 : 0,
+                ]))
+                ->openUrlInNewTab(),
+
+            Actions\Action::make('downloadPdf')
+                ->label('Simpan PDF')
+                ->icon('heroicon-o-arrow-down-tray')
+                ->color('primary')
+                ->url(fn () => route('finance.report.trial-balance.download', [
+                    'group'       => $this->selectedGroup,
+                    'only_active' => $this->onlyActiveAccounts ? 1 : 0,
+                ]))
+                ->openUrlInNewTab(),
+        ];
+    }
+
+    public function setOnlyActive(bool $onlyActive): void
+    {
+        $this->onlyActiveAccounts = $onlyActive;
+    }
+
+    public function resetFilters(): void
+    {
+        $this->selectedGroup = '';
+        $this->searchQuery = '';
+        $this->onlyActiveAccounts = true;
     }
 
     public function getTrialBalanceDataProperty(): array
@@ -40,6 +91,7 @@ class ListReportFinaces extends Page
         $grandMutKredit = 0.0;
         $grandEndDebit = 0.0;
         $grandEndKredit = 0.0;
+        $activeCount = 0;
 
         foreach ($coas as $coa) {
             $code = trim((string) $coa->kode_akun);
@@ -52,6 +104,10 @@ class ListReportFinaces extends Page
             $txCount = (int) ($mov->tx_count ?? 0);
 
             $hasActivity = ($openDebit > 0 || $openKredit > 0 || $mutDebit > 0 || $mutKredit > 0);
+            if ($hasActivity) {
+                $activeCount++;
+            }
+
             if ($this->onlyActiveAccounts && ! $hasActivity) {
                 continue;
             }
@@ -74,30 +130,29 @@ class ListReportFinaces extends Page
 
             $firstDigit = substr($code, 0, 1);
             $groupMeta = match ($firstDigit) {
-                '1' => ['label' => '1 - ASET / AKTIVA',      'bg' => '#dbeafe', 'fg' => '#1e40af', 'stmt' => 'NERACA'],
-                '2' => ['label' => '2 - KEWAJIBAN / UTANG',  'bg' => '#fee2e2', 'fg' => '#b91c1c', 'stmt' => 'NERACA'],
-                '3' => ['label' => '3 - EKUITAS / MODAL',    'bg' => '#f3e8ff', 'fg' => '#6b21a8', 'stmt' => 'NERACA'],
-                '4' => ['label' => '4 - PENDAPATAN USAHA',   'bg' => '#dcfce7', 'fg' => '#15803d', 'stmt' => 'LABA RUGI'],
-                '5' => ['label' => '5 - HARGA POKOK (HPP)',  'bg' => '#ffedd5', 'fg' => '#c2410c', 'stmt' => 'LABA RUGI'],
-                '6' => ['label' => '6 - BEBAN OPERASIONAL',  'bg' => '#fef3c7', 'fg' => '#b45309', 'stmt' => 'LABA RUGI'],
-                default => ['label' => 'LAINNYA',            'bg' => '#f1f5f9', 'fg' => '#475569', 'stmt' => 'LAINNYA'],
+                '1' => ['label' => '1 · Aset',        'pill' => 'fr-p-blue'],
+                '2' => ['label' => '2 · Kewajiban',   'pill' => 'fr-p-rose'],
+                '3' => ['label' => '3 · Ekuitas',     'pill' => 'fr-p-violet'],
+                '4' => ['label' => '4 · Pendapatan',  'pill' => 'fr-p-emerald'],
+                '5' => ['label' => '5 · HPP',         'pill' => 'fr-p-amber'],
+                '6' => ['label' => '6 · Operasional', 'pill' => 'fr-p-amber'],
+                default => ['label' => 'Lainnya',     'pill' => 'fr-p-gray'],
             };
 
             $rows[] = [
-                'id'          => $coa->id,
-                'kode_akun'   => $code,
-                'nama_akun'   => $coa->nama_akun,
-                'group_label' => $groupMeta['label'],
-                'group_bg'    => $groupMeta['bg'],
-                'group_fg'    => $groupMeta['fg'],
-                'stmt'        => $groupMeta['stmt'],
-                'tx_count'    => $txCount,
-                'open_debit'  => $openDebit,
-                'open_kredit' => $openKredit,
-                'mut_debit'   => $mutDebit,
-                'mut_kredit'  => $mutKredit,
-                'end_debit'   => $endDebit,
-                'end_kredit'  => $endKredit,
+                'id'           => $coa->id,
+                'kode_akun'    => $code,
+                'nama_akun'    => $coa->nama_akun,
+                'group_label'  => $groupMeta['label'],
+                'group_pill'   => $groupMeta['pill'],
+                'has_activity' => $hasActivity,
+                'tx_count'     => $txCount,
+                'open_debit'   => $openDebit,
+                'open_kredit'  => $openKredit,
+                'mut_debit'    => $mutDebit,
+                'mut_kredit'   => $mutKredit,
+                'end_debit'    => $endDebit,
+                'end_kredit'   => $endKredit,
             ];
 
             $grandOpenDebit += $openDebit;
@@ -121,6 +176,7 @@ class ListReportFinaces extends Page
             'selisih_akhir'     => $selisihAkhir,
             'is_balanced'       => $selisihAkhir < 1.0,
             'total_coa_db'      => $coas->count(),
+            'active_coa_count'  => $activeCount,
             'shown_count'       => count($rows),
         ];
     }

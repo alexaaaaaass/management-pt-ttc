@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Pages;
 
 use App\Services\Finance\FinancialReportService;
+use Filament\Actions;
 use Filament\Pages\Page;
 use Filament\Support\Enums\MaxWidth;
 
@@ -11,18 +12,49 @@ class LaporanLabaRugi extends Page
     protected static ?string $navigationIcon = 'heroicon-o-chart-bar-square';
     protected static ?string $navigationGroup = 'Report';
     protected static ?string $navigationLabel = 'Report Finance';
-    protected static ?string $title = 'Report Finance — Laba Rugi (Global)';
+    protected static ?string $title = 'Laba Rugi (Global)';
     protected static ?int $navigationSort = 1;
 
     protected static string $view = 'filament.admin.pages.laporan-laba-rugi';
+
+    public string $startDate = '';
+    public string $endDate = '';
 
     public function getMaxContentWidth(): MaxWidth
     {
         return MaxWidth::Full;
     }
 
-    public string $startDate = '';
-    public string $endDate = '';
+    public function getSubheading(): ?string
+    {
+        return 'Laporan laba rugi multi-step (Pendapatan, HPP, Beban Operasional, hingga Laba/Rugi Bersih)';
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Actions\Action::make('previewPdf')
+                ->label('Preview PDF')
+                ->icon('heroicon-o-printer')
+                ->color('gray')
+                ->outlined()
+                ->url(fn () => route('finance.report.laba-rugi.preview', [
+                    'start_date' => $this->startDate,
+                    'end_date'   => $this->endDate,
+                ]))
+                ->openUrlInNewTab(),
+
+            Actions\Action::make('downloadPdf')
+                ->label('Download PDF')
+                ->icon('heroicon-o-arrow-down-tray')
+                ->color('primary')
+                ->url(fn () => route('finance.report.laba-rugi.download', [
+                    'start_date' => $this->startDate,
+                    'end_date'   => $this->endDate,
+                ]))
+                ->openUrlInNewTab(),
+        ];
+    }
 
     public function mount(): void
     {
