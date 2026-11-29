@@ -19,6 +19,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\Wizard;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
 use Filament\Forms\Set;
@@ -45,7 +46,10 @@ class PayrollBoronganResource extends Resource
     protected static function getCashBankOptions(): array
     {
         return MasterCOA::where(function ($q) {
-            $q->where('kode_akun', 'like', '111%')
+            $q->where('kode_akun', 'like', '101%')
+                ->orWhere('kode_akun', 'like', '111%')
+                ->orWhere('nama_akun', 'like', '%KAS%')
+                ->orWhere('nama_akun', 'like', '%BANK%')
                 ->orWhere('account_class', 'like', '%Bank%')
                 ->orWhere('account_class', 'like', '%Cash%');
         })
@@ -53,6 +57,38 @@ class PayrollBoronganResource extends Resource
             ->get()
             ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
             ->toArray();
+    }
+
+    protected static function renderLiveSummary(Get $get): HtmlString
+    {
+        $items = $get('items') ?? [];
+        $gaji = 0.0;
+        $tunj = 0.0;
+        $pot = 0.0;
+        $grand = 0.0;
+        foreach ($items as $it) {
+            $pg = (float) (MoneyHelper::clean($it['protol_gaji'] ?? 0) ?? 0);
+            $kg = (float) (MoneyHelper::clean($it['packing_gaji'] ?? 0) ?? 0);
+            $lg = (float) (MoneyHelper::clean($it['lain_gaji'] ?? 0) ?? 0);
+            $th = (float) (MoneyHelper::clean($it['tunj_hadir'] ?? 0) ?? 0);
+            $tm = (float) (MoneyHelper::clean($it['tunj_makan'] ?? 0) ?? 0);
+            $tl = (float) (MoneyHelper::clean($it['tunj_lain'] ?? 0) ?? 0);
+            $pt = (float) (MoneyHelper::clean($it['potongan'] ?? 0) ?? 0);
+            $gaji += ($pg + $kg + $lg);
+            $tunj += ($th + $tm + $tl);
+            $pot += $pt;
+            $grand += max(0, ($pg + $kg + $lg + $th + $tm + $tl - $pt));
+        }
+        $fmt = fn ($v) => 'Rp ' . number_format((float) $v, 0, ',', '.');
+
+        return new HtmlString(
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;">'
+            . '<div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(59,130,246,0.35);background:rgba(59,130,246,0.08);"><div style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:0.75;">Total Upah Borongan</div><div style="font-size:18px;font-weight:800;color:#2563eb;margin-top:4px;">' . $fmt($gaji) . '</div></div>'
+            . '<div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(99,102,241,0.35);background:rgba(99,102,241,0.08);"><div style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:0.75;">Total Tunjangan</div><div style="font-size:18px;font-weight:800;color:#4f46e5;margin-top:4px;">' . $fmt($tunj) . '</div></div>'
+            . '<div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(220,38,38,0.35);background:rgba(220,38,38,0.08);"><div style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:0.75;">Total Potongan</div><div style="font-size:18px;font-weight:800;color:#dc2626;margin-top:4px;">' . $fmt($pot) . '</div></div>'
+            . '<div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(5,150,105,0.45);background:rgba(5,150,105,0.10);"><div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#059669;">Grand Total Dibayar (' . count($items) . ' baris)</div><div style="font-size:18px;font-weight:800;color:#059669;margin-top:4px;">' . $fmt($grand) . '</div></div>'
+            . '</div>'
+        );
     }
 
     protected static function getKaryawanOptions(): array
@@ -99,192 +135,198 @@ class PayrollBoronganResource extends Resource
         $karyawanOpts = fn () => self::getKaryawanOptions();
 
         return $form->schema([
-            Section::make('Identitas Batch Payroll Borongan / Part-Time')
-                ->description('Catat upah borongan mingguan atau bulanan (Protol, Packing, Finishing/Lainnya + Tunjangan Hadir & Makan). Mendukung karyawan terdaftar maupun pekerja lepas.')
-                ->schema([
-                    Grid::make(4)->schema([
-                        TextInput::make('kode_bukti')->label('Kode Bukti')->default('AUTO')->disabled()->dehydrated(),
-                        TextInput::make('periode')->label('Periode (YYYY-MM)')->default(now()->format('Y-m'))->required(),
-                        DatePicker::make('tanggal_transaksi')->label('Tanggal Transaksi')->default(now())->required(),
-                        Select::make('status')->label('Status')->options(PayrollBorongan::STATUS_OPTIONS)->default('Draft')->disabled()->dehydrated(),
+            Wizard::make([
+                Wizard\Step::make('Identitas Batch & Periode')
+                    ->icon('heroicon-o-calendar-days')
+                    ->description('Kode bukti, periode kerja & gudang')
+                    ->schema([
+                        Grid::make(4)->schema([
+                            TextInput::make('kode_bukti')->label('Kode Bukti')->default('AUTO')->disabled()->dehydrated(),
+                            TextInput::make('periode')->label('Periode (YYYY-MM)')->default(now()->format('Y-m'))->required(),
+                            DatePicker::make('tanggal_transaksi')->label('Tanggal Transaksi')->default(now())->required(),
+                            Select::make('status')->label('Status')->options(PayrollBorongan::STATUS_OPTIONS)->default('Draft')->disabled()->dehydrated(),
+                        ]),
+                        Grid::make(3)->schema([
+                            DatePicker::make('tanggal_mulai')->label('Periode Kerja Mulai')->default(now()->startOfWeek())->required(),
+                            DatePicker::make('tanggal_selesai')->label('Periode Kerja Selesai')->default(now()->endOfWeek())->required(),
+                            TextInput::make('kode_gudang')->label('Kode Gudang')->default('TTC')->required(),
+                        ]),
                     ]),
-                    Grid::make(4)->schema([
-                        DatePicker::make('tanggal_mulai')->label('Periode Kerja Mulai')->default(now()->startOfWeek())->required(),
-                        DatePicker::make('tanggal_selesai')->label('Periode Kerja Selesai')->default(now()->endOfWeek())->required(),
-                        TextInput::make('kode_gudang')->label('Kode Gudang')->default('TTC')->required(),
-                        Select::make('metode_pembayaran')->label('Metode Bayar')->options(['Tunai' => 'Tunai (Kas)', 'Transfer Bank' => 'Transfer Bank'])->default('Tunai')->required(),
-                    ]),
-                    Grid::make(2)->schema([
-                        Select::make('account_kas_id')
-                            ->label('Akun Kas / Bank Pembayar (111x)')
-                            ->options(fn () => self::getCashBankOptions())
-                            ->searchable()
-                            ->placeholder('Pilih Kas/Bank jika dibayarkan'),
-                        Toggle::make('post_to_ledger')
-                            ->label('Auto-Posting ke Buku Besar saat Paid (COA 5201)')
-                            ->helperText('Matikan jika pembayaran borongan sudah/akan dicatat di Transaksi Kas/Bank atau NPB.')
-                            ->default(false),
-                    ]),
-                ]),
 
-            Section::make('Ringkasan Total Borongan (Live)')
-                ->schema([
-                    Placeholder::make('ringkasan_borongan')
-                        ->label('')
-                        ->content(function (Get $get) {
-                            $items = $get('items') ?? [];
-                            $gaji = 0.0;
-                            $tunj = 0.0;
-                            $pot = 0.0;
-                            $grand = 0.0;
-                            foreach ($items as $it) {
-                                $pg = (float) (MoneyHelper::clean($it['protol_gaji'] ?? 0) ?? 0);
-                                $kg = (float) (MoneyHelper::clean($it['packing_gaji'] ?? 0) ?? 0);
-                                $lg = (float) (MoneyHelper::clean($it['lain_gaji'] ?? 0) ?? 0);
-                                $th = (float) (MoneyHelper::clean($it['tunj_hadir'] ?? 0) ?? 0);
-                                $tm = (float) (MoneyHelper::clean($it['tunj_makan'] ?? 0) ?? 0);
-                                $tl = (float) (MoneyHelper::clean($it['tunj_lain'] ?? 0) ?? 0);
-                                $pt = (float) (MoneyHelper::clean($it['potongan'] ?? 0) ?? 0);
-                                $gaji += ($pg + $kg + $lg);
-                                $tunj += ($th + $tm + $tl);
-                                $pot += $pt;
-                                $grand += max(0, ($pg + $kg + $lg + $th + $tm + $tl - $pt));
-                            }
-                            $fmt = fn ($v) => 'Rp ' . number_format((float) $v, 0, ',', '.');
+                Wizard\Step::make('Daftar Pekerja & Hasil')
+                    ->icon('heroicon-o-users')
+                    ->description('Input qty protol, packing, tunjangan & potongan')
+                    ->schema([
+                        Section::make('Daftar Pekerja & Hasil Borongan')
+                            ->description('Catat upah borongan mingguan atau bulanan (Protol, Packing, Finishing/Lainnya + Tunjangan Hadir & Makan). Mendukung karyawan terdaftar maupun pekerja lepas.')
+                            ->headerActions([
+                                FormAction::make('loadBoronganWorkers')
+                                    ->label('Muat Pekerja Borongan Aktif')
+                                    ->icon('heroicon-o-users')
+                                    ->color('success')
+                                    ->action(function (Set $set, Get $get) {
+                                        $st = HrPayrollSetting::current();
+                                        $workers = Karyawan::where('status_pegawai', 'Aktif')
+                                            ->where(function ($q) {
+                                                $q->where('tipe_gaji', 'Borongan')->orWhere('is_borongan', true);
+                                            })
+                                            ->orderBy('nama')
+                                            ->get();
 
-                            return new HtmlString(
-                                '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;">'
-                                . '<div style="padding:10px 14px;border-radius:10px;border:1px solid rgba(59,130,246,0.35);background:rgba(59,130,246,0.08);"><div style="font-size:11px;font-weight:700;opacity:0.75;">TOTAL UPAH BORONGAN</div><div style="font-size:17px;font-weight:800;color:#2563eb;margin-top:3px;">' . $fmt($gaji) . '</div></div>'
-                                . '<div style="padding:10px 14px;border-radius:10px;border:1px solid rgba(99,102,241,0.35);background:rgba(99,102,241,0.08);"><div style="font-size:11px;font-weight:700;opacity:0.75;">TOTAL TUNJANGAN</div><div style="font-size:17px;font-weight:800;color:#4f46e5;margin-top:3px;">' . $fmt($tunj) . '</div></div>'
-                                . '<div style="padding:10px 14px;border-radius:10px;border:1px solid rgba(220,38,38,0.35);background:rgba(220,38,38,0.08);"><div style="font-size:11px;font-weight:700;opacity:0.75;">TOTAL POTONGAN</div><div style="font-size:17px;font-weight:800;color:#dc2626;margin-top:3px;">' . $fmt($pot) . '</div></div>'
-                                . '<div style="padding:10px 14px;border-radius:10px;border:1px solid rgba(5,150,105,0.45);background:rgba(5,150,105,0.1);"><div style="font-size:11px;font-weight:700;color:#047857;">GRAND TOTAL DIBAYAR (' . count($items) . ' baris)</div><div style="font-size:17px;font-weight:800;color:#059669;margin-top:3px;">' . $fmt($grand) . '</div></div>'
-                                . '</div>'
-                            );
-                        }),
-                ]),
-
-            Section::make('Daftar Pekerja & Hasil Borongan')
-                ->headerActions([
-                    FormAction::make('loadBoronganWorkers')
-                        ->label('Muat Pekerja Borongan Aktif')
-                        ->icon('heroicon-o-users')
-                        ->color('success')
-                        ->action(function (Set $set, Get $get) {
-                            $st = HrPayrollSetting::current();
-                            $workers = Karyawan::where('status_pegawai', 'Aktif')
-                                ->where(function ($q) {
-                                    $q->where('tipe_gaji', 'Borongan')->orWhere('is_borongan', true);
-                                })
-                                ->orderBy('nama')
-                                ->get();
-
-                            if ($workers->isEmpty()) {
-                                Notification::make()->title('Belum ada karyawan bertipe Borongan. Anda tetap bisa tambah baris pekerja lepas secara manual.')->warning()->send();
-                                return;
-                            }
-
-                            $tgl = $get('tanggal_selesai') ?: now()->toDateString();
-                            $rows = [];
-                            foreach ($workers as $w) {
-                                $tHadir = (float) ($w->tunjangan_hadir ?: $st->tunj_hadir_borongan_default);
-                                $tMakan = (float) ($w->tunjangan_makan ?: $st->tunj_makan_borongan_default);
-                                $rows[(string) Str::uuid()] = [
-                                    'karyawan_id'     => $w->id,
-                                    'nik_pekerja'     => $w->nip,
-                                    'nama_pekerja'    => $w->nama,
-                                    'tanggal_kerja'   => $tgl,
-                                    'jenis_pekerjaan' => 'Protol / Packing',
-                                    'protol_qty'      => 0,
-                                    'protol_tarif'    => MoneyHelper::format($st->tarif_protol_default, 0),
-                                    'protol_gaji'     => MoneyHelper::format(0, 0),
-                                    'packing_qty'     => 0,
-                                    'packing_tarif'   => MoneyHelper::format($st->tarif_packing_default, 0),
-                                    'packing_gaji'    => MoneyHelper::format(0, 0),
-                                    'lain_qty'        => 0,
-                                    'lain_tarif'      => MoneyHelper::format($st->tarif_lain_borongan_default, 0),
-                                    'lain_gaji'       => MoneyHelper::format(0, 0),
-                                    'tunj_hadir'      => MoneyHelper::format($tHadir, 0),
-                                    'tunj_makan'      => MoneyHelper::format($tMakan, 0),
-                                    'tunj_lain'       => MoneyHelper::format(0, 0),
-                                    'potongan'        => MoneyHelper::format(0, 0),
-                                    'total'           => MoneyHelper::format($tHadir + $tMakan, 0),
-                                ];
-                            }
-                            $set('items', $rows);
-                            Notification::make()->title(count($rows) . ' pekerja borongan berhasil dimuat')->success()->send();
-                        }),
-                ])
-                ->schema([
-                    Repeater::make('items')
-                        ->label('')
-                        ->relationship('items')
-                        ->orderColumn('urutan')
-                        ->defaultItems(1)
-                        ->addActionLabel('+ Tambah Pekerja Borongan / Lepas')
-                        ->itemLabel(fn (array $state): ?string => trim(($state['nama_pekerja'] ?? 'Pekerja Baru') . ' — Rp ' . ($state['total'] ?? '0')))
-                        ->collapsible()
-                        ->schema([
-                            Grid::make(4)->schema([
-                                Select::make('karyawan_id')
-                                    ->label('Pilih Karyawan (Opsional)')
-                                    ->options($karyawanOpts)
-                                    ->searchable()
-                                    ->nullable()
-                                    ->live()
-                                    ->afterStateUpdated(function ($state, Set $set, Get $get) {
-                                        if (! $state) {
+                                        if ($workers->isEmpty()) {
+                                            Notification::make()->title('Belum ada karyawan bertipe Borongan. Anda tetap bisa tambah baris pekerja lepas secara manual.')->warning()->send();
                                             return;
                                         }
-                                        $k = Karyawan::find((int) $state);
-                                        if (! $k) {
-                                            return;
+
+                                        $tgl = $get('tanggal_selesai') ?: now()->toDateString();
+                                        $rows = [];
+                                        foreach ($workers as $w) {
+                                            $tHadir = (float) ($w->tunjangan_hadir ?: $st->tunj_hadir_borongan_default);
+                                            $tMakan = (float) ($w->tunjangan_makan ?: $st->tunj_makan_borongan_default);
+                                            $rows[(string) Str::uuid()] = [
+                                                'karyawan_id'     => $w->id,
+                                                'nik_pekerja'     => $w->nip,
+                                                'nama_pekerja'    => $w->nama,
+                                                'tanggal_kerja'   => $tgl,
+                                                'jenis_pekerjaan' => 'Protol / Packing',
+                                                'protol_qty'      => 0,
+                                                'protol_tarif'    => MoneyHelper::format($st->tarif_protol_default, 0),
+                                                'protol_gaji'     => MoneyHelper::format(0, 0),
+                                                'packing_qty'     => 0,
+                                                'packing_tarif'   => MoneyHelper::format($st->tarif_packing_default, 0),
+                                                'packing_gaji'    => MoneyHelper::format(0, 0),
+                                                'lain_qty'        => 0,
+                                                'lain_tarif'      => MoneyHelper::format($st->tarif_lain_borongan_default, 0),
+                                                'lain_gaji'       => MoneyHelper::format(0, 0),
+                                                'tunj_hadir'      => MoneyHelper::format($tHadir, 0),
+                                                'tunj_makan'      => MoneyHelper::format($tMakan, 0),
+                                                'tunj_lain'       => MoneyHelper::format(0, 0),
+                                                'potongan'        => MoneyHelper::format(0, 0),
+                                                'total'           => MoneyHelper::format($tHadir + $tMakan, 0),
+                                            ];
                                         }
-                                        $set('nama_pekerja', $k->nama);
-                                        $set('nik_pekerja', $k->nip);
-                                        if ((float) $k->tunjangan_hadir > 0) {
-                                            $set('tunj_hadir', MoneyHelper::format($k->tunjangan_hadir, 0));
-                                        }
-                                        if ((float) $k->tunjangan_makan > 0) {
-                                            $set('tunj_makan', MoneyHelper::format($k->tunjangan_makan, 0));
-                                        }
-                                        self::recalcItem($get, $set);
+                                        $set('items', $rows);
+                                        Notification::make()->title(count($rows) . ' pekerja borongan berhasil dimuat')->success()->send();
                                     }),
-                                TextInput::make('nama_pekerja')->label('Nama Pekerja')->required()->maxLength(150),
-                                TextInput::make('nik_pekerja')->label('NIK / NIP')->maxLength(50),
-                                DatePicker::make('tanggal_kerja')->label('Tgl Kerja')->default(now()),
+                            ])
+                            ->schema([
+                                Repeater::make('items')
+                                    ->label('')
+                                    ->relationship('items')
+                                    ->orderColumn('urutan')
+                                    ->defaultItems(1)
+                                    ->addActionLabel('+ Tambah Pekerja Borongan / Lepas')
+                                    ->itemLabel(fn (array $state): ?string => trim(($state['nama_pekerja'] ?? 'Pekerja Baru') . ' — Rp ' . ($state['total'] ?? '0')))
+                                    ->collapsible()
+                                    ->schema([
+                                        Grid::make(4)->schema([
+                                            Select::make('karyawan_id')
+                                                ->label('Pilih Karyawan (Opsional)')
+                                                ->options($karyawanOpts)
+                                                ->searchable()
+                                                ->nullable()
+                                                ->live()
+                                                ->afterStateUpdated(function ($state, Set $set, Get $get) {
+                                                    if (! $state) {
+                                                        return;
+                                                    }
+                                                    $k = Karyawan::find((int) $state);
+                                                    if (! $k) {
+                                                        return;
+                                                    }
+                                                    $set('nama_pekerja', $k->nama);
+                                                    $set('nik_pekerja', $k->nip);
+                                                    if ((float) $k->tunjangan_hadir > 0) {
+                                                        $set('tunj_hadir', MoneyHelper::format($k->tunjangan_hadir, 0));
+                                                    }
+                                                    if ((float) $k->tunjangan_makan > 0) {
+                                                        $set('tunj_makan', MoneyHelper::format($k->tunjangan_makan, 0));
+                                                    }
+                                                    self::recalcItem($get, $set);
+                                                }),
+                                            TextInput::make('nama_pekerja')->label('Nama Pekerja')->required()->maxLength(150),
+                                            TextInput::make('nik_pekerja')->label('NIK / NIP')->maxLength(50),
+                                            DatePicker::make('tanggal_kerja')->label('Tgl Kerja')->default(now()),
+                                        ]),
+
+                                        Grid::make(3)->schema([
+                                            TextInput::make('protol_qty')->label('Qty Protol')->numeric()->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
+                                            TextInput::make('protol_tarif')->label('Tarif Protol / Unit')->prefix('Rp')->currencyMask(0)->default($setting->tarif_protol_default)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
+                                            TextInput::make('protol_gaji')->label('Gaji Protol (Rp)')->prefix('Rp')->currencyMask(0)->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
+                                        ]),
+
+                                        Grid::make(3)->schema([
+                                            TextInput::make('packing_qty')->label('Qty Packing')->numeric()->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
+                                            TextInput::make('packing_tarif')->label('Tarif Packing / Unit')->prefix('Rp')->currencyMask(0)->default($setting->tarif_packing_default)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
+                                            TextInput::make('packing_gaji')->label('Gaji Packing (Rp)')->prefix('Rp')->currencyMask(0)->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
+                                        ]),
+
+                                        Grid::make(4)->schema([
+                                            TextInput::make('jenis_pekerjaan')->label('Jenis Borongan Lain')->placeholder('Finishing / Gluing / Sortir')->maxLength(100),
+                                            TextInput::make('lain_qty')->label('Qty Lainnya')->numeric()->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
+                                            TextInput::make('lain_tarif')->label('Tarif Lainnya')->prefix('Rp')->currencyMask(0)->default($setting->tarif_lain_borongan_default)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
+                                            TextInput::make('lain_gaji')->label('Gaji Lainnya (Rp)')->prefix('Rp')->currencyMask(0)->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
+                                        ]),
+
+                                        Grid::make(5)->schema([
+                                            TextInput::make('tunj_hadir')->label('Tunj. Hadir')->prefix('Rp')->currencyMask(0)->default($setting->tunj_hadir_borongan_default)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
+                                            TextInput::make('tunj_makan')->label('Tunj. Makan')->prefix('Rp')->currencyMask(0)->default($setting->tunj_makan_borongan_default)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
+                                            TextInput::make('tunj_lain')->label('Tunj. Lain')->prefix('Rp')->currencyMask(0)->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
+                                            TextInput::make('potongan')->label('Potongan')->prefix('Rp')->currencyMask(0)->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
+                                            TextInput::make('total')->label('Total Terima')->prefix('Rp')->currencyMask(0)->disabled()->dehydrated()->default(0),
+                                        ]),
+                                    ])
+                                    ->columns(1),
+
+                                Placeholder::make('ringkasan_borongan_step2')
+                                    ->label('')
+                                    ->content(fn (Get $get) => self::renderLiveSummary($get)),
+                            ]),
+                    ]),
+
+                Wizard\Step::make('Ringkasan & Pembayaran')
+                    ->icon('heroicon-o-check-badge')
+                    ->description('Review total, metode bayar & catatan batch')
+                    ->schema([
+                        Section::make('Ringkasan Total Borongan (Live)')
+                            ->schema([
+                                Placeholder::make('ringkasan_borongan')
+                                    ->label('')
+                                    ->content(fn (Get $get) => self::renderLiveSummary($get)),
                             ]),
 
-                            Grid::make(3)->schema([
-                                TextInput::make('protol_qty')->label('Qty Protol')->numeric()->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
-                                TextInput::make('protol_tarif')->label('Tarif Protol / Unit')->prefix('Rp')->currencyMask(0)->default($setting->tarif_protol_default)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
-                                TextInput::make('protol_gaji')->label('Gaji Protol (Rp)')->prefix('Rp')->currencyMask(0)->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
-                            ]),
+                        Section::make('Pembayaran & Catatan Batch')
+                            ->schema([
+                                Grid::make(3)->schema([
+                                    Select::make('metode_pembayaran')
+                                        ->label('Metode Bayar')
+                                        ->options(['Tunai' => 'Tunai (Kas)', 'Transfer Bank' => 'Transfer Bank'])
+                                        ->default('Tunai')
+                                        ->required(),
 
-                            Grid::make(3)->schema([
-                                TextInput::make('packing_qty')->label('Qty Packing')->numeric()->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
-                                TextInput::make('packing_tarif')->label('Tarif Packing / Unit')->prefix('Rp')->currencyMask(0)->default($setting->tarif_packing_default)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
-                                TextInput::make('packing_gaji')->label('Gaji Packing (Rp)')->prefix('Rp')->currencyMask(0)->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
-                            ]),
+                                    Select::make('account_kas_id')
+                                        ->label('Akun Kas / Bank Pembayar')
+                                        ->options(fn () => self::getCashBankOptions())
+                                        ->searchable()
+                                        ->placeholder('Pilih Kas/Bank jika dibayarkan'),
 
-                            Grid::make(4)->schema([
-                                TextInput::make('jenis_pekerjaan')->label('Jenis Borongan Lain')->placeholder('Finishing / Gluing / Sortir')->maxLength(100),
-                                TextInput::make('lain_qty')->label('Qty Lainnya')->numeric()->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
-                                TextInput::make('lain_tarif')->label('Tarif Lainnya')->prefix('Rp')->currencyMask(0)->default($setting->tarif_lain_borongan_default)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
-                                TextInput::make('lain_gaji')->label('Gaji Lainnya (Rp)')->prefix('Rp')->currencyMask(0)->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
-                            ]),
+                                    Toggle::make('post_to_ledger')
+                                        ->label('Auto-Posting ke Buku Besar saat Paid')
+                                        ->helperText('Matikan jika pembayaran borongan sudah/akan dicatat di Transaksi Kas/Bank atau NPB.')
+                                        ->default(false),
+                                ]),
 
-                            Grid::make(5)->schema([
-                                TextInput::make('tunj_hadir')->label('Tunj. Hadir')->prefix('Rp')->currencyMask(0)->default($setting->tunj_hadir_borongan_default)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
-                                TextInput::make('tunj_makan')->label('Tunj. Makan')->prefix('Rp')->currencyMask(0)->default($setting->tunj_makan_borongan_default)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
-                                TextInput::make('tunj_lain')->label('Tunj. Lain')->prefix('Rp')->currencyMask(0)->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
-                                TextInput::make('potongan')->label('Potongan')->prefix('Rp')->currencyMask(0)->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, Get $get, Set $set) => self::recalcItem($get, $set)),
-                                TextInput::make('total')->label('Total Terima')->prefix('Rp')->currencyMask(0)->disabled()->dehydrated()->default(0),
+                                Textarea::make('keterangan')
+                                    ->label('Catatan Batch Borongan')
+                                    ->rows(3)
+                                    ->columnSpanFull(),
                             ]),
-                        ])
-                        ->columns(1),
-                ]),
-
-            Textarea::make('keterangan')->label('Catatan Batch Borongan')->rows(2)->columnSpanFull(),
+                    ]),
+            ])
+                ->nextAction(fn (FormAction $action) => $action->label('Lanjut'))
+                ->previousAction(fn (FormAction $action) => $action->label('Sebelumnya'))
+                ->skippable()
+                ->columnSpanFull(),
         ]);
     }
 
