@@ -30,13 +30,7 @@ class PracetakPlateArchiveResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $pending = IMRPrinting::query()
-            ->whereNotNull('plate_archive_id')
-            ->where('request_plate', true)
-            ->where('plate_approved', true)
-            ->whereNull('plate_issued_at')
-            ->whereIn('status', ['Approved', 'Partial', 'Partial Issued'])
-            ->count();
+        $pending = \App\Support\AppCache::badgePracetakPlatePending();
 
         return $pending > 0 ? (string) $pending : null;
     }

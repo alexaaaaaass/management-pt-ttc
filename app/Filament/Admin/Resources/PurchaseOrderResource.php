@@ -35,17 +35,14 @@ class PurchaseOrderResource extends Resource
 
     protected static function getSupplierNameMap(?int $mustIncludeId = null): array
     {
-        if (
-            static::$cachedSuppliers === null
-            || ($mustIncludeId && ! array_key_exists($mustIncludeId, static::$cachedSuppliers))
-        ) {
-            static::$cachedSuppliers = MasterSupplier::query()
-                ->orderBy('nama_supplier')
-                ->pluck('nama_supplier', 'id')
-                ->all();
+        $map = \App\Support\AppCache::supplierOptions();
+
+        if ($mustIncludeId && ! array_key_exists($mustIncludeId, $map)) {
+            \App\Support\AppCache::forgetMasterSuppliers();
+            $map = \App\Support\AppCache::supplierOptions();
         }
 
-        return static::$cachedSuppliers;
+        return $map;
     }
 
     protected static function formatQtyNumber(float $value): string

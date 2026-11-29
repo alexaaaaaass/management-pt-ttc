@@ -38,7 +38,8 @@ class FinanceHrdSyncPage extends Page
 
     public static function getNavigationBadge(): ?string
     {
-        $unpaid = Gaji::whereIn('status', ['Draft', 'Approved'])->count();
+        $unpaid = \App\Support\AppCache::badgeFinanceHrdUnpaid();
+
         return $unpaid > 0 ? (string) $unpaid : null;
     }
 
@@ -66,18 +67,7 @@ class FinanceHrdSyncPage extends Page
 
     protected static function getCashBankOptions(): array
     {
-        return MasterCOA::where(function ($q) {
-            $q->where('kode_akun', 'like', '101%')
-                ->orWhere('kode_akun', 'like', '111%')
-                ->orWhere('account_class', 'like', '%Bank%')
-                ->orWhere('account_class', 'like', '%Cash%')
-                ->orWhere('nama_akun', 'like', '%KAS%')
-                ->orWhere('nama_akun', 'like', '%BANK%');
-        })
-            ->orderBy('kode_akun')
-            ->get()
-            ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
-            ->toArray();
+        return \App\Support\AppCache::coaCashBankOptions();
     }
 
     protected function getHeaderActions(): array

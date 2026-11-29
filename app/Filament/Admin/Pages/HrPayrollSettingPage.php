@@ -85,22 +85,8 @@ class HrPayrollSettingPage extends Page implements HasForms
 
     public function form(Form $form): Form
     {
-        $allCoa = fn () => MasterCOA::orderBy('kode_akun')
-            ->get()
-            ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
-            ->all();
-
-        $cashCoa = fn () => MasterCOA::query()
-            ->where(function ($q) {
-                $q->where('kode_akun', 'like', '101%')
-                    ->orWhere('kode_akun', 'like', '111%')
-                    ->orWhere('nama_akun', 'like', '%KAS%')
-                    ->orWhere('nama_akun', 'like', '%BANK%');
-            })
-            ->orderBy('kode_akun')
-            ->get()
-            ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
-            ->all();
+        $allCoa = fn () => \App\Support\AppCache::coaAllOptions();
+        $cashCoa = fn () => \App\Support\AppCache::coaCashBankOptions();
 
         return $form
             ->schema([

@@ -46,29 +46,12 @@ class NpbSettlementResource extends Resource
 
     protected static function getAllCoaOptions(): array
     {
-        return MasterCOA::orderBy('kode_akun')
-            ->get()
-            ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
-            ->toArray();
+        return \App\Support\AppCache::coaAllOptions();
     }
 
     protected static function getPaymentSourceCoaOptions(): array
     {
-        return MasterCOA::where(function ($q) {
-            $q->where('kode_akun', 'like', '101%')
-                ->orWhere('kode_akun', 'like', '111%')
-                ->orWhere('kode_akun', 'like', '201%')
-                ->orWhere('kode_akun', 'like', '214%')
-                ->orWhere('nama_akun', 'like', '%KAS%')
-                ->orWhere('nama_akun', 'like', '%BANK%')
-                ->orWhere('nama_akun', 'like', '%INDIGAMA%')
-                ->orWhere('account_class', 'like', '%Bank%')
-                ->orWhere('account_class', 'like', '%Cash%');
-        })
-            ->orderBy('kode_akun')
-            ->get()
-            ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
-            ->toArray();
+        return \App\Support\AppCache::coaPaymentSourceOptions();
     }
 
     protected static function renderLiveSummary(Get $get): HtmlString

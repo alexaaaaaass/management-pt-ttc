@@ -1,0 +1,374 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Cuti;
+use App\Models\Gaji;
+use App\Models\HrPayrollSetting;
+use App\Models\IMRPrinting;
+use App\Models\Izin;
+use App\Models\Lembur;
+use App\Models\MasterCOA;
+use App\Models\MasterSupplier;
+use App\Models\NpbRequest;
+use App\Models\PengPinjaman;
+use Illuminate\Support\Facades\Cache;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
+
+/**
+ * Centralized Cache-Aside Layer for TTC ERP.
+ *
+ * Works seamlessly on both local development (`file` / `array`)
+ * and VPS production (`redis`) without code changes.
+ * Every cached entry is paired with automatic Eloquent model invalidation
+ * registered in AppServiceProvider::registerCacheInvalidationHooks().
+ */
+class AppCache
+{
+    public const TTL_BADGE = 60;       // 60 seconds (plus instant auto-invalidation on write)
+    public const TTL_MASTER = 3600;    // 1 hour (plus instant auto-invalidation on write)
+
+    public const KEY_BADGE_ISSUE_MATERIALS = 'ttc:badge:issue_materials';
+    public const KEY_BADGE_NPB_PENDING = 'ttc:badge:npb_pending';
+    public const KEY_BADGE_PRACETAK_PLATE = 'ttc:badge:pracetak_plate_pending';
+    public const KEY_BADGE_FINANCE_HRD_UNPAID = 'ttc:badge:finance_hrd_unpaid';
+    public const KEY_BADGE_HRD_APPROVAL = 'ttc:badge:hrd_approval_pending';
+    public const KEY_BADGE_ROLES_COUNT = 'ttc:badge:roles_count';
+
+    public const KEY_MASTER_HR_PAYROLL_SETTING = 'ttc:master:hr_payroll_setting';
+    public const KEY_MASTER_COA_ALL = 'ttc:master:coa_all_options';
+    public const KEY_MASTER_COA_CASH_BANK = 'ttc:master:coa_cash_bank_options';
+    public const KEY_MASTER_COA_PAYMENT_SOURCE = 'ttc:master:coa_payment_source_options';
+    public const KEY_MASTER_SUPPLIERS = 'ttc:master:supplier_options';
+    public const KEY_MASTER_SUBCOUNT_VENDORS = 'ttc:master:subcount_vendor_options';
+
+    /**
+     * In-request static memoization to avoid repeated Redis/file reads within the same PHP request.
+     *
+     * @var array<string, mixed>
+     */
+    protected static array $memo = [];
+
+    protected static function remember(string $key, int $ttl, callable $resolver): mixed
+    {
+        if (array_key_exists($key, self::$memo)) {
+            return self::$memo[$key];
+        }
+
+        $value = Cache::remember($key, $ttl, $resolver);
+        self::$memo[$key] = $value;
+
+        return $value;
+    }
+
+    public static function forget(string ...$keys): void
+    {
+        foreach ($keys as $key) {
+            unset(self::$memo[$key]);
+            Cache::forget($key);
+        }
+    }
+
+    public static function clearRequestMemo(): void
+    {
+        self::$memo = [];
+    }
+
+    // =========================================================================
+    // NAVIGATION BADGES (60s TTL + Event-Driven Auto-Invalidation)
+    // =========================================================================
+
+    public static function badgeIssueMaterials(): int
+    {
+        return (int) self::remember(
+            self::KEY_BADGE_ISSUE_MATERIALS,
+            self::TTL_BADGE,
+            fn () => IMRPrinting::whereIn('status', [
+                'Approved',
+                'Partial',
+                'Partial Issued',
+            ])->count()
+        );
+    }
+
+    public static function badgeNpbPending(): int
+    {
+        return (int) self::remember(
+            self::KEY_BADGE_NPB_PENDING,
+            self::TTL_BADGE,
+            fn () => NpbRequest::whereIn('status', [
+                'DRAFT',
+                'SUBMITTED',
+                'REVIEWED',
+            ])->count()
+        );
+    }
+
+    public static function badgePracetakPlatePending(): int
+    {
+        return (int) self::remember(
+            self::KEY_BADGE_PRACETAK_PLATE,
+            self::TTL_BADGE,
+            fn () => IMRPrinting::query()
+                ->whereNotNull('plate_archive_id')
+                ->where('request_plate', true)
+                ->where('plate_approved', true)
+                ->whereNull('plate_issued_at')
+                ->whereIn('status', ['Approved', 'Partial', 'Partial Issued'])
+                ->count()
+        );
+    }
+
+    public static function badgeFinanceHrdUnpaid(): int
+    {
+        return (int) self::remember(
+            self::KEY_BADGE_FINANCE_HRD_UNPAID,
+            self::TTL_BADGE,
+            fn () => Gaji::whereIn('status', ['Draft', 'Approved'])->count()
+        );
+    }
+
+    public static function badgeHrdApprovalPending(): int
+    {
+        return (int) self::remember(
+            self::KEY_BADGE_HRD_APPROVAL,
+            self::TTL_BADGE,
+            fn () => Cuti::where('status', 'Pending')->count()
+                + Izin::where('status', 'Pending')->count()
+                + Lembur::where('status', 'Pending')->count()
+                + PengPinjaman::where('status', 'Pending')->count()
+        );
+    }
+
+    public static function badgeRolesCount(): int
+    {
+        return (int) self::remember(
+            self::KEY_BADGE_ROLES_COUNT,
+            self::TTL_BADGE,
+            fn () => Role::query()->count()
+        );
+    }
+
+    // =========================================================================
+    // MASTER DATA (1 Hour TTL + Event-Driven Auto-Invalidation)
+    // =========================================================================
+
+    public static function hrPayrollSetting(): HrPayrollSetting
+    {
+        /** @var HrPayrollSetting $setting */
+        $setting = self::remember(
+            self::KEY_MASTER_HR_PAYROLL_SETTING,
+            self::TTL_MASTER,
+            fn () => HrPayrollSetting::fetchOrCreateCurrent()
+        );
+
+        return $setting;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function coaAllOptions(): array
+    {
+        return self::remember(
+            self::KEY_MASTER_COA_ALL,
+            self::TTL_MASTER,
+            fn () => MasterCOA::query()
+                ->orderBy('kode_akun')
+                ->get(['id', 'kode_akun', 'nama_akun'])
+                ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
+                ->toArray()
+        );
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function coaCashBankOptions(): array
+    {
+        return self::remember(
+            self::KEY_MASTER_COA_CASH_BANK,
+            self::TTL_MASTER,
+            fn () => MasterCOA::query()
+                ->where(function ($q) {
+                    $q->where('kode_akun', 'like', '101%')
+                        ->orWhere('kode_akun', 'like', '111%')
+                        ->orWhere('nama_akun', 'like', '%KAS%')
+                        ->orWhere('nama_akun', 'like', '%BANK%')
+                        ->orWhere('account_class', 'like', '%Bank%')
+                        ->orWhere('account_class', 'like', '%Cash%');
+                })
+                ->orderBy('kode_akun')
+                ->get(['id', 'kode_akun', 'nama_akun'])
+                ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
+                ->toArray()
+        );
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function coaPaymentSourceOptions(): array
+    {
+        return self::remember(
+            self::KEY_MASTER_COA_PAYMENT_SOURCE,
+            self::TTL_MASTER,
+            fn () => MasterCOA::query()
+                ->where(function ($q) {
+                    $q->where('kode_akun', 'like', '101%')
+                        ->orWhere('kode_akun', 'like', '111%')
+                        ->orWhere('kode_akun', 'like', '201%')
+                        ->orWhere('kode_akun', 'like', '214%')
+                        ->orWhere('nama_akun', 'like', '%KAS%')
+                        ->orWhere('nama_akun', 'like', '%BANK%')
+                        ->orWhere('nama_akun', 'like', '%INDIGAMA%')
+                        ->orWhere('account_class', 'like', '%Bank%')
+                        ->orWhere('account_class', 'like', '%Cash%');
+                })
+                ->orderBy('kode_akun')
+                ->get(['id', 'kode_akun', 'nama_akun'])
+                ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
+                ->toArray()
+        );
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function supplierOptions(): array
+    {
+        return self::remember(
+            self::KEY_MASTER_SUPPLIERS,
+            self::TTL_MASTER,
+            fn () => MasterSupplier::query()
+                ->orderBy('nama_supplier')
+                ->pluck('nama_supplier', 'id')
+                ->all()
+        );
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function subcountVendorOptions(): array
+    {
+        return self::remember(
+            self::KEY_MASTER_SUBCOUNT_VENDORS,
+            self::TTL_MASTER,
+            fn () => MasterSupplier::query()
+                ->orderByRaw("CASE WHEN LOWER(COALESCE(jenis_supplier, '')) LIKE '%subcount%' OR LOWER(COALESCE(jenis_supplier, '')) LIKE '%maklo%' THEN 0 ELSE 1 END")
+                ->orderByDesc('id')
+                ->get(['id', 'nama_supplier', 'jenis_supplier'])
+                ->mapWithKeys(function (MasterSupplier $supplier): array {
+                    $label = $supplier->nama_supplier;
+                    if (filled($supplier->jenis_supplier)) {
+                        $label .= ' — ' . $supplier->jenis_supplier;
+                    }
+
+                    return [$supplier->id => $label];
+                })
+                ->all()
+        );
+    }
+
+    // =========================================================================
+    // INVALIDATION & WARMUP HELPERS
+    // =========================================================================
+
+    public static function forgetImrBadges(): void
+    {
+        self::forget(
+            self::KEY_BADGE_ISSUE_MATERIALS,
+            self::KEY_BADGE_PRACETAK_PLATE
+        );
+    }
+
+    public static function forgetNpbBadge(): void
+    {
+        self::forget(self::KEY_BADGE_NPB_PENDING);
+    }
+
+    public static function forgetFinanceHrdBadge(): void
+    {
+        self::forget(self::KEY_BADGE_FINANCE_HRD_UNPAID);
+    }
+
+    public static function forgetHrdApprovalBadge(): void
+    {
+        self::forget(self::KEY_BADGE_HRD_APPROVAL);
+    }
+
+    public static function forgetHrPayrollSetting(): void
+    {
+        self::forget(self::KEY_MASTER_HR_PAYROLL_SETTING);
+    }
+
+    public static function forgetMasterCoa(): void
+    {
+        self::forget(
+            self::KEY_MASTER_COA_ALL,
+            self::KEY_MASTER_COA_CASH_BANK,
+            self::KEY_MASTER_COA_PAYMENT_SOURCE
+        );
+    }
+
+    public static function forgetMasterSuppliers(): void
+    {
+        self::forget(
+            self::KEY_MASTER_SUPPLIERS,
+            self::KEY_MASTER_SUBCOUNT_VENDORS
+        );
+    }
+
+    public static function forgetPermissions(): void
+    {
+        self::forget(self::KEY_BADGE_ROLES_COUNT);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+    public static function flushAll(): void
+    {
+        self::forgetImrBadges();
+        self::forgetNpbBadge();
+        self::forgetFinanceHrdBadge();
+        self::forgetHrdApprovalBadge();
+        self::forgetHrPayrollSetting();
+        self::forgetMasterCoa();
+        self::forgetMasterSuppliers();
+        self::forgetPermissions();
+        self::clearRequestMemo();
+    }
+
+    /**
+     * Pre-warm all caches (ideal to run on VPS deploy right after `php artisan optimize`).
+     *
+     * @return array<string, int>
+     */
+    public static function warmupAll(): array
+    {
+        self::clearRequestMemo();
+
+        $stats = [
+            'badge_issue_materials'    => self::badgeIssueMaterials(),
+            'badge_npb_pending'        => self::badgeNpbPending(),
+            'badge_pracetak_plate'     => self::badgePracetakPlatePending(),
+            'badge_finance_hrd_unpaid' => self::badgeFinanceHrdUnpaid(),
+            'badge_hrd_approval'       => self::badgeHrdApprovalPending(),
+            'badge_roles_count'        => self::badgeRolesCount(),
+            'master_coa_all'           => count(self::coaAllOptions()),
+            'master_coa_cash_bank'     => count(self::coaCashBankOptions()),
+            'master_coa_payment_src'   => count(self::coaPaymentSourceOptions()),
+            'master_suppliers'         => count(self::supplierOptions()),
+            'master_subcount_vendors'  => count(self::subcountVendorOptions()),
+            'hr_payroll_setting_id'    => (int) self::hrPayrollSetting()->id,
+        ];
+
+        // Pre-warm Spatie / Filament Shield permission cache
+        $registrar = app(PermissionRegistrar::class);
+        $registrar->forgetCachedPermissions();
+        $stats['shield_permissions'] = $registrar->getPermissions()->count();
+
+        return $stats;
+    }
+}

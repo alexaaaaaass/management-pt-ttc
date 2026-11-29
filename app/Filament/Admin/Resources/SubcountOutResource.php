@@ -30,19 +30,7 @@ class SubcountOutResource extends Resource
 
     protected static function vendorOptions(): array
     {
-        return MasterSupplier::query()
-            ->orderByRaw("CASE WHEN LOWER(COALESCE(jenis_supplier, '')) LIKE '%subcount%' OR LOWER(COALESCE(jenis_supplier, '')) LIKE '%maklo%' THEN 0 ELSE 1 END")
-            ->orderByDesc('id')
-            ->get()
-            ->mapWithKeys(function (MasterSupplier $supplier): array {
-                $label = $supplier->nama_supplier;
-                if (filled($supplier->jenis_supplier)) {
-                    $label .= ' — ' . $supplier->jenis_supplier;
-                }
-
-                return [$supplier->id => $label];
-            })
-            ->all();
+        return \App\Support\AppCache::subcountVendorOptions();
     }
 
     public static function form(Form $form): Form

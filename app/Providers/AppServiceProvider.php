@@ -51,6 +51,8 @@ class AppServiceProvider extends ServiceProvider
             InvoiceObserver::class
         );
 
+        $this->registerCacheInvalidationHooks();
+
         // Jalankan pengecekan skema & perbaikan data satu kali saja (hindari 40+ query DB di setiap request)
         $bootFlagPath = storage_path('framework/cache/app_boot_schema_verified_v1.flag');
         if (is_file($bootFlagPath)) {
@@ -206,5 +208,42 @@ class AppServiceProvider extends ServiceProvider
         } catch (\Throwable $e) {
             // Ignore during CLI/bootstrap if DB is not ready
         }
+    }
+
+    /**
+     * Event-driven cache invalidation for navigation badges, master data, and Filament Shield roles/permissions.
+     */
+    protected function registerCacheInvalidationHooks(): void
+    {
+        $bind = static function (string $modelClass, callable $callback): void {
+            if (! class_exists($modelClass)) {
+                return;
+            }
+            $modelClass::saved($callback);
+            $modelClass::deleted($callback);
+        };
+
+        // Master Data
+        $bind(\App\Models\MasterCOA::class, fn () => \App\Support\AppCache::forgetMasterCoa());
+        $bind(\App\Models\MasterSupplier::class, fn () => \App\Support\AppCache::forgetMasterSuppliers());
+        $bind(\App\Models\HrPayrollSetting::class, fn () => \App\Support\AppCache::forgetHrPayrollSetting());
+
+        // Navigation Badges
+        $bind(\App\Models\IMRPrinting::class, fn () => \App\Support\AppCache::forgetImrBadges());
+        $bind(\App\Models\NpbRequest::class, fn () => \App\Support\AppCache::forgetNpbBadge());
+        $bind(\App\Models\Gaji::class, fn () => \App\Support\AppCache::forgetFinanceHrdBadge());
+
+        foreach ([
+            \App\Models\Cuti::class,
+            \App\Models\Izin::class,
+            \App\Models\Lembur::class,
+            \App\Models\PengPinjaman::class,
+        ] as $hrdApprovalModel) {
+            $bind($hrdApprovalModel, fn () => \App\Support\AppCache::forgetHrdApprovalBadge());
+        }
+
+        // Roles & Filament Shield Permissions
+        $bind(\Spatie\Permission\Models\Role::class, fn () => \App\Support\AppCache::forgetPermissions());
+        $bind(\Spatie\Permission\Models\Permission::class, fn () => \App\Support\AppCache::forgetPermissions());
     }
 }

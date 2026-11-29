@@ -56,7 +56,7 @@ class NpbApprovalResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $pending = NpbRequest::whereIn('status', ['DRAFT', 'SUBMITTED', 'REVIEWED'])->count();
+        $pending = \App\Support\AppCache::badgeNpbPending();
 
         return $pending > 0 ? (string) $pending : null;
     }

@@ -79,6 +79,11 @@ class HrPayrollSetting extends Model
 
     public static function current(): self
     {
+        return \App\Support\AppCache::hrPayrollSetting();
+    }
+
+    public static function fetchOrCreateCurrent(): self
+    {
         return static::first() ?? static::create([
             'jam_masuk_standar'           => '08:00',
             'jam_pulang_standar'          => '17:00',

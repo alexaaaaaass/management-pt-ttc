@@ -45,7 +45,7 @@ class NpbRequestResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $pending = NpbRequest::whereIn('status', ['DRAFT', 'SUBMITTED', 'REVIEWED'])->count();
+        $pending = \App\Support\AppCache::badgeNpbPending();
 
         return $pending > 0 ? (string) $pending : null;
     }
@@ -57,26 +57,12 @@ class NpbRequestResource extends Resource
 
     protected static function getCoaOptions(): array
     {
-        return MasterCOA::orderBy('kode_akun')
-            ->get()
-            ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
-            ->toArray();
+        return \App\Support\AppCache::coaAllOptions();
     }
 
     protected static function getCashBankCoaOptions(): array
     {
-        return MasterCOA::where(function ($q) {
-            $q->where('kode_akun', 'like', '101%')
-                ->orWhere('kode_akun', 'like', '111%')
-                ->orWhere('nama_akun', 'like', '%KAS%')
-                ->orWhere('nama_akun', 'like', '%BANK%')
-                ->orWhere('account_class', 'like', '%Bank%')
-                ->orWhere('account_class', 'like', '%Cash%');
-        })
-            ->orderBy('kode_akun')
-            ->get()
-            ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
-            ->toArray();
+        return \App\Support\AppCache::coaCashBankOptions();
     }
 
     protected static function renderLiveSummary(Get $get): HtmlString
