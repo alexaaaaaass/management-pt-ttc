@@ -446,7 +446,7 @@ class SubcountInResource extends Resource
                         ->icon('heroicon-o-document-check')
                         ->color('success')
                         ->visible(fn (SubcountIn $record): bool => $record->poBilling !== null)
-                        ->url(fn (SubcountIn $record): string => PoBillingResource::getUrl('edit', [
+                        ->url(fn (SubcountIn $record): string => PoBillingResource::getUrl('view', [
                             'record' => $record->poBilling->id,
                         ])),
                     Tables\Actions\ViewAction::make(),

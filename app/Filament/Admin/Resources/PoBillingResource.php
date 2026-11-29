@@ -24,6 +24,11 @@ use Filament\Forms\Components\Wizard;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
 use Filament\Forms\Set;
+use Filament\Infolists\Components\Grid as InfoGrid;
+use Filament\Infolists\Components\RepeatableEntry;
+use Filament\Infolists\Components\Section as InfoSection;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Infolists\Infolist;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -602,6 +607,158 @@ class PoBillingResource extends Resource
         return 'Tagihan Supplier & Subcount';
     }
 
+    public static function infolist(Infolist $infolist): Infolist
+    {
+        return $infolist
+            ->schema([
+                InfoSection::make('Informasi Tagihan')
+                    ->icon('heroicon-o-document-text')
+                    ->schema([
+                        InfoGrid::make(4)
+                            ->schema([
+                                TextEntry::make('kode_tagihan')
+                                    ->label('Kode Tagihan')
+                                    ->weight('bold')
+                                    ->copyable(),
+
+                                TextEntry::make('source_type')
+                                    ->label('Sumber Tagihan')
+                                    ->badge()
+                                    ->formatStateUsing(fn (?string $state, PoBilling $record): string => $record->source_label)
+                                    ->color(fn (?string $state, PoBilling $record): string => $record->isSubcount() ? 'warning' : 'info'),
+
+                                TextEntry::make('status')
+                                    ->label('Status Pembayaran')
+                                    ->badge()
+                                    ->color(fn (string $state): string => match ($state) {
+                                        'Paid'    => 'success',
+                                        'Partial' => 'warning',
+                                        'Unpaid'  => 'danger',
+                                        default   => 'gray',
+                                    }),
+
+                                TextEntry::make('invoice_vendor')
+                                    ->label('No. Invoice Vendor')
+                                    ->placeholder('-'),
+                            ]),
+
+                        InfoGrid::make(4)
+                            ->schema([
+                                TextEntry::make('supplier.nama_supplier')
+                                    ->label('Supplier / Vendor')
+                                    ->weight('bold')
+                                    ->placeholder('-'),
+
+                                TextEntry::make('dokumen_terima')
+                                    ->label('LPB / Subcount In')
+                                    ->state(fn (PoBilling $record): string => $record->isSubcount()
+                                        ? ($record->subcountIn?->no_subcount ?? '-')
+                                        : ($record->penerimaanBarang?->no_penerimaan ?? '-')),
+
+                                TextEntry::make('dokumen_asal')
+                                    ->label('PO / Subcount Out')
+                                    ->state(fn (PoBilling $record): string => $record->isSubcount()
+                                        ? ($record->subcountOut?->surat_jalan_subcount ?? $record->subcountIn?->resolved_subcount_out?->surat_jalan_subcount ?? '-')
+                                        : ($record->purchaseOrder?->no_po ?? '-')),
+
+                                TextEntry::make('tanggal_transaksi')
+                                    ->label('Tgl Transaksi / Jatuh Tempo')
+                                    ->state(function (PoBilling $record): string {
+                                        $tgl = $record->tanggal_transaksi?->format('d M Y') ?? '-';
+                                        $jt = $record->tanggal_jatuh_tempo?->format('d M Y') ?? '-';
+
+                                        return "{$tgl} → JT: {$jt}";
+                                    }),
+                            ]),
+
+                        TextEntry::make('keterangan')
+                            ->label('Keterangan')
+                            ->placeholder('-')
+                            ->visible(fn (PoBilling $record): bool => filled($record->keterangan))
+                            ->columnSpanFull(),
+                    ]),
+
+                InfoSection::make('Ringkasan Keuangan & Sisa Hutang')
+                    ->icon('heroicon-o-calculator')
+                    ->schema([
+                        InfoGrid::make(4)
+                            ->schema([
+                                TextEntry::make('total_barang')
+                                    ->label(fn (PoBilling $record): string => $record->isSubcount() ? 'Total Jasa (DPP)' : 'Total Barang (DPP)')
+                                    ->money('IDR', locale: 'id'),
+
+                                TextEntry::make('ppn')
+                                    ->label('PPN')
+                                    ->money('IDR', locale: 'id'),
+
+                                TextEntry::make('pph23')
+                                    ->label('Potongan PPh 23')
+                                    ->money('IDR', locale: 'id')
+                                    ->color('danger')
+                                    ->visible(fn (PoBilling $record): bool => (float) ($record->pph23 ?? 0) > 0),
+
+                                TextEntry::make('ongkir')
+                                    ->label('Ongkos Kirim')
+                                    ->money('IDR', locale: 'id')
+                                    ->visible(fn (PoBilling $record): bool => (float) ($record->ongkir ?? 0) > 0),
+
+                                TextEntry::make('dp')
+                                    ->label('Uang Muka / DP')
+                                    ->money('IDR', locale: 'id')
+                                    ->color('warning')
+                                    ->visible(fn (PoBilling $record): bool => (float) ($record->dp ?? 0) > 0),
+
+                                TextEntry::make('grand_total')
+                                    ->label('Total Tagihan (Netto)')
+                                    ->money('IDR', locale: 'id')
+                                    ->weight('bold'),
+
+                                TextEntry::make('total_payment')
+                                    ->label('Total Dibayar')
+                                    ->money('IDR', locale: 'id')
+                                    ->weight('bold')
+                                    ->color('success'),
+
+                                TextEntry::make('sisa_tagihan')
+                                    ->label('Sisa Tagihan')
+                                    ->money('IDR', locale: 'id')
+                                    ->weight('bold')
+                                    ->color(fn (PoBilling $record): string => (float) $record->sisa_tagihan > 0 ? 'danger' : 'success'),
+                            ]),
+                    ]),
+
+                InfoSection::make('Rincian Item Tagihan')
+                    ->icon('heroicon-o-list-bullet')
+                    ->collapsed()
+                    ->schema([
+                        RepeatableEntry::make('items')
+                            ->label('')
+                            ->schema([
+                                InfoGrid::make(5)
+                                    ->schema([
+                                        TextEntry::make('item_name')
+                                            ->label('Item / Pekerjaan')
+                                            ->weight('medium')
+                                            ->columnSpan(2),
+
+                                        TextEntry::make('qty')
+                                            ->label('Qty')
+                                            ->numeric(decimalPlaces: 2),
+
+                                        TextEntry::make('harga')
+                                            ->label('Harga Satuan')
+                                            ->money('IDR', locale: 'id'),
+
+                                        TextEntry::make('subtotal')
+                                            ->label('Subtotal')
+                                            ->money('IDR', locale: 'id')
+                                            ->weight('bold'),
+                                    ]),
+                            ]),
+                    ]),
+            ]);
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -716,6 +873,11 @@ class PoBillingResource extends Resource
             ])
             ->actions([
                 Tables\Actions\ActionGroup::make([
+                    Tables\Actions\ViewAction::make()
+                        ->label('Lihat & Riwayat Bayar')
+                        ->icon('heroicon-o-eye')
+                        ->color('info'),
+
                     Tables\Actions\Action::make('bayar_tagihan')
                         ->label('Bayar Tagihan')
                         ->icon('heroicon-o-banknotes')
@@ -765,6 +927,7 @@ class PoBillingResource extends Resource
         return [
             'index'  => Pages\ListPoBillings::route('/'),
             'create' => Pages\CreatePoBilling::route('/create'),
+            'view'   => Pages\ViewPoBilling::route('/{record}'),
             'edit'   => Pages\EditPoBilling::route('/{record}/edit'),
         ];
     }

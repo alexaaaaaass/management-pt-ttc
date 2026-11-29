@@ -21,7 +21,7 @@ class ListPoBillings extends ListRecords
                 ->url(fn () => PoBillPayResource::getUrl('index')),
 
             Actions\CreateAction::make()
-                ->label('+ Buat Tagihan PO'),
+                ->label('+ Buat Tagihan'),
         ];
     }
 }

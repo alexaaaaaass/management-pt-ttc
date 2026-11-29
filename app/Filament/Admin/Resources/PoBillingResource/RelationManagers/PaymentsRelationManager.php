@@ -14,7 +14,7 @@ use Filament\Tables\Table;
 class PaymentsRelationManager extends RelationManager
 {
     protected static string $relationship = 'payments';
-    protected static ?string $title = 'Riwayat Payment Order (Pembayaran PO)';
+    protected static ?string $title = 'Riwayat Pembayaran Tagihan (Payment Order)';
     protected static ?string $icon = 'heroicon-o-banknotes';
 
     public function table(Table $table): Table

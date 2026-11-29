@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Filament\Admin\Resources\PoBillingResource\Pages\CreatePoBilling;
 use App\Filament\Admin\Resources\PoBillingResource\Pages\EditPoBilling;
 use App\Filament\Admin\Resources\PoBillingResource\Pages\ListPoBillings;
+use App\Filament\Admin\Resources\PoBillingResource\Pages\ViewPoBilling;
+use App\Filament\Admin\Resources\PoBillingResource\RelationManagers\PaymentsRelationManager;
 use App\Filament\Admin\Resources\SubcountInResource\Pages\CreateSubcountIn;
 use App\Filament\Admin\Resources\SubcountInResource\Pages\ListSubcountIns;
 use App\Filament\Admin\Resources\SubcountOutResource\Pages\CreateSubcountOut;
@@ -446,6 +448,18 @@ class SubcountBillingTest extends TestCase
         $listTest = Livewire::test(ListPoBillings::class);
         $this->assertStringContainsString($billing->kode_tagihan, $listTest->html());
         $this->assertStringContainsString('Subcount', $listTest->html());
+        $this->assertStringContainsString('Lihat &amp; Riwayat Bayar', $listTest->html());
+
+        $viewTest = Livewire::test(ViewPoBilling::class, ['record' => $billing->getRouteKey()]);
+        $this->assertStringContainsString($billing->kode_tagihan, $viewTest->html());
+        $this->assertStringContainsString('Ringkasan Keuangan &amp; Sisa Hutang', $viewTest->html());
+        $this->assertStringContainsString('PaymentsRelationManager', $viewTest->html());
+
+        $rmTest = Livewire::test(PaymentsRelationManager::class, [
+            'ownerRecord' => $billing,
+            'pageClass'   => ViewPoBilling::class,
+        ]);
+        $this->assertStringContainsString('Riwayat Pembayaran Tagihan (Payment Order)', $rmTest->html());
 
         // Test query param prefill (tombol 'Buat Tagihan Vendor' dari tabel Subcount In)
         $fx2 = $this->createSubcountFixture(qty: 10000, hargaJasa: 150);
