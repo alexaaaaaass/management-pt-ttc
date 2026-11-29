@@ -1,0 +1,23 @@
+# ==============================================================================
+# MariaDB InnoDB Tuning untuk TTC ERP (Rekomendasi VPS 4 GB RAM)
+# Letakkan di: /etc/mysql/mariadb.conf.d/99-ttc-tuning.cnf
+# Restart:     sudo systemctl restart mariadb
+# ==============================================================================
+
+[mysqld]
+# Alokasikan ~40% RAM VPS untuk InnoDB Buffer Pool (1.5G untuk VPS 4GB, 3G untuk VPS 8GB)
+innodb_buffer_pool_size = 1536M
+innodb_log_file_size = 256M
+innodb_flush_log_at_trx_commit = 2
+innodb_flush_method = O_DIRECT
+innodb_file_per_table = 1
+
+max_connections = 150
+table_open_cache = 2000
+tmp_table_size = 64M
+max_heap_table_size = 64M
+
+# Slow query monitoring (> 1 detik) untuk deteksi dini query berat
+slow_query_log = 1
+slow_query_log_file = /var/log/mysql/mariadb-slow.log
+long_query_time = 1.0

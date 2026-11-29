@@ -644,10 +644,20 @@ class TreasuryService
             ->get();
 
         $affectedCoaIds = $movements->pluck('coa_id')->unique()->toArray();
+        $affectedBuckets = $movements
+            ->filter(fn (CoaMovement $m) => $m->coa_id && $m->tanggal)
+            ->map(fn (CoaMovement $m) => [(int) $m->coa_id, $m->tanggal->format('Y-m')])
+            ->unique(fn (array $pair) => $pair[0] . ':' . $pair[1])
+            ->values();
 
         CoaMovement::where('reference_type', $referenceType)
             ->where('reference_id', $referenceId)
             ->delete();
+
+        $monthlyService = app(CoaMonthlyBalanceService::class);
+        foreach ($affectedBuckets as [$coaId, $periode]) {
+            $monthlyService->refreshBucket($coaId, $periode);
+        }
 
         foreach ($affectedCoaIds as $coaId) {
             $this->recalculateRunningBalances($coaId);

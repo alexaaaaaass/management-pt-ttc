@@ -23,13 +23,7 @@ class FinancialReportService
 
         $coas = MasterCOA::orderBy('kode_akun')->get();
 
-        $movementsByCoa = CoaMovement::query()
-            ->whereDate('tanggal', '>=', $start)
-            ->whereDate('tanggal', '<=', $end)
-            ->selectRaw('coa_id, SUM(debit) as total_debit, SUM(kredit) as total_kredit')
-            ->groupBy('coa_id')
-            ->get()
-            ->keyBy('coa_id');
+        $movementsByCoa = app(CoaMonthlyBalanceService::class)->getAggregatesForDateRange($start, $end);
 
         $pendapatanUsaha = [];
         $returDiskon = [];
@@ -370,12 +364,7 @@ class FinancialReportService
 
         $coas = MasterCOA::orderBy('kode_akun')->get();
 
-        $movementsByCoa = CoaMovement::query()
-            ->whereDate('tanggal', '<=', $end)
-            ->selectRaw('coa_id, SUM(debit) as total_debit, SUM(kredit) as total_kredit')
-            ->groupBy('coa_id')
-            ->get()
-            ->keyBy('coa_id');
+        $movementsByCoa = app(CoaMonthlyBalanceService::class)->getAggregatesUpToDate($end);
 
         $asetLancar = [];
         $asetTetap = [];
@@ -985,11 +974,7 @@ class FinancialReportService
      */
     public function getTrialBalanceReport(?string $selectedGroup = null, bool $onlyActive = true): array
     {
-        $movementsByCoa = CoaMovement::query()
-            ->selectRaw('coa_id, COALESCE(SUM(debit),0) as total_debit, COALESCE(SUM(kredit),0) as total_kredit, COUNT(*) as tx_count')
-            ->groupBy('coa_id')
-            ->get()
-            ->keyBy('coa_id');
+        $movementsByCoa = app(CoaMonthlyBalanceService::class)->getAllTimeAggregates();
 
         $coas = MasterCOA::orderBy('kode_akun')->get();
         $rows = [];
