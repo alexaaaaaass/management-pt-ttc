@@ -21,6 +21,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\Wizard;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
 use Filament\Forms\Set;
@@ -65,7 +66,10 @@ class NpbRequestResource extends Resource
     protected static function getCashBankCoaOptions(): array
     {
         return MasterCOA::where(function ($q) {
-            $q->where('kode_akun', 'like', '111%')
+            $q->where('kode_akun', 'like', '101%')
+                ->orWhere('kode_akun', 'like', '111%')
+                ->orWhere('nama_akun', 'like', '%KAS%')
+                ->orWhere('nama_akun', 'like', '%BANK%')
                 ->orWhere('account_class', 'like', '%Bank%')
                 ->orWhere('account_class', 'like', '%Cash%');
         })
@@ -75,6 +79,52 @@ class NpbRequestResource extends Resource
             ->toArray();
     }
 
+    protected static function renderLiveSummary(Get $get): HtmlString
+    {
+        $items = $get('items') ?? [];
+        $funds = $get('fundPositions') ?? [];
+
+        $totUtama = 0.0;
+        $totProyeksi = 0.0;
+        foreach ($items as $it) {
+            $totUtama += (float) (MoneyHelper::clean($it['nominal_utama'] ?? 0) ?? 0);
+            $totProyeksi += (float) (MoneyHelper::clean($it['nominal_proyeksi'] ?? 0) ?? 0);
+        }
+        $totGab = $totUtama + $totProyeksi;
+
+        $totDana = 0.0;
+        foreach ($funds as $fp) {
+            $totDana += (float) (MoneyHelper::clean($fp['saldo'] ?? 0) ?? 0);
+        }
+        $kurang = $totDana - $totUtama;
+
+        $p1 = e($get('periode_utama') ?: 'Bulan 1');
+        $p2 = e($get('periode_proyeksi') ?: 'Proyeksi');
+        $fmt = fn ($v) => 'Rp ' . number_format((float) $v, 0, ',', '.');
+        $kurangColor = $kurang < 0 ? '#dc2626' : '#059669';
+        $kurangBg = $kurang < 0 ? 'rgba(220,38,38,0.09)' : 'rgba(5,150,105,0.09)';
+        $kurangBorder = $kurang < 0 ? 'rgba(220,38,38,0.35)' : 'rgba(5,150,105,0.35)';
+        $kurangLabel = $kurang < 0 ? 'Kekurangan Pendanaan ' . $p1 : 'Surplus Pendanaan ' . $p1;
+
+        return new HtmlString(
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">'
+            . '<div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(59,130,246,0.35);background:rgba(59,130,246,0.08);">'
+            . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:0.75;">Kebutuhan ' . $p1 . '</div>'
+            . '<div style="font-size:18px;font-weight:800;color:#2563eb;margin-top:4px;">' . $fmt($totUtama) . '</div></div>'
+            . '<div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(99,102,241,0.35);background:rgba(99,102,241,0.08);">'
+            . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:0.75;">Proyeksi ' . $p2 . '</div>'
+            . '<div style="font-size:18px;font-weight:800;color:#4f46e5;margin-top:4px;">' . $fmt($totProyeksi) . '</div></div>'
+            . '<div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(100,116,139,0.35);background:rgba(100,116,139,0.08);">'
+            . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:0.75;">Total Dana Tersedia (Kas/Bank)</div>'
+            . '<div style="font-size:18px;font-weight:800;margin-top:4px;">' . $fmt($totDana) . '</div>'
+            . '<div style="font-size:11px;opacity:0.7;margin-top:2px;">Total 2 Bulan: ' . $fmt($totGab) . '</div></div>'
+            . '<div style="padding:12px 14px;border-radius:10px;border:1px solid ' . $kurangBorder . ';background:' . $kurangBg . ';">'
+            . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:' . $kurangColor . ';">' . $kurangLabel . '</div>'
+            . '<div style="font-size:18px;font-weight:800;color:' . $kurangColor . ';margin-top:4px;">' . ($kurang < 0 ? '-' : '') . $fmt(abs($kurang)) . '</div></div>'
+            . '</div>'
+        );
+    }
+
     public static function form(Form $form): Form
     {
         $coaOptions = fn () => static::getCoaOptions();
@@ -82,384 +132,385 @@ class NpbRequestResource extends Resource
 
         return $form
             ->schema([
-                Section::make('Identitas Nota Pengajuan Biaya (NPB)')
-                    ->description('Format resmi PT Teknografi Tri Cawanaska — mendukung kebutuhan periode berjalan dan proyeksi bulan berikutnya.')
-                    ->schema([
-                        Grid::make(4)
-                            ->schema([
-                                TextInput::make('nomor_pengajuan')
-                                    ->label('Nomor Pengajuan')
-                                    ->default('AUTO')
-                                    ->helperText('Otomatis: NPB/KEU/XI/2026 (bisa diedit manual)')
-                                    ->required()
-                                    ->maxLength(60),
+                Wizard::make([
+                    Wizard\Step::make('Identitas & Periode')
+                        ->icon('heroicon-o-document-text')
+                        ->description('Nomor pengajuan, tanggal & periode')
+                        ->schema([
+                            Grid::make(4)
+                                ->schema([
+                                    TextInput::make('nomor_pengajuan')
+                                        ->label('Nomor Pengajuan')
+                                        ->default('AUTO')
+                                        ->helperText('Otomatis: NPB/KEU/XI/2026 (bisa diedit manual)')
+                                        ->required()
+                                        ->maxLength(60),
 
-                                DatePicker::make('tanggal_pengajuan')
-                                    ->label('Tanggal Pengajuan')
-                                    ->default(now())
-                                    ->required()
-                                    ->live()
-                                    ->afterStateUpdated(function ($state, Set $set, Get $get) {
-                                        if (! $state) {
-                                            return;
-                                        }
-                                        $d = Carbon::parse($state);
-                                        $b1 = $d->translatedFormat('F Y');
-                                        $b2 = $d->copy()->addMonth()->translatedFormat('F Y');
-                                        if (blank($get('periode_utama'))) {
-                                            $set('periode_utama', $b1);
-                                        }
-                                        if (blank($get('periode_proyeksi'))) {
-                                            $set('periode_proyeksi', $b2);
-                                        }
-                                    }),
+                                    DatePicker::make('tanggal_pengajuan')
+                                        ->label('Tanggal Pengajuan')
+                                        ->default(now())
+                                        ->required()
+                                        ->live()
+                                        ->afterStateUpdated(function ($state, Set $set, Get $get) {
+                                            if (! $state) {
+                                                return;
+                                            }
+                                            $d = Carbon::parse($state);
+                                            $b1 = $d->translatedFormat('F Y');
+                                            $b2 = $d->copy()->addMonth()->translatedFormat('F Y');
+                                            if (blank($get('periode_utama'))) {
+                                                $set('periode_utama', $b1);
+                                            }
+                                            if (blank($get('periode_proyeksi'))) {
+                                                $set('periode_proyeksi', $b2);
+                                            }
+                                        }),
 
-                                TextInput::make('departemen_kode')
-                                    ->label('Kode Dept')
-                                    ->default('KEU')
-                                    ->maxLength(20)
-                                    ->required(),
+                                    TextInput::make('departemen_kode')
+                                        ->label('Kode Dept')
+                                        ->default('KEU')
+                                        ->maxLength(20)
+                                        ->required(),
 
-                                Select::make('status')
-                                    ->label('Status NPB')
-                                    ->options(NpbRequest::STATUS_OPTIONS)
-                                    ->default('DRAFT')
-                                    ->disabled()
-                                    ->dehydrated(),
-                            ]),
+                                    Select::make('status')
+                                        ->label('Status NPB')
+                                        ->options(NpbRequest::STATUS_OPTIONS)
+                                        ->default('DRAFT')
+                                        ->disabled()
+                                        ->dehydrated(),
+                                ]),
 
-                        Grid::make(3)
-                            ->schema([
-                                TextInput::make('periode_utama')
-                                    ->label('Periode Utama (Bulan Berjalan)')
-                                    ->default(fn () => now()->translatedFormat('F Y'))
-                                    ->placeholder('Contoh: November 2026')
-                                    ->required()
-                                    ->live(onBlur: true),
+                            Grid::make(3)
+                                ->schema([
+                                    TextInput::make('periode_utama')
+                                        ->label('Periode Utama (Bulan Berjalan)')
+                                        ->default(fn () => now()->translatedFormat('F Y'))
+                                        ->placeholder('Contoh: November 2026')
+                                        ->required()
+                                        ->live(onBlur: true),
 
-                                TextInput::make('periode_proyeksi')
-                                    ->label('Periode Proyeksi (Opsional — Bulan 2)')
-                                    ->default(fn () => now()->addMonth()->translatedFormat('F Y'))
-                                    ->placeholder('Contoh: Desember 2026 (kosongkan jika 1 bulan)')
-                                    ->live(onBlur: true),
+                                    TextInput::make('periode_proyeksi')
+                                        ->label('Periode Proyeksi (Opsional — Bulan 2)')
+                                        ->default(fn () => now()->addMonth()->translatedFormat('F Y'))
+                                        ->placeholder('Contoh: Desember 2026 (kosongkan jika 1 bulan)')
+                                        ->live(onBlur: true),
 
-                                TextInput::make('perihal')
-                                    ->label('Perihal')
-                                    ->default(fn () => 'Permohonan Pendanaan PT. Teknografi Tri Cawanaska Periode ' . now()->translatedFormat('F') . '-' . now()->addMonth()->translatedFormat('F Y'))
-                                    ->required()
-                                    ->maxLength(255),
-                            ]),
-                    ]),
+                                    TextInput::make('perihal')
+                                        ->label('Perihal')
+                                        ->default(fn () => 'Permohonan Pendanaan PT. Teknografi Tri Cawanaska Periode ' . now()->translatedFormat('F') . '-' . now()->addMonth()->translatedFormat('F Y'))
+                                        ->required()
+                                        ->maxLength(255),
+                                ]),
+                        ]),
 
-                Section::make('Ringkasan Kebutuhan & Kekurangan Pendanaan (Live)')
-                    ->schema([
-                        Placeholder::make('ringkasan_live')
-                            ->label('')
-                            ->content(function (Get $get) {
-                                $items = $get('items') ?? [];
-                                $funds = $get('fundPositions') ?? [];
+                    Wizard\Step::make('Posisi Dana')
+                        ->icon('heroicon-o-building-library')
+                        ->description('Saldo kas & bank saat pengajuan')
+                        ->schema([
+                            Section::make('Posisi Pendanaan (Saldo Kas & Bank Saat Pengajuan)')
+                                ->description('Catat saldo aktual rekening bank & petty cash sebelum pengajuan. Gunakan tombol "Tarik Saldo dari Buku Besar" untuk mengisi otomatis, lalu sesuaikan jika ada rekening operasional lain.')
+                                ->headerActions([
+                                    FormAction::make('pullLedgerBalances')
+                                        ->label('Tarik Saldo dari Buku Besar')
+                                        ->icon('heroicon-o-arrow-down-tray')
+                                        ->color('info')
+                                        ->action(function (Set $set, Get $get) {
+                                            $rows = app(NpbService::class)->getDefaultFundPositionsFromLedger($get('tanggal_pengajuan'));
+                                            $keyed = [];
+                                            foreach ($rows as $row) {
+                                                $row['saldo'] = MoneyHelper::format($row['saldo'], 2);
+                                                $keyed[(string) \Illuminate\Support\Str::uuid()] = $row;
+                                            }
+                                            $set('fundPositions', $keyed);
+                                            Notification::make()
+                                                ->title('Saldo Kas & Bank berhasil ditarik dari Buku Besar')
+                                                ->success()
+                                                ->send();
+                                        }),
+                                ])
+                                ->schema([
+                                    Repeater::make('fundPositions')
+                                        ->label('')
+                                        ->relationship('fundPositions')
+                                        ->orderColumn('urutan')
+                                        ->defaultItems(0)
+                                        ->addActionLabel('+ Tambah Rekening / Kas')
+                                        ->schema([
+                                            Grid::make(4)
+                                                ->schema([
+                                                    TextInput::make('nama_rekening')
+                                                        ->label('Nama Rekening / Kas')
+                                                        ->placeholder('BRI Giro, BRI Tabungan, BCA Priska...')
+                                                        ->required()
+                                                        ->maxLength(120),
 
-                                $totUtama = 0.0;
-                                $totProyeksi = 0.0;
-                                foreach ($items as $it) {
-                                    $totUtama += (float) (MoneyHelper::clean($it['nominal_utama'] ?? 0) ?? 0);
-                                    $totProyeksi += (float) (MoneyHelper::clean($it['nominal_proyeksi'] ?? 0) ?? 0);
-                                }
-                                $totGab = $totUtama + $totProyeksi;
+                                                    Select::make('coa_id')
+                                                        ->label('Link COA (Opsional)')
+                                                        ->options($cashBankOptions)
+                                                        ->searchable()
+                                                        ->optionsLimit(40)
+                                                        ->nullable(),
 
-                                $totDana = 0.0;
-                                foreach ($funds as $fp) {
-                                    $totDana += (float) (MoneyHelper::clean($fp['saldo'] ?? 0) ?? 0);
-                                }
-                                $kurang = $totDana - $totUtama;
+                                                    TextInput::make('saldo')
+                                                        ->label('Saldo Saat Ini (Rp)')
+                                                        ->prefix('Rp')
+                                                        ->currencyMask(2)
+                                                        ->default(0)
+                                                        ->live(onBlur: true)
+                                                        ->required(),
 
-                                $p1 = e($get('periode_utama') ?: 'Bulan 1');
-                                $p2 = e($get('periode_proyeksi') ?: 'Proyeksi');
-                                $fmt = fn ($v) => 'Rp ' . number_format((float) $v, 0, ',', '.');
-                                $kurangColor = $kurang < 0 ? '#dc2626' : '#059669';
-                                $kurangLabel = $kurang < 0 ? 'Kekurangan Pendanaan ' . $p1 : 'Surplus Pendanaan ' . $p1;
+                                                    TextInput::make('keterangan')
+                                                        ->label('Catatan')
+                                                        ->placeholder('Opsional')
+                                                        ->maxLength(255),
+                                                ]),
+                                        ])
+                                        ->columns(1),
 
-                                return new HtmlString(
-                                    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">'
-                                    . '<div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(59,130,246,0.35);background:rgba(59,130,246,0.08);">'
-                                    . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:0.75;">Kebutuhan ' . $p1 . '</div>'
-                                    . '<div style="font-size:18px;font-weight:800;color:#2563eb;margin-top:4px;">' . $fmt($totUtama) . '</div></div>'
-                                    . '<div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(99,102,241,0.35);background:rgba(99,102,241,0.08);">'
-                                    . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:0.75;">Proyeksi ' . $p2 . '</div>'
-                                    . '<div style="font-size:18px;font-weight:800;color:#4f46e5;margin-top:4px;">' . $fmt($totProyeksi) . '</div></div>'
-                                    . '<div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(100,116,139,0.35);background:rgba(100,116,139,0.08);">'
-                                    . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:0.75;">Total Dana Tersedia (Kas/Bank)</div>'
-                                    . '<div style="font-size:18px;font-weight:800;margin-top:4px;">' . $fmt($totDana) . '</div>'
-                                    . '<div style="font-size:11px;opacity:0.7;margin-top:2px;">Total 2 Bulan: ' . $fmt($totGab) . '</div></div>'
-                                    . '<div style="padding:12px 14px;border-radius:10px;border:1px solid ' . $kurangColor . ';background:rgba(220,38,38,0.08);">'
-                                    . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:' . $kurangColor . ';">' . $kurangLabel . '</div>'
-                                    . '<div style="font-size:18px;font-weight:800;color:' . $kurangColor . ';margin-top:4px;">' . ($kurang < 0 ? '-' : '') . $fmt(abs($kurang)) . '</div></div>'
-                                    . '</div>'
-                                );
-                            }),
-                    ]),
+                                    Placeholder::make('fund_total_live')
+                                        ->label('')
+                                        ->content(function (Get $get) {
+                                            $funds = $get('fundPositions') ?? [];
+                                            $totDana = 0.0;
+                                            foreach ($funds as $fp) {
+                                                $totDana += (float) (MoneyHelper::clean($fp['saldo'] ?? 0) ?? 0);
+                                            }
 
-                Section::make('Posisi Pendanaan (Saldo Kas & Bank Saat Pengajuan)')
-                    ->description('Catat saldo aktual rekening bank & petty cash sebelum pengajuan. Gunakan tombol "Tarik Saldo Buku Besar" untuk mengisi otomatis, lalu sesuaikan jika ada rekening operasional lain.')
-                    ->headerActions([
-                        FormAction::make('pullLedgerBalances')
-                            ->label('Tarik Saldo dari Buku Besar')
-                            ->icon('heroicon-o-arrow-down-tray')
-                            ->color('info')
-                            ->action(function (Set $set, Get $get) {
-                                $rows = app(NpbService::class)->getDefaultFundPositionsFromLedger($get('tanggal_pengajuan'));
-                                $keyed = [];
-                                foreach ($rows as $row) {
-                                    $row['saldo'] = MoneyHelper::format($row['saldo'], 2);
-                                    $keyed[(string) \Illuminate\Support\Str::uuid()] = $row;
-                                }
-                                $set('fundPositions', $keyed);
-                                Notification::make()
-                                    ->title('Saldo Kas & Bank berhasil ditarik dari Buku Besar')
-                                    ->success()
-                                    ->send();
-                            }),
-                    ])
-                    ->schema([
-                        Repeater::make('fundPositions')
-                            ->label('')
-                            ->relationship('fundPositions')
-                            ->orderColumn('urutan')
-                            ->defaultItems(0)
-                            ->addActionLabel('+ Tambah Rekening / Kas')
-                            ->schema([
-                                Grid::make(4)
-                                    ->schema([
-                                        TextInput::make('nama_rekening')
-                                            ->label('Nama Rekening / Kas')
-                                            ->placeholder('BRI Giro, BRI Tabungan, BCA Priska...')
-                                            ->required()
-                                            ->maxLength(120),
+                                            return new HtmlString(
+                                                '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:10px;border:1px solid rgba(100,116,139,0.28);background:rgba(100,116,139,0.06);">'
+                                                . '<span style="font-size:12px;font-weight:600;opacity:0.8;">Total Dana Tersedia (Kas & Bank)</span>'
+                                                . '<span style="font-size:16px;font-weight:800;">Rp ' . number_format($totDana, 0, ',', '.') . '</span>'
+                                                . '</div>'
+                                            );
+                                        }),
+                                ]),
+                        ]),
 
-                                        Select::make('coa_id')
-                                            ->label('Link COA (Opsional)')
-                                            ->options($cashBankOptions)
-                                            ->searchable()
-                                            ->optionsLimit(40)
-                                            ->nullable(),
+                    Wizard\Step::make('Rincian Kebutuhan')
+                        ->icon('heroicon-o-banknotes')
+                        ->description('Daftar pos biaya kategori A–E')
+                        ->schema([
+                            Section::make('Rincian Kebutuhan Dana (Kategori A – E)')
+                                ->description('Kelompokkan setiap kebutuhan sesuai kategori resmi A–E. Pilih COA target agar otomatis terisi saat membuat Penyelesaian NPB (LPJ).')
+                                ->headerActions([
+                                    FormAction::make('pullFromHrdPayroll')
+                                        ->label('Tarik Gaji, BPJS & Borongan dari HRD')
+                                        ->icon('heroicon-o-arrows-right-left')
+                                        ->color('primary')
+                                        ->form([
+                                            Select::make('periode_hrd')
+                                                ->label('Periode Payroll HRD')
+                                                ->options(fn () => app(FinanceHrdSyncService::class)->getAvailablePeriods())
+                                                ->default(fn (Get $get) => app(FinanceHrdSyncService::class)->parseLabelToPeriode($get('periode_utama')) ?: now()->format('Y-m'))
+                                                ->required(),
+                                            Select::make('basis_gaji')
+                                                ->label('Basis Nominal Gaji Karyawan')
+                                                ->options([
+                                                    'THP'        => 'Take Home Pay (Kas Ditransfer ke Karyawan)',
+                                                    'GAJI_POKOK' => 'Total Gaji Pokok (Gross Standar TTC)',
+                                                    'GROSS'      => 'Total Beban Gaji Net (THP + Potongan Kasbon/BPJS)',
+                                                ])
+                                                ->default('THP')
+                                                ->required(),
+                                        ])
+                                        ->action(function (array $data, Set $set, Get $get) {
+                                            $hrdRows = app(FinanceHrdSyncService::class)->buildNpbPayrollItems(
+                                                $data['periode_hrd'],
+                                                $data['basis_gaji'] ?? 'THP'
+                                            );
+                                            if (empty($hrdRows)) {
+                                                Notification::make()
+                                                    ->title("Belum ada data Payroll / Borongan HRD pada periode {$data['periode_hrd']}")
+                                                    ->warning()
+                                                    ->send();
+                                                return;
+                                            }
 
-                                        TextInput::make('saldo')
-                                            ->label('Saldo Saat Ini (Rp)')
-                                            ->prefix('Rp')
-                                            ->currencyMask(2)
-                                            ->default(0)
-                                            ->live(onBlur: true)
-                                            ->required(),
+                                            $existingItems = $get('items') ?? [];
+                                            $updated = 0;
+                                            $added = 0;
 
-                                        TextInput::make('keterangan')
-                                            ->label('Catatan')
-                                            ->placeholder('Opsional')
-                                            ->maxLength(255),
-                                    ]),
-                            ])
-                            ->columns(1),
-                    ]),
+                                            foreach ($hrdRows as $entry) {
+                                                $syncKey = $entry['sync_key'];
+                                                unset($entry['sync_key']);
+                                                $entry['nominal_utama'] = MoneyHelper::format($entry['nominal_utama'], 2);
+                                                $entry['nominal_proyeksi'] = MoneyHelper::format($entry['nominal_proyeksi'], 2);
 
-                Section::make('Rincian Kebutuhan Dana (Kategori A – E)')
-                    ->description('Kelompokkan setiap kebutuhan sesuai kategori resmi A–E. Pilih COA target agar otomatis terisi saat membuat Penyelesaian NPB (LPJ).')
-                    ->headerActions([
-                        FormAction::make('pullFromHrdPayroll')
-                            ->label('Tarik Gaji, BPJS & Borongan dari HRD')
-                            ->icon('heroicon-o-arrows-right-left')
-                            ->color('primary')
-                            ->form([
-                                Select::make('periode_hrd')
-                                    ->label('Periode Payroll HRD')
-                                    ->options(fn () => app(FinanceHrdSyncService::class)->getAvailablePeriods())
-                                    ->default(fn (Get $get) => app(FinanceHrdSyncService::class)->parseLabelToPeriode($get('periode_utama')) ?: now()->format('Y-m'))
-                                    ->required(),
-                                Select::make('basis_gaji')
-                                    ->label('Basis Nominal Gaji Karyawan')
-                                    ->options([
-                                        'THP'        => 'Take Home Pay (Kas Ditransfer ke Karyawan)',
-                                        'GAJI_POKOK' => 'Total Gaji Pokok (Gross Standar TTC)',
-                                        'GROSS'      => 'Total Beban Gaji Net (THP + Potongan Kasbon/BPJS)',
-                                    ])
-                                    ->default('THP')
-                                    ->required(),
-                            ])
-                            ->action(function (array $data, Set $set, Get $get) {
-                                $hrdRows = app(FinanceHrdSyncService::class)->buildNpbPayrollItems(
-                                    $data['periode_hrd'],
-                                    $data['basis_gaji'] ?? 'THP'
-                                );
-                                if (empty($hrdRows)) {
-                                    Notification::make()
-                                        ->title("Belum ada data Payroll / Borongan HRD pada periode {$data['periode_hrd']}")
-                                        ->warning()
-                                        ->send();
-                                    return;
-                                }
+                                                $matchedKey = null;
+                                                foreach ($existingItems as $k => $ex) {
+                                                    $u = strtolower((string) ($ex['uraian'] ?? ''));
+                                                    $isMatch = match ($syncKey) {
+                                                        'GAJI'     => str_contains($u, 'gaji') && ! str_contains($u, 'borong'),
+                                                        'BPJS'     => str_contains($u, 'bpjs'),
+                                                        'BORONGAN' => str_contains($u, 'borong') || str_contains($u, 'freelance'),
+                                                        default    => false,
+                                                    };
+                                                    if ($isMatch) {
+                                                        $matchedKey = $k;
+                                                        break;
+                                                    }
+                                                }
 
-                                $existingItems = $get('items') ?? [];
-                                $updated = 0;
-                                $added = 0;
+                                                if ($matchedKey !== null) {
+                                                    $existingItems[$matchedKey]['coa_id'] = $entry['coa_id'] ?: ($existingItems[$matchedKey]['coa_id'] ?? null);
+                                                    $existingItems[$matchedKey]['nominal_utama'] = $entry['nominal_utama'];
+                                                    $existingItems[$matchedKey]['nominal_proyeksi'] = $entry['nominal_proyeksi'];
+                                                    $existingItems[$matchedKey]['keterangan'] = $entry['keterangan'];
+                                                    $updated++;
+                                                } else {
+                                                    $entry['urutan'] = count($existingItems) + 1;
+                                                    $existingItems[(string) \Illuminate\Support\Str::uuid()] = $entry;
+                                                    $added++;
+                                                }
+                                            }
 
-                                foreach ($hrdRows as $entry) {
-                                    $syncKey = $entry['sync_key'];
-                                    unset($entry['sync_key']);
-                                    $entry['nominal_utama'] = MoneyHelper::format($entry['nominal_utama'], 2);
-                                    $entry['nominal_proyeksi'] = MoneyHelper::format($entry['nominal_proyeksi'], 2);
+                                            $set('items', $existingItems);
+                                            Notification::make()
+                                                ->title('Data Payroll HRD Berhasil Disinkronkan ke NPB')
+                                                ->body("Periode {$data['periode_hrd']}: {$updated} pos diperbarui, {$added} pos baru ditambahkan.")
+                                                ->success()
+                                                ->send();
+                                        }),
 
-                                    $matchedKey = null;
-                                    foreach ($existingItems as $k => $ex) {
-                                        $u = strtolower((string) ($ex['uraian'] ?? ''));
-                                        $isMatch = match ($syncKey) {
-                                            'GAJI'     => str_contains($u, 'gaji') && ! str_contains($u, 'borong'),
-                                            'BPJS'     => str_contains($u, 'bpjs'),
-                                            'BORONGAN' => str_contains($u, 'borong') || str_contains($u, 'freelance'),
-                                            default    => false,
-                                        };
-                                        if ($isMatch) {
-                                            $matchedKey = $k;
-                                            break;
-                                        }
-                                    }
+                                    FormAction::make('loadMonthlyTemplate')
+                                        ->label('Muat Template Bulanan Standar TTC')
+                                        ->icon('heroicon-o-sparkles')
+                                        ->color('success')
+                                        ->action(function (Set $set) {
+                                            $rows = app(NpbService::class)->getDefaultMonthlyTemplateItems();
+                                            $keyed = [];
+                                            foreach ($rows as $row) {
+                                                $row['nominal_utama'] = MoneyHelper::format($row['nominal_utama'], 2);
+                                                $row['nominal_proyeksi'] = MoneyHelper::format($row['nominal_proyeksi'], 2);
+                                                $keyed[(string) \Illuminate\Support\Str::uuid()] = $row;
+                                            }
+                                            $set('items', $keyed);
+                                            Notification::make()
+                                                ->title('8 pos rutin bulanan standar TTC berhasil dimuat')
+                                                ->success()
+                                                ->send();
+                                        }),
+                                ])
+                                ->schema([
+                                    Repeater::make('items')
+                                        ->label('')
+                                        ->relationship('items')
+                                        ->orderColumn('urutan')
+                                        ->defaultItems(1)
+                                        ->addActionLabel('+ Tambah Pos Kebutuhan Dana')
+                                        ->itemLabel(fn (array $state): ?string => trim(($state['uraian'] ?? 'Pos Baru') . ' — ' . ($state['karakter'] ?? 'Bulanan')))
+                                        ->collapsible()
+                                        ->schema([
+                                            Grid::make(6)
+                                                ->schema([
+                                                    Select::make('kategori')
+                                                        ->label('Kategori')
+                                                        ->options(NpbRequest::KATEGORI_OPTIONS)
+                                                        ->default('A_KEWAJIBAN_TETAP')
+                                                        ->required()
+                                                        ->columnSpan(2),
 
-                                    if ($matchedKey !== null) {
-                                        $existingItems[$matchedKey]['coa_id'] = $entry['coa_id'] ?: ($existingItems[$matchedKey]['coa_id'] ?? null);
-                                        $existingItems[$matchedKey]['nominal_utama'] = $entry['nominal_utama'];
-                                        $existingItems[$matchedKey]['nominal_proyeksi'] = $entry['nominal_proyeksi'];
-                                        $existingItems[$matchedKey]['keterangan'] = $entry['keterangan'];
-                                        $updated++;
-                                    } else {
-                                        $entry['urutan'] = count($existingItems) + 1;
-                                        $existingItems[(string) \Illuminate\Support\Str::uuid()] = $entry;
-                                        $added++;
-                                    }
-                                }
+                                                    TextInput::make('uraian')
+                                                        ->label('Uraian Kebutuhan')
+                                                        ->placeholder('Contoh: Tagihan Gudang B8-B9, Gaji Karyawan, Proyek Partisi...')
+                                                        ->required()
+                                                        ->maxLength(255)
+                                                        ->columnSpan(2),
 
-                                $set('items', $existingItems);
-                                Notification::make()
-                                    ->title('Data Payroll HRD Berhasil Disinkronkan ke NPB')
-                                    ->body("Periode {$data['periode_hrd']}: {$updated} pos diperbarui, {$added} pos baru ditambahkan.")
-                                    ->success()
-                                    ->send();
-                            }),
+                                                    Select::make('karakter')
+                                                        ->label('Karakter')
+                                                        ->options([
+                                                            'Bulanan'    => 'Bulanan (Rutin)',
+                                                            'Insidental' => 'Insidental',
+                                                        ])
+                                                        ->default('Bulanan')
+                                                        ->required()
+                                                        ->columnSpan(1),
 
-                        FormAction::make('loadMonthlyTemplate')
-                            ->label('Muat Template Bulanan Standar TTC')
-                            ->icon('heroicon-o-sparkles')
-                            ->color('success')
-                            ->action(function (Set $set) {
-                                $rows = app(NpbService::class)->getDefaultMonthlyTemplateItems();
-                                $keyed = [];
-                                foreach ($rows as $row) {
-                                    $row['nominal_utama'] = MoneyHelper::format($row['nominal_utama'], 2);
-                                    $row['nominal_proyeksi'] = MoneyHelper::format($row['nominal_proyeksi'], 2);
-                                    $keyed[(string) \Illuminate\Support\Str::uuid()] = $row;
-                                }
-                                $set('items', $keyed);
-                                Notification::make()
-                                    ->title('8 pos rutin bulanan standar TTC berhasil dimuat')
-                                    ->success()
-                                    ->send();
-                            }),
-                    ])
-                    ->schema([
-                        Repeater::make('items')
-                            ->label('')
-                            ->relationship('items')
-                            ->orderColumn('urutan')
-                            ->defaultItems(1)
-                            ->addActionLabel('+ Tambah Pos Kebutuhan Dana')
-                            ->itemLabel(fn (array $state): ?string => trim(($state['uraian'] ?? 'Pos Baru') . ' — ' . ($state['karakter'] ?? 'Bulanan')))
-                            ->collapsible()
-                            ->schema([
-                                Grid::make(6)
-                                    ->schema([
-                                        Select::make('kategori')
-                                            ->label('Kategori')
-                                            ->options(NpbRequest::KATEGORI_OPTIONS)
-                                            ->default('A_KEWAJIBAN_TETAP')
-                                            ->required()
-                                            ->columnSpan(2),
+                                                    Select::make('coa_id')
+                                                        ->label('Akun COA Target')
+                                                        ->options($coaOptions)
+                                                        ->searchable()
+                                                        ->optionsLimit(50)
+                                                        ->nullable()
+                                                        ->columnSpan(1),
+                                                ]),
 
-                                        TextInput::make('uraian')
-                                            ->label('Uraian Kebutuhan')
-                                            ->placeholder('Contoh: Tagihan Gudang B8-B9, Gaji Karyawan, Proyek Partisi...')
-                                            ->required()
-                                            ->maxLength(255)
-                                            ->columnSpan(2),
+                                            Grid::make(3)
+                                                ->schema([
+                                                    TextInput::make('nominal_utama')
+                                                        ->label(fn (Get $get) => 'Nominal ' . ($get('../../periode_utama') ?: 'Periode Utama') . ' (Rp)')
+                                                        ->prefix('Rp')
+                                                        ->currencyMask(2)
+                                                        ->default(0)
+                                                        ->live(onBlur: true)
+                                                        ->required(),
 
-                                        Select::make('karakter')
-                                            ->label('Karakter')
-                                            ->options([
-                                                'Bulanan'    => 'Bulanan (Rutin)',
-                                                'Insidental' => 'Insidental',
-                                            ])
-                                            ->default('Bulanan')
-                                            ->required()
-                                            ->columnSpan(1),
+                                                    TextInput::make('nominal_proyeksi')
+                                                        ->label(fn (Get $get) => 'Nominal ' . ($get('../../periode_proyeksi') ?: 'Proyeksi Bulan 2') . ' (Rp)')
+                                                        ->prefix('Rp')
+                                                        ->currencyMask(2)
+                                                        ->default(0)
+                                                        ->live(onBlur: true),
 
-                                        Select::make('coa_id')
-                                            ->label('Akun COA Target')
-                                            ->options($coaOptions)
-                                            ->searchable()
-                                            ->optionsLimit(50)
-                                            ->nullable()
-                                            ->columnSpan(1),
-                                    ]),
+                                                    TextInput::make('keterangan')
+                                                        ->label('Catatan / Dasar Perhitungan')
+                                                        ->placeholder('Opsional (misal: termin 1, estimasi PLN, dll.)')
+                                                        ->maxLength(255),
+                                                ]),
+                                        ])
+                                        ->columns(1),
 
-                                Grid::make(3)
-                                    ->schema([
-                                        TextInput::make('nominal_utama')
-                                            ->label(fn (Get $get) => 'Nominal ' . ($get('../../periode_utama') ?: 'Periode Utama') . ' (Rp)')
-                                            ->prefix('Rp')
-                                            ->currencyMask(2)
-                                            ->default(0)
-                                            ->live(onBlur: true)
-                                            ->required(),
+                                    Placeholder::make('ringkasan_step3')
+                                        ->label('')
+                                        ->content(fn (Get $get) => static::renderLiveSummary($get)),
+                                ]),
+                        ]),
 
-                                        TextInput::make('nominal_proyeksi')
-                                            ->label(fn (Get $get) => 'Nominal ' . ($get('../../periode_proyeksi') ?: 'Proyeksi Bulan 2') . ' (Rp)')
-                                            ->prefix('Rp')
-                                            ->currencyMask(2)
-                                            ->default(0)
-                                            ->live(onBlur: true),
+                    Wizard\Step::make('Ringkasan & Otorisasi')
+                        ->icon('heroicon-o-check-badge')
+                        ->description('Tinjau total, catatan & penandatangan')
+                        ->schema([
+                            Section::make('Ringkasan Kebutuhan & Kekurangan Pendanaan (Live)')
+                                ->schema([
+                                    Placeholder::make('ringkasan_live')
+                                        ->label('')
+                                        ->content(fn (Get $get) => static::renderLiveSummary($get)),
+                                ]),
 
-                                        TextInput::make('keterangan')
-                                            ->label('Catatan / Dasar Perhitungan')
-                                            ->placeholder('Opsional (misal: termin 1, estimasi PLN, dll.)')
-                                            ->maxLength(255),
-                                    ]),
-                            ])
-                            ->columns(1),
-                    ]),
+                            Section::make('Catatan & Otorisasi Penandatangan')
+                                ->schema([
+                                    Textarea::make('catatan')
+                                        ->label('Catatan Bawah NPB')
+                                        ->rows(4)
+                                        ->default(NpbRequest::DEFAULT_CATATAN),
 
-                Section::make('Catatan & Otorisasi Penandatangan')
-                    ->collapsed()
-                    ->schema([
-                        Textarea::make('catatan')
-                            ->label('Catatan Bawah NPB')
-                            ->rows(4)
-                            ->default(NpbRequest::DEFAULT_CATATAN),
+                                    Grid::make(4)
+                                        ->schema([
+                                            TextInput::make('disusun_oleh')
+                                                ->label('Disusun oleh')
+                                                ->default('Bagian Keuangan'),
 
-                        Grid::make(4)
-                            ->schema([
-                                TextInput::make('disusun_oleh')
-                                    ->label('Disusun oleh')
-                                    ->default('Bagian Keuangan'),
+                                            TextInput::make('mengetahui_nama')
+                                                ->label('Mengetahui (Opsional)')
+                                                ->placeholder('Kosongkan jika tidak diperlukan')
+                                                ->default(''),
 
-                                TextInput::make('mengetahui_nama')
-                                    ->label('Mengetahui (Opsional)')
-                                    ->placeholder('Kosongkan jika tidak diperlukan')
-                                    ->default(''),
+                                            TextInput::make('diajukan_kepada')
+                                                ->label('Diajukan kepada')
+                                                ->default('Direktur'),
 
-                                TextInput::make('diajukan_kepada')
-                                    ->label('Diajukan kepada')
-                                    ->default('Direktur'),
-
-                                TextInput::make('disetujui_oleh')
-                                    ->label('Disetujui oleh')
-                                    ->default('Owner'),
-                            ]),
-                    ]),
+                                            TextInput::make('disetujui_oleh')
+                                                ->label('Disetujui oleh')
+                                                ->default('Owner'),
+                                        ]),
+                                ]),
+                        ]),
+                ])
+                    ->nextAction(fn (FormAction $action) => $action->label('Lanjut'))
+                    ->previousAction(fn (FormAction $action) => $action->label('Sebelumnya'))
+                    ->skippable()
+                    ->columnSpanFull(),
             ]);
     }
 

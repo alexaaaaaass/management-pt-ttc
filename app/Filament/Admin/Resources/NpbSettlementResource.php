@@ -21,6 +21,7 @@ use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Wizard;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
 use Filament\Forms\Set;
@@ -54,8 +55,13 @@ class NpbSettlementResource extends Resource
     protected static function getPaymentSourceCoaOptions(): array
     {
         return MasterCOA::where(function ($q) {
-            $q->where('kode_akun', 'like', '111%')
+            $q->where('kode_akun', 'like', '101%')
+                ->orWhere('kode_akun', 'like', '111%')
+                ->orWhere('kode_akun', 'like', '201%')
                 ->orWhere('kode_akun', 'like', '214%')
+                ->orWhere('nama_akun', 'like', '%KAS%')
+                ->orWhere('nama_akun', 'like', '%BANK%')
+                ->orWhere('nama_akun', 'like', '%INDIGAMA%')
                 ->orWhere('account_class', 'like', '%Bank%')
                 ->orWhere('account_class', 'like', '%Cash%');
         })
@@ -63,6 +69,49 @@ class NpbSettlementResource extends Resource
             ->get()
             ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
             ->toArray();
+    }
+
+    protected static function renderLiveSummary(Get $get): HtmlString
+    {
+        $items = $get('items') ?? [];
+        $totAng = 0.0;
+        $totReal = 0.0;
+        foreach ($items as $it) {
+            $totAng += (float) (MoneyHelper::clean($it['nominal_anggaran'] ?? 0) ?? 0);
+            $totReal += (float) (MoneyHelper::clean($it['nominal_realisasi'] ?? 0) ?? 0);
+        }
+        $dana = (float) (MoneyHelper::clean($get('total_dana_dicairkan') ?? 0) ?? 0);
+        $selisihAng = $totAng - $totReal;
+        $sisaDana = $dana - $totReal;
+        $pct = $totAng > 0 ? round(($totReal / $totAng) * 100, 1) : 0;
+
+        $fmt = fn ($v) => 'Rp ' . number_format((float) $v, 0, ',', '.');
+        $selColor = $selisihAng >= 0 ? '#059669' : '#dc2626';
+        $selBg = $selisihAng >= 0 ? 'rgba(5,150,105,0.09)' : 'rgba(220,38,38,0.09)';
+        $selBorder = $selisihAng >= 0 ? 'rgba(5,150,105,0.35)' : 'rgba(220,38,38,0.35)';
+        $selLabel = $selisihAng >= 0 ? 'Hemat Anggaran' : 'Over Budget (Melebihi NPB)';
+
+        $sisaColor = $sisaDana >= 0 ? '#2563eb' : '#dc2626';
+        $sisaBg = $sisaDana >= 0 ? 'rgba(37,99,235,0.09)' : 'rgba(220,38,38,0.09)';
+        $sisaBorder = $sisaDana >= 0 ? 'rgba(37,99,235,0.35)' : 'rgba(220,38,38,0.35)';
+        $sisaLabel = $sisaDana >= 0 ? 'Sisa Dana Akhir' : 'Kurang Bayar / Reimburse';
+
+        return new HtmlString(
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">'
+            . '<div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(100,116,139,0.35);background:rgba(100,116,139,0.08);">'
+            . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:0.75;">Total Anggaran NPB</div>'
+            . '<div style="font-size:18px;font-weight:800;margin-top:4px;">' . $fmt($totAng) . '</div></div>'
+            . '<div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(79,70,229,0.35);background:rgba(79,70,229,0.08);">'
+            . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:0.75;">Total Realisasi Aktual (' . $pct . '%)</div>'
+            . '<div style="font-size:18px;font-weight:800;color:#4f46e5;margin-top:4px;">' . $fmt($totReal) . '</div></div>'
+            . '<div style="padding:12px 14px;border-radius:10px;border:1px solid ' . $selBorder . ';background:' . $selBg . ';">'
+            . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:' . $selColor . ';">' . $selLabel . '</div>'
+            . '<div style="font-size:18px;font-weight:800;color:' . $selColor . ';margin-top:4px;">' . ($selisihAng < 0 ? '-' : '') . $fmt(abs($selisihAng)) . '</div></div>'
+            . '<div style="padding:12px 14px;border-radius:10px;border:1px solid ' . $sisaBorder . ';background:' . $sisaBg . ';">'
+            . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:' . $sisaColor . ';">' . $sisaLabel . '</div>'
+            . '<div style="font-size:18px;font-weight:800;color:' . $sisaColor . ';margin-top:4px;">' . ($sisaDana < 0 ? '-' : '') . $fmt(abs($sisaDana)) . '</div></div>'
+            . '</div>'
+        );
     }
 
     protected static function hydrateFromNpb(?int $npbId, string $periodeRealisasi, Set $set): void
@@ -103,333 +152,324 @@ class NpbSettlementResource extends Resource
 
         return $form
             ->schema([
-                Section::make('Identitas Penyelesaian / Pertanggungjawaban NPB (LPJ)')
-                    ->description('Pilih Nota Pengajuan Biaya (NPB) yang sudah disetujui untuk memuat rincian pos anggaran secara otomatis.')
-                    ->schema([
-                        Grid::make(4)
-                            ->schema([
-                                TextInput::make('nomor_penyelesaian')
-                                    ->label('Nomor LPJ / Penyelesaian')
-                                    ->default('AUTO')
-                                    ->required()
-                                    ->maxLength(60),
+                Wizard::make([
+                    Wizard\Step::make('Referensi NPB & Periode')
+                        ->icon('heroicon-o-document-check')
+                        ->description('Pilih NPB rujukan, periode & mode jurnal')
+                        ->schema([
+                            Grid::make(4)
+                                ->schema([
+                                    TextInput::make('nomor_penyelesaian')
+                                        ->label('Nomor LPJ / Penyelesaian')
+                                        ->default('AUTO')
+                                        ->required()
+                                        ->maxLength(60),
 
-                                Select::make('npb_request_id')
-                                    ->label('Referensi NPB')
-                                    ->options(function () {
-                                        return NpbRequest::orderByDesc('id')
-                                            ->get()
-                                            ->mapWithKeys(fn (NpbRequest $r) => [
-                                                $r->id => $r->nomor_pengajuan . ' — ' . $r->periode_utama . ' (' . (NpbRequest::STATUS_OPTIONS[$r->status] ?? $r->status) . ')',
-                                            ])
-                                            ->toArray();
-                                    })
-                                    ->default(fn () => request()->query('npb_request_id'))
-                                    ->searchable()
-                                    ->required()
-                                    ->live()
-                                    ->afterStateUpdated(function ($state, Set $set, Get $get) {
-                                        static::hydrateFromNpb($state ? (int) $state : null, $get('periode_realisasi') ?: 'UTAMA', $set);
-                                    })
-                                    ->columnSpan(2),
+                                    Select::make('npb_request_id')
+                                        ->label('Referensi NPB')
+                                        ->options(function () {
+                                            return NpbRequest::orderByDesc('id')
+                                                ->get()
+                                                ->mapWithKeys(fn (NpbRequest $r) => [
+                                                    $r->id => $r->nomor_pengajuan . ' — ' . $r->periode_utama . ' (' . (NpbRequest::STATUS_OPTIONS[$r->status] ?? $r->status) . ')',
+                                                ])
+                                                ->toArray();
+                                        })
+                                        ->default(fn () => request()->query('npb_request_id'))
+                                        ->searchable()
+                                        ->required()
+                                        ->live()
+                                        ->afterStateUpdated(function ($state, Set $set, Get $get) {
+                                            static::hydrateFromNpb($state ? (int) $state : null, $get('periode_realisasi') ?: 'UTAMA', $set);
+                                        })
+                                        ->columnSpan(2),
 
-                                DatePicker::make('tanggal_penyelesaian')
-                                    ->label('Tanggal Penyelesaian')
-                                    ->default(now())
-                                    ->required(),
-                            ]),
+                                    DatePicker::make('tanggal_penyelesaian')
+                                        ->label('Tanggal Penyelesaian')
+                                        ->default(now())
+                                        ->required(),
+                                ]),
 
-                        Grid::make(4)
-                            ->schema([
-                                Select::make('periode_realisasi')
-                                    ->label('Periode Realisasi')
-                                    ->options(NpbSettlement::PERIODE_OPTIONS)
-                                    ->default('UTAMA')
-                                    ->required()
-                                    ->live()
-                                    ->afterStateUpdated(function ($state, Set $set, Get $get) {
-                                        $npbId = $get('npb_request_id');
-                                        if ($npbId) {
-                                            static::hydrateFromNpb((int) $npbId, (string) $state, $set);
-                                        }
-                                    }),
+                            Grid::make(4)
+                                ->schema([
+                                    Select::make('periode_realisasi')
+                                        ->label('Periode Realisasi')
+                                        ->options(NpbSettlement::PERIODE_OPTIONS)
+                                        ->default('UTAMA')
+                                        ->required()
+                                        ->live()
+                                        ->afterStateUpdated(function ($state, Set $set, Get $get) {
+                                            $npbId = $get('npb_request_id');
+                                            if ($npbId) {
+                                                static::hydrateFromNpb((int) $npbId, (string) $state, $set);
+                                            }
+                                        }),
 
-                                TextInput::make('label_periode')
-                                    ->label('Label Periode (Untuk Cetak PDF)')
-                                    ->placeholder('Contoh: November 2026')
-                                    ->required(),
+                                    TextInput::make('label_periode')
+                                        ->label('Label Periode (Untuk Cetak PDF)')
+                                        ->placeholder('Contoh: November 2026')
+                                        ->required(),
 
-                                TextInput::make('total_dana_dicairkan')
-                                    ->label('Total Dana Tersedia + Dicairkan (Rp)')
-                                    ->prefix('Rp')
-                                    ->currencyMask(2)
-                                    ->default(0)
-                                    ->live(onBlur: true)
-                                    ->required(),
+                                    TextInput::make('total_dana_dicairkan')
+                                        ->label('Total Dana Tersedia + Dicairkan (Rp)')
+                                        ->prefix('Rp')
+                                        ->currencyMask(2)
+                                        ->default(0)
+                                        ->live(onBlur: true)
+                                        ->required(),
 
-                                Select::make('status')
-                                    ->label('Status LPJ')
-                                    ->options(NpbSettlement::STATUS_OPTIONS)
-                                    ->default('DRAFT')
-                                    ->disabled()
-                                    ->dehydrated(),
-                            ]),
+                                    Select::make('status')
+                                        ->label('Status LPJ')
+                                        ->options(NpbSettlement::STATUS_OPTIONS)
+                                        ->default('DRAFT')
+                                        ->disabled()
+                                        ->dehydrated(),
+                                ]),
 
-                        Grid::make(2)
-                            ->schema([
-                                Select::make('posting_mode')
-                                    ->label('Integrasi Pembukuan (Buku Besar)')
-                                    ->options(NpbSettlement::POSTING_MODE_OPTIONS)
-                                    ->default('MANUAL_LINK_ONLY')
-                                    ->required()
-                                    ->helperText('Pilih "Dokumen LPJ Saja" jika mutasi BRI/BCA sudah/akan diinput manual di Transaksi Bank agar saldo bank tidak terhitung dobel. Pilih "Auto-Posting" untuk membuat jurnal otomatis (termasuk 2144 Pinjaman PT Indigama).'),
+                            Grid::make(2)
+                                ->schema([
+                                    Select::make('posting_mode')
+                                        ->label('Integrasi Pembukuan (Buku Besar)')
+                                        ->options(NpbSettlement::POSTING_MODE_OPTIONS)
+                                        ->default('MANUAL_LINK_ONLY')
+                                        ->required()
+                                        ->helperText('Pilih "Dokumen LPJ Saja" jika mutasi BRI/BCA sudah/akan diinput manual di Transaksi Bank agar saldo bank tidak terhitung dobel. Pilih "Auto-Posting" untuk membuat jurnal otomatis (termasuk Pinjaman PT Indigama).'),
 
-                                Select::make('tindak_lanjut_sisa')
-                                    ->label('Tindak Lanjut Sisa / Kekurangan Dana')
-                                    ->options(NpbSettlement::TINDAK_LANJUT_OPTIONS)
-                                    ->default('CARRY_OVER')
-                                    ->required(),
-                            ]),
-                    ]),
+                                    Select::make('tindak_lanjut_sisa')
+                                        ->label('Tindak Lanjut Sisa / Kekurangan Dana')
+                                        ->options(NpbSettlement::TINDAK_LANJUT_OPTIONS)
+                                        ->default('CARRY_OVER')
+                                        ->required(),
+                                ]),
+                        ]),
 
-                Section::make('Ringkasan Rekonsiliasi Anggaran vs Realisasi (Live)')
-                    ->schema([
-                        Placeholder::make('rekon_live')
-                            ->label('')
-                            ->content(function (Get $get) {
-                                $items = $get('items') ?? [];
-                                $totAng = 0.0;
-                                $totReal = 0.0;
-                                foreach ($items as $it) {
-                                    $totAng += (float) (MoneyHelper::clean($it['nominal_anggaran'] ?? 0) ?? 0);
-                                    $totReal += (float) (MoneyHelper::clean($it['nominal_realisasi'] ?? 0) ?? 0);
-                                }
-                                $dana = (float) (MoneyHelper::clean($get('total_dana_dicairkan') ?? 0) ?? 0);
-                                $selisihAng = $totAng - $totReal;
-                                $sisaDana = $dana - $totReal;
-                                $pct = $totAng > 0 ? round(($totReal / $totAng) * 100, 1) : 0;
+                    Wizard\Step::make('Rincian Realisasi')
+                        ->icon('heroicon-o-receipt-percent')
+                        ->description('Realisasi aktual, sumber bayar & bukti')
+                        ->schema([
+                            Section::make('Rincian Realisasi & Bukti Pendukung per Pos Biaya')
+                                ->description('Isi nominal realisasi aktual, metode pembayaran (Bank/Kas TTC atau Talangan PT Indigama), dan lampirkan bukti transfer/nota. Anda juga dapat menambah pos insidental tambahan di luar anggaran.')
+                                ->headerActions([
+                                    FormAction::make('pullRealisasiHrd')
+                                        ->label('Tarik Realisasi Payroll & Borongan HRD')
+                                        ->icon('heroicon-o-arrows-right-left')
+                                        ->color('success')
+                                        ->form([
+                                            Select::make('periode_hrd')
+                                                ->label('Periode Payroll HRD')
+                                                ->options(fn () => app(FinanceHrdSyncService::class)->getAvailablePeriods())
+                                                ->default(fn (Get $get) => app(FinanceHrdSyncService::class)->parseLabelToPeriode($get('label_periode')) ?: now()->format('Y-m'))
+                                                ->required(),
+                                        ])
+                                        ->action(function (array $data, Set $set, Get $get) {
+                                            $summary = app(FinanceHrdSyncService::class)->getPeriodSummary($data['periode_hrd']);
+                                            $items = $get('items') ?? [];
+                                            $updated = 0;
 
-                                $fmt = fn ($v) => 'Rp ' . number_format((float) $v, 0, ',', '.');
-                                $selColor = $selisihAng >= 0 ? '#059669' : '#dc2626';
-                                $selLabel = $selisihAng >= 0 ? 'Hemat Anggaran' : 'Over Budget (Melebihi NPB)';
-                                $sisaColor = $sisaDana >= 0 ? '#2563eb' : '#dc2626';
-                                $sisaLabel = $sisaDana >= 0 ? 'Sisa Dana Akhir' : 'Kurang Bayar / Reimburse';
-
-                                return new HtmlString(
-                                    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">'
-                                    . '<div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(100,116,139,0.35);background:rgba(100,116,139,0.08);">'
-                                    . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:0.75;">Total Anggaran NPB</div>'
-                                    . '<div style="font-size:18px;font-weight:800;margin-top:4px;">' . $fmt($totAng) . '</div></div>'
-                                    . '<div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(79,70,229,0.35);background:rgba(79,70,229,0.08);">'
-                                    . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:0.75;">Total Realisasi Aktual (' . $pct . '%)</div>'
-                                    . '<div style="font-size:18px;font-weight:800;color:#4f46e5;margin-top:4px;">' . $fmt($totReal) . '</div></div>'
-                                    . '<div style="padding:12px 14px;border-radius:10px;border:1px solid ' . $selColor . ';background:rgba(5,150,105,0.08);">'
-                                    . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:' . $selColor . ';">' . $selLabel . '</div>'
-                                    . '<div style="font-size:18px;font-weight:800;color:' . $selColor . ';margin-top:4px;">' . ($selisihAng < 0 ? '-' : '') . $fmt(abs($selisihAng)) . '</div></div>'
-                                    . '<div style="padding:12px 14px;border-radius:10px;border:1px solid ' . $sisaColor . ';background:rgba(37,99,235,0.08);">'
-                                    . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:' . $sisaColor . ';">' . $sisaLabel . '</div>'
-                                    . '<div style="font-size:18px;font-weight:800;color:' . $sisaColor . ';margin-top:4px;">' . ($sisaDana < 0 ? '-' : '') . $fmt(abs($sisaDana)) . '</div></div>'
-                                    . '</div>'
-                                );
-                            }),
-                    ]),
-
-                Section::make('Rincian Realisasi & Bukti Pendukung per Pos Biaya')
-                    ->description('Isi nominal realisasi aktual, metode pembayaran (Bank/Kas TTC atau Talangan PT Indigama), dan lampirkan bukti transfer/nota. Anda juga dapat menambah pos insidental tambahan di luar anggaran.')
-                    ->headerActions([
-                        FormAction::make('pullRealisasiHrd')
-                            ->label('Tarik Realisasi Payroll & Borongan HRD')
-                            ->icon('heroicon-o-arrows-right-left')
-                            ->color('success')
-                            ->form([
-                                Select::make('periode_hrd')
-                                    ->label('Periode Payroll HRD')
-                                    ->options(fn () => app(FinanceHrdSyncService::class)->getAvailablePeriods())
-                                    ->default(fn (Get $get) => app(FinanceHrdSyncService::class)->parseLabelToPeriode($get('label_periode')) ?: now()->format('Y-m'))
-                                    ->required(),
-                            ])
-                            ->action(function (array $data, Set $set, Get $get) {
-                                $summary = app(FinanceHrdSyncService::class)->getPeriodSummary($data['periode_hrd']);
-                                $items = $get('items') ?? [];
-                                $updated = 0;
-
-                                foreach ($items as $k => $it) {
-                                    $u = strtolower((string) ($it['uraian'] ?? ''));
-                                    if (str_contains($u, 'borong') || str_contains($u, 'freelance')) {
-                                        if ($summary['total_borongan'] > 0) {
-                                            $items[$k]['nominal_realisasi'] = MoneyHelper::format($summary['total_borongan'], 2);
-                                            $items[$k]['keterangan'] = "Aktual HRD Borongan {$data['periode_hrd']} ({$summary['borongan_count']} batch)";
-                                            $updated++;
-                                        }
-                                    } elseif (str_contains($u, 'bpjs')) {
-                                        if ($summary['total_bpjs_setor'] > 0) {
-                                            $items[$k]['nominal_realisasi'] = MoneyHelper::format($summary['total_bpjs_setor'], 2);
-                                            $items[$k]['keterangan'] = "Aktual HRD BPJS {$data['periode_hrd']} (Kary 2% Rp " . number_format($summary['total_bpjs_karyawan'], 0, ',', '.') . " + PT 3.7% Rp " . number_format($summary['total_bpjs_perusahaan'], 0, ',', '.') . ")";
-                                            $updated++;
-                                        }
-                                    } elseif (str_contains($u, 'gaji') || str_contains($u, 'payroll')) {
-                                        if ($summary['total_thp'] > 0) {
-                                            $items[$k]['nominal_realisasi'] = MoneyHelper::format($summary['total_thp'], 2);
-                                            $items[$k]['keterangan'] = "Aktual THP HRD {$data['periode_hrd']} ({$summary['slip_count']} org · Paid: {$summary['paid_count']} · Pot.Kasbon Rp " . number_format($summary['total_potongan_kasbon'], 0, ',', '.') . ")";
-                                            $updated++;
-                                        }
-                                    }
-                                }
-
-                                $set('items', $items);
-                                Notification::make()
-                                    ->title("Realisasi HRD ({$data['periode_hrd']}) Ditarik")
-                                    ->body("{$updated} pos realisasi Gaji/BPJS/Borongan berhasil diperbarui sesuai data aktual HRD.")
-                                    ->success()
-                                    ->send();
-                            }),
-
-                        FormAction::make('reloadFromNpb')
-                            ->label('Tarik Ulang Pos dari NPB')
-                            ->icon('heroicon-o-arrow-path')
-                            ->color('info')
-                            ->requiresConfirmation()
-                            ->action(function (Set $set, Get $get) {
-                                $npbId = $get('npb_request_id');
-                                if (! $npbId) {
-                                    Notification::make()->title('Pilih Referensi NPB terlebih dahulu')->warning()->send();
-                                    return;
-                                }
-                                static::hydrateFromNpb((int) $npbId, $get('periode_realisasi') ?: 'UTAMA', $set);
-                                Notification::make()->title('Seluruh pos dari NPB berhasil dimuat ulang')->success()->send();
-                            }),
-                    ])
-                    ->schema([
-                        Repeater::make('items')
-                            ->label('')
-                            ->relationship('items')
-                            ->orderColumn('urutan')
-                            ->defaultItems(0)
-                            ->addActionLabel('+ Tambah Pos Realisasi (Insidental / Tambahan)')
-                            ->itemLabel(fn (array $state): ?string => trim(($state['uraian'] ?? 'Pos Realisasi') . ' [' . ($state['status_item'] ?? 'TEREALISASI') . ']'))
-                            ->collapsible()
-                            ->schema([
-                                Hidden::make('npb_item_id'),
-
-                                Grid::make(6)
-                                    ->schema([
-                                        Select::make('kategori')
-                                            ->label('Kategori')
-                                            ->options(NpbRequest::KATEGORI_OPTIONS)
-                                            ->default('A_KEWAJIBAN_TETAP')
-                                            ->required()
-                                            ->columnSpan(2),
-
-                                        TextInput::make('uraian')
-                                            ->label('Uraian Pos Biaya')
-                                            ->required()
-                                            ->maxLength(255)
-                                            ->columnSpan(2),
-
-                                        Select::make('karakter')
-                                            ->label('Karakter')
-                                            ->options(['Bulanan' => 'Bulanan', 'Insidental' => 'Insidental'])
-                                            ->default('Bulanan')
-                                            ->required(),
-
-                                        Select::make('status_item')
-                                            ->label('Status Pos')
-                                            ->options(NpbSettlementItem::STATUS_ITEM_OPTIONS)
-                                            ->default('TEREALISASI')
-                                            ->required(),
-                                    ]),
-
-                                Grid::make(4)
-                                    ->schema([
-                                        TextInput::make('nominal_anggaran')
-                                            ->label('Anggaran NPB (Rp)')
-                                            ->prefix('Rp')
-                                            ->currencyMask(2)
-                                            ->default(0)
-                                            ->live(onBlur: true)
-                                            ->required(),
-
-                                        TextInput::make('nominal_realisasi')
-                                            ->label('Realisasi Aktual (Rp)')
-                                            ->prefix('Rp')
-                                            ->currencyMask(2)
-                                            ->default(0)
-                                            ->live(onBlur: true)
-                                            ->required(),
-
-                                        DatePicker::make('tanggal_realisasi')
-                                            ->label('Tanggal Bayar')
-                                            ->default(now()),
-
-                                        Select::make('metode_pembayaran')
-                                            ->label('Metode / Sumber Bayar')
-                                            ->options(NpbSettlementItem::METODE_OPTIONS)
-                                            ->default('BANK_TTC')
-                                            ->required()
-                                            ->live()
-                                            ->afterStateUpdated(function ($state, Set $set) {
-                                                if ($state === 'TALANGAN_INDIGAMA') {
-                                                    $set('coa_sumber_id', MasterCOA::where('kode_akun', '2144')->value('id'));
-                                                } elseif ($state === 'KAS_TTC') {
-                                                    $set('coa_sumber_id', MasterCOA::where('kode_akun', '1116')->value('id'));
-                                                } elseif ($state === 'BANK_TTC') {
-                                                    $set('coa_sumber_id', MasterCOA::where('kode_akun', '1111')->value('id'));
+                                            foreach ($items as $k => $it) {
+                                                $u = strtolower((string) ($it['uraian'] ?? ''));
+                                                if (str_contains($u, 'borong') || str_contains($u, 'freelance')) {
+                                                    if ($summary['total_borongan'] > 0) {
+                                                        $items[$k]['nominal_realisasi'] = MoneyHelper::format($summary['total_borongan'], 2);
+                                                        $items[$k]['keterangan'] = "Aktual HRD Borongan {$data['periode_hrd']} ({$summary['borongan_count']} batch)";
+                                                        $updated++;
+                                                    }
+                                                } elseif (str_contains($u, 'bpjs')) {
+                                                    if ($summary['total_bpjs_setor'] > 0) {
+                                                        $items[$k]['nominal_realisasi'] = MoneyHelper::format($summary['total_bpjs_setor'], 2);
+                                                        $items[$k]['keterangan'] = "Aktual HRD BPJS {$data['periode_hrd']} (Kary 2% Rp " . number_format($summary['total_bpjs_karyawan'], 0, ',', '.') . " + PT 3.7% Rp " . number_format($summary['total_bpjs_perusahaan'], 0, ',', '.') . ")";
+                                                        $updated++;
+                                                    }
+                                                } elseif (str_contains($u, 'gaji') || str_contains($u, 'payroll')) {
+                                                    if ($summary['total_thp'] > 0) {
+                                                        $items[$k]['nominal_realisasi'] = MoneyHelper::format($summary['total_thp'], 2);
+                                                        $items[$k]['keterangan'] = "Aktual THP HRD {$data['periode_hrd']} ({$summary['slip_count']} org · Paid: {$summary['paid_count']} · Pot.Kasbon Rp " . number_format($summary['total_potongan_kasbon'], 0, ',', '.') . ")";
+                                                        $updated++;
+                                                    }
                                                 }
-                                            }),
-                                    ]),
+                                            }
 
-                                Grid::make(4)
-                                    ->schema([
-                                        Select::make('coa_beban_id')
-                                            ->label('Akun COA Beban / Aset (Debit)')
-                                            ->options($allCoa)
-                                            ->searchable()
-                                            ->optionsLimit(50)
-                                            ->nullable(),
+                                            $set('items', $items);
+                                            Notification::make()
+                                                ->title("Realisasi HRD ({$data['periode_hrd']}) Ditarik")
+                                                ->body("{$updated} pos realisasi Gaji/BPJS/Borongan berhasil diperbarui sesuai data aktual HRD.")
+                                                ->success()
+                                                ->send();
+                                        }),
 
-                                        Select::make('coa_sumber_id')
-                                            ->label('Akun Pembayar / 2144 Indigama (Kredit)')
-                                            ->options($sourceCoa)
-                                            ->searchable()
-                                            ->optionsLimit(40)
-                                            ->nullable(),
+                                    FormAction::make('reloadFromNpb')
+                                        ->label('Tarik Ulang Pos dari NPB')
+                                        ->icon('heroicon-o-arrow-path')
+                                        ->color('info')
+                                        ->requiresConfirmation()
+                                        ->action(function (Set $set, Get $get) {
+                                            $npbId = $get('npb_request_id');
+                                            if (! $npbId) {
+                                                Notification::make()->title('Pilih Referensi NPB terlebih dahulu')->warning()->send();
+                                                return;
+                                            }
+                                            static::hydrateFromNpb((int) $npbId, $get('periode_realisasi') ?: 'UTAMA', $set);
+                                            Notification::make()->title('Seluruh pos dari NPB berhasil dimuat ulang')->success()->send();
+                                        }),
+                                ])
+                                ->schema([
+                                    Repeater::make('items')
+                                        ->label('')
+                                        ->relationship('items')
+                                        ->orderColumn('urutan')
+                                        ->defaultItems(0)
+                                        ->addActionLabel('+ Tambah Pos Realisasi (Insidental / Tambahan)')
+                                        ->itemLabel(fn (array $state): ?string => trim(($state['uraian'] ?? 'Pos Realisasi') . ' [' . ($state['status_item'] ?? 'TEREALISASI') . ']'))
+                                        ->collapsible()
+                                        ->schema([
+                                            Hidden::make('npb_item_id'),
 
-                                        TextInput::make('no_referensi_bukti')
-                                            ->label('No. Bukti / Ref Transfer')
-                                            ->placeholder('Contoh: TRF-BRI-001 / INV-PLN')
-                                            ->maxLength(120),
+                                            Grid::make(6)
+                                                ->schema([
+                                                    Select::make('kategori')
+                                                        ->label('Kategori')
+                                                        ->options(NpbRequest::KATEGORI_OPTIONS)
+                                                        ->default('A_KEWAJIBAN_TETAP')
+                                                        ->required()
+                                                        ->columnSpan(2),
 
-                                        TextInput::make('keterangan')
-                                            ->label('Catatan Selisih / Uraian')
-                                            ->placeholder('Alasan selisih / penundaan')
-                                            ->maxLength(255),
-                                    ]),
+                                                    TextInput::make('uraian')
+                                                        ->label('Uraian Pos Biaya')
+                                                        ->required()
+                                                        ->maxLength(255)
+                                                        ->columnSpan(2),
 
-                                FileUpload::make('lampiran_bukti')
-                                    ->label('Upload Bukti Transfer / Nota / Kwitansi (Opsional — PDF/JPG/PNG)')
-                                    ->directory('npb-bukti')
-                                    ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
-                                    ->maxSize(5120)
-                                    ->openable()
-                                    ->downloadable(),
-                            ])
-                            ->columns(1),
-                    ]),
+                                                    Select::make('karakter')
+                                                        ->label('Karakter')
+                                                        ->options(['Bulanan' => 'Bulanan', 'Insidental' => 'Insidental'])
+                                                        ->default('Bulanan')
+                                                        ->required(),
 
-                Section::make('Catatan & Penandatangan LPJ')
-                    ->collapsed()
-                    ->schema([
-                        Textarea::make('catatan')
-                            ->label('Catatan Pertanggungjawaban')
-                            ->rows(3),
+                                                    Select::make('status_item')
+                                                        ->label('Status Pos')
+                                                        ->options(NpbSettlementItem::STATUS_ITEM_OPTIONS)
+                                                        ->default('TEREALISASI')
+                                                        ->required(),
+                                                ]),
 
-                        Grid::make(3)
-                            ->schema([
-                                TextInput::make('disusun_oleh')->label('Disusun oleh')->default('Bagian Keuangan'),
-                                TextInput::make('diperiksa_oleh')->label('Diperiksa oleh')->default('Kepala'),
-                                TextInput::make('disetujui_oleh')->label('Disetujui oleh')->default('Owner'),
-                            ]),
-                    ]),
+                                            Grid::make(4)
+                                                ->schema([
+                                                    TextInput::make('nominal_anggaran')
+                                                        ->label('Anggaran NPB (Rp)')
+                                                        ->prefix('Rp')
+                                                        ->currencyMask(2)
+                                                        ->default(0)
+                                                        ->live(onBlur: true)
+                                                        ->required(),
+
+                                                    TextInput::make('nominal_realisasi')
+                                                        ->label('Realisasi Aktual (Rp)')
+                                                        ->prefix('Rp')
+                                                        ->currencyMask(2)
+                                                        ->default(0)
+                                                        ->live(onBlur: true)
+                                                        ->required(),
+
+                                                    DatePicker::make('tanggal_realisasi')
+                                                        ->label('Tanggal Bayar')
+                                                        ->default(now()),
+
+                                                    Select::make('metode_pembayaran')
+                                                        ->label('Metode / Sumber Bayar')
+                                                        ->options(NpbSettlementItem::METODE_OPTIONS)
+                                                        ->default('BANK_TTC')
+                                                        ->required()
+                                                        ->live()
+                                                        ->afterStateUpdated(function ($state, Set $set) {
+                                                            if ($state === 'TALANGAN_INDIGAMA') {
+                                                                $coaId = MasterCOA::where('kode_akun', '2144')->value('id')
+                                                                    ?? MasterCOA::where('nama_akun', 'like', '%INDIGAMA%')->orderBy('kode_akun')->value('id');
+                                                                $set('coa_sumber_id', $coaId);
+                                                            } elseif ($state === 'KAS_TTC') {
+                                                                $coaId = MasterCOA::where('kode_akun', '1116')->value('id')
+                                                                    ?? MasterCOA::where('kode_akun', '101.001')->value('id');
+                                                                $set('coa_sumber_id', $coaId);
+                                                            } elseif ($state === 'BANK_TTC') {
+                                                                $coaId = MasterCOA::where('kode_akun', '1111')->value('id')
+                                                                    ?? MasterCOA::whereIn('kode_akun', ['101.003', '101.002'])->orderBy('kode_akun')->value('id');
+                                                                $set('coa_sumber_id', $coaId);
+                                                            }
+                                                        }),
+                                                ]),
+
+                                            Grid::make(4)
+                                                ->schema([
+                                                    Select::make('coa_beban_id')
+                                                        ->label('Akun COA Beban / Aset (Debit)')
+                                                        ->options($allCoa)
+                                                        ->searchable()
+                                                        ->optionsLimit(50)
+                                                        ->nullable(),
+
+                                                    Select::make('coa_sumber_id')
+                                                        ->label('Akun Pembayar / Talangan Indigama (Kredit)')
+                                                        ->options($sourceCoa)
+                                                        ->searchable()
+                                                        ->optionsLimit(40)
+                                                        ->nullable(),
+
+                                                    TextInput::make('no_referensi_bukti')
+                                                        ->label('No. Bukti / Ref Transfer')
+                                                        ->placeholder('Contoh: TRF-BRI-001 / INV-PLN')
+                                                        ->maxLength(120),
+
+                                                    TextInput::make('keterangan')
+                                                        ->label('Catatan Selisih / Uraian')
+                                                        ->placeholder('Alasan selisih / penundaan')
+                                                        ->maxLength(255),
+                                                ]),
+
+                                            FileUpload::make('lampiran_bukti')
+                                                ->label('Upload Bukti Transfer / Nota / Kwitansi (Opsional — PDF/JPG/PNG)')
+                                                ->directory('npb-bukti')
+                                                ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
+                                                ->maxSize(5120)
+                                                ->openable()
+                                                ->downloadable(),
+                                        ])
+                                        ->columns(1),
+
+                                    Placeholder::make('rekon_step2')
+                                        ->label('')
+                                        ->content(fn (Get $get) => static::renderLiveSummary($get)),
+                                ]),
+                        ]),
+
+                    Wizard\Step::make('Ringkasan & Otorisasi')
+                        ->icon('heroicon-o-check-badge')
+                        ->description('Rekonsiliasi dana, catatan & penandatangan')
+                        ->schema([
+                            Section::make('Ringkasan Rekonsiliasi Anggaran vs Realisasi (Live)')
+                                ->schema([
+                                    Placeholder::make('rekon_live')
+                                        ->label('')
+                                        ->content(fn (Get $get) => static::renderLiveSummary($get)),
+                                ]),
+
+                            Section::make('Catatan & Penandatangan LPJ')
+                                ->schema([
+                                    Textarea::make('catatan')
+                                        ->label('Catatan Pertanggungjawaban')
+                                        ->rows(3),
+
+                                    Grid::make(3)
+                                        ->schema([
+                                            TextInput::make('disusun_oleh')->label('Disusun oleh')->default('Bagian Keuangan'),
+                                            TextInput::make('diperiksa_oleh')->label('Diperiksa oleh')->default('Kepala'),
+                                            TextInput::make('disetujui_oleh')->label('Disetujui oleh')->default('Owner'),
+                                        ]),
+                                ]),
+                        ]),
+                ])
+                    ->nextAction(fn (FormAction $action) => $action->label('Lanjut'))
+                    ->previousAction(fn (FormAction $action) => $action->label('Sebelumnya'))
+                    ->skippable()
+                    ->columnSpanFull(),
             ]);
     }
 
