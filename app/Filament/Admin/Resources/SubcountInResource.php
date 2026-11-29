@@ -27,6 +27,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 
 class SubcountInResource extends Resource
 {
@@ -117,7 +118,7 @@ class SubcountInResource extends Resource
                                             $isSpk = $item->sumber_item === 'spk' || ! empty($item->spk_id);
                                             $fgId = $isSpk ? ($item->spk?->salesOrder?->itemable_id ?? null) : null;
 
-                                            $items[] = [
+                                            $items[(string) Str::uuid()] = [
                                                 'subcount_out_id' => $subcountOut->id,
                                                 'spk_id' => $item->spk_id,
                                                 'item_asal_id' => $item->item_id,
@@ -244,6 +245,8 @@ class SubcountInResource extends Resource
                     ->schema([
                         Repeater::make('items')
                             ->label('Daftar Item Diterima')
+                            ->defaultItems(0)
+                            ->minItems(1)
                             ->addActionLabel('+ Tambah Item Penerimaan')
                             ->schema([
                                 Hidden::make('subcount_out_id'),

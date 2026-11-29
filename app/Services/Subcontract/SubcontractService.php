@@ -211,7 +211,7 @@ class SubcontractService
 
             // Validasi over-receiving untuk setiap item
             foreach ($itemsData as $index => $item) {
-                $qtyDiterima = (float) ($item['qty_diterima'] ?? 0);
+                $qtyDiterima = (float) (MoneyHelper::clean($item['qty_diterima'] ?? 0) ?? 0);
                 if ($qtyDiterima <= 0) {
                     throw ValidationException::withMessages([
                         "items.{$index}.qty_diterima" => 'Quantity diterima harus lebih besar dari 0.',
@@ -263,7 +263,9 @@ class SubcontractService
                     $item['subcount_out_id'] = $headerOutId;
                 }
 
-                $qtyDiterima = (float) ($item['qty_diterima'] ?? 0);
+                $qtyDiterima = (float) (MoneyHelper::clean($item['qty_diterima'] ?? 0) ?? 0);
+                $item['qty_diterima'] = $qtyDiterima;
+                $item['qty_dikirim'] = (float) (MoneyHelper::clean($item['qty_dikirim'] ?? 0) ?? 0);
                 $tipeHasil = $item['tipe_hasil'] ?? 'material';
                 $itemHasilId = !empty($item['item_hasil_id']) ? (int) $item['item_hasil_id'] : null;
                 $finishGoodItemId = !empty($item['finish_good_item_id']) ? (int) $item['finish_good_item_id'] : null;

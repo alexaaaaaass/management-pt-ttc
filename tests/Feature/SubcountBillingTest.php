@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Admin\Resources\PoBillingResource\Pages\CreatePoBilling;
 use App\Filament\Admin\Resources\PoBillingResource\Pages\EditPoBilling;
 use App\Filament\Admin\Resources\PoBillingResource\Pages\ListPoBillings;
+use App\Filament\Admin\Resources\SubcountInResource\Pages\CreateSubcountIn;
 use App\Filament\Admin\Resources\SubcountInResource\Pages\ListSubcountIns;
 use App\Filament\Admin\Resources\SubcountOutResource\Pages\CreateSubcountOut;
 use App\Models\CoaMovement;
@@ -464,5 +465,61 @@ class SubcountBillingTest extends TestCase
             $poEdit = Livewire::test(EditPoBilling::class, ['record' => $existingPoBill->getRouteKey()]);
             $this->assertEquals(PoBilling::SOURCE_PO_LPB, $poEdit->get('data.source_type'));
         }
+    }
+
+    public function test_create_subcount_in_livewire_does_not_spawn_extra_blank_repeater_row(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $this->actingAs(User::where('email', 'admin@ttc.com')->firstOrFail());
+
+        $supplier = MasterSupplier::firstOrFail();
+        $fg = FinishGoodItem::firstOrFail();
+        $spk = MasterSpk::first();
+        $satuan = MasterSatuan::first();
+
+        $subcountOut = app(SubcontractService::class)->createSubcountOut([
+            'tanggal_subcount'     => now()->toDateString(),
+            'supplier_id'          => $supplier->id,
+            'jenis_proses'         => 'FULL_MAKLON',
+            'admin_produksi'       => 'Admin Test',
+            'surat_jalan_subcount' => 'AUTO',
+            'items'                => [
+                [
+                    'sumber_item' => 'spk',
+                    'spk_id'      => $spk?->id,
+                    'item_id'     => null,
+                    'qty'         => 50000,
+                    'harga_jasa'  => 200,
+                    'satuan_id'   => $satuan?->id,
+                    'nama_produk' => $fg->nama_barang,
+                ],
+            ],
+        ]);
+
+        $sjVendor = 'SJ-LW-' . strtoupper(uniqid());
+
+        $lw = Livewire::test(CreateSubcountIn::class);
+        $this->assertCount(0, (array) $lw->get('data.items'));
+
+        $lw->set('data.subcount_out_id', $subcountOut->id);
+        $items = (array) $lw->get('data.items');
+        $this->assertCount(1, $items, 'Memilih Subcount Out harus menghasilkan tepat 1 baris item UUID-keyed');
+
+        $firstKey = array_key_first($items);
+        $this->assertIsString($firstKey);
+
+        // Pastikan finish_good_item_id terisi bila SPK belum punya itemable_id
+        if (empty($items[$firstKey]['finish_good_item_id'])) {
+            $lw->set("data.items.{$firstKey}.finish_good_item_id", $fg->id);
+        }
+
+        $lw->set('data.surat_jalan_pengiriman', $sjVendor)
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $created = SubcountIn::where('surat_jalan_pengiriman', $sjVendor)->with('items')->first();
+        $this->assertNotNull($created);
+        $this->assertCount(1, $created->items);
+        $this->assertEquals(50000.0, round((float) $created->items->first()->qty_diterima, 2));
     }
 }

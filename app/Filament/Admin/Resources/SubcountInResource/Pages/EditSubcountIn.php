@@ -6,6 +6,7 @@ use App\Filament\Admin\Resources\SubcountInResource;
 use App\Services\Subcontract\SubcontractService;
 use Filament\Actions;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Support\Str;
 
 class EditSubcountIn extends EditRecord
 {
@@ -30,16 +31,17 @@ class EditSubcountIn extends EditRecord
         $data['subcount_out_id'] = $data['subcount_out_id'] ?? $resolvedOut?->id;
         $data['supplier_id'] = $data['supplier_id'] ?? $this->record->resolved_supplier?->id;
 
-        $data['items'] = $this->record->items->map(function ($item): array {
+        $keyedItems = [];
+        foreach ($this->record->items as $item) {
             $arr = $item->toArray();
             $arr['nama_item_asal'] = $item->itemAsal?->nama_master_item
                 ?? ($item->spk?->salesOrder?->itemable?->nama_barang
                     ?? $item->spk?->salesOrder?->product_name
                     ?? $item->spk?->no_spk
                     ?? '-');
-
-            return $arr;
-        })->all();
+            $keyedItems[(string) Str::uuid()] = $arr;
+        }
+        $data['items'] = $keyedItems;
 
         return $data;
     }
@@ -48,6 +50,7 @@ class EditSubcountIn extends EditRecord
     {
         return [
             Actions\DeleteAction::make()
+                ->hidden(fn ($record) => ! app(SubcontractService::class)->canDeleteSubcountIn($record))
                 ->using(fn ($record) => app(SubcontractService::class)->deleteSubcountIn($record)),
         ];
     }
