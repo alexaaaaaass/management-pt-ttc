@@ -4,28 +4,32 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\PoBillingResource\Pages;
 use App\Filament\Admin\Resources\PoBillingResource\RelationManagers;
+use App\Models\PenerimaanBarang;
 use App\Models\PoBilling;
+use App\Models\PurchaseOrder;
+use App\Models\SubcountIn;
+use App\Models\User;
+use App\Services\Finance\PoBillingService;
+use App\Support\MoneyHelper;
 use Filament\Forms;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Grid;
+use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Section;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Wizard;
 use Filament\Forms\Form;
+use Filament\Forms\Get;
+use Filament\Forms\Set;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
-use Filament\Forms\Components\{
-    Wizard,
-    Section,
-    Grid,
-    Select,
-    TextInput,
-    DatePicker,
-    Textarea,
-    Repeater
-};
-use Filament\Forms\Get;
-use Filament\Forms\Set;
-
-use App\Models\PenerimaanBarang;
-use App\Models\User;
-use App\Support\MoneyHelper;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\HtmlString;
+use Illuminate\Support\Str;
 
 class PoBillingResource extends Resource
 {
@@ -34,297 +38,514 @@ class PoBillingResource extends Resource
     protected static ?int $navigationSort = 2;
     protected static ?string $navigationIcon = 'heroicon-o-document-check';
 
-   public static function form(Form $form): Form
-{
-    return $form
-        ->schema([
-            Wizard::make([
+    public static function hydrateSubcountInState(?int $subcountInId, Set $set, ?Get $get = null): void
+    {
+        if (! $subcountInId) {
+            $set('subcount_out_id', null);
+            $set('supplier_id', null);
+            $set('supplier_name_display', null);
+            $set('items', []);
+            $set('total_barang', '0');
+            $set('ppn', '0');
+            $set('pph23', '0');
+            $set('grand_total', '0');
 
-                // ==========================================
-                // 🔥 TAHAP 1: PENERIMAAN BARANG & INFO TAGIHAN
-                // ==========================================
-                Wizard\Step::make('Penerimaan Barang & Info Tagihan')
-                    ->icon('heroicon-o-document-text')
-                    ->description('Pilih LPB acuan, cek supplier terkait, nomor invoice vendor, karyawan, dan tanggal transaksi')
-                    ->schema([
-                        Forms\Components\Hidden::make('purchase_order_id'),
-                        Forms\Components\Hidden::make('supplier_id'),
+            return;
+        }
 
-                        Grid::make(2)
-                            ->schema([
-                                Select::make('penerimaan_barang_id')
-                                    ->label('Penerimaan Barang (LPB)')
-                                    ->options(function (?PoBilling $record) {
-                                        return PenerimaanBarang::with(['purchaseOrder.supplier', 'purchaseOrder.purchaseRequest'])
-                                            ->where(function ($query) use ($record) {
-                                                $query->whereDoesntHave('poBilling');
-                                                if ($record && $record->penerimaan_barang_id) {
-                                                    $query->orWhere('id', $record->penerimaan_barang_id);
-                                                }
-                                            })
-                                            ->orderByDesc('created_at')
-                                            ->orderByDesc('id')
-                                            ->get()
-                                            ->mapWithKeys(function ($item) {
-                                                $supplierName = $item->purchaseOrder?->supplier?->nama_supplier ?? 'Tanpa Supplier';
-                                                $poNo = $item->purchaseOrder?->no_po ?? '-';
-                                                $prNo = $item->purchaseOrder?->purchaseRequest?->nomor_pr;
-                                                $ref = $prNo ? "PO: {$poNo} | PR: {$prNo}" : "PO: {$poNo}";
+        $subcountIn = SubcountIn::with([
+            'supplier',
+            'subcountOut.supplier',
+            'subcountOut.items',
+            'items.spk.salesOrder',
+            'items.finishGoodItem',
+            'items.itemHasil',
+            'items.itemAsal',
+        ])->find($subcountInId);
 
-                                                return [
-                                                    $item->id => "{$item->no_penerimaan} — {$supplierName} ({$ref})",
+        if (! $subcountIn) {
+            return;
+        }
+
+        $draftItems = app(PoBillingService::class)->buildSubcountDraftItems($subcountIn);
+        $keyedItems = [];
+        $totalDpp = 0.0;
+
+        foreach ($draftItems as $row) {
+            $totalDpp += (float) ($row['subtotal'] ?? 0);
+            $keyedItems[(string) Str::uuid()] = [
+                'item_id'             => $row['item_id'],
+                'subcount_in_item_id' => $row['subcount_in_item_id'],
+                'spk_id'              => $row['spk_id'],
+                'finish_good_item_id' => $row['finish_good_item_id'],
+                'item_name'           => $row['item_name'],
+                'qty'                 => MoneyHelper::format((float) $row['qty'], 2) ?? '0',
+                'harga'               => MoneyHelper::format((float) $row['harga'], 2) ?? '0',
+                'diskon'              => $row['diskon'] ?? 0,
+                'subtotal'            => MoneyHelper::format((float) $row['subtotal'], 2) ?? '0',
+            ];
+        }
+
+        $ppnRate = $get ? (float) ($get('ppn_rate') ?? 0) : 0.0;
+        $pph23Rate = $get ? (float) ($get('pph23_rate') ?? 2) : 2.0;
+        $ongkir = $get ? (float) (MoneyHelper::clean($get('ongkir')) ?? 0) : 0.0;
+        $dp = $get ? (float) (MoneyHelper::clean($get('dp')) ?? 0) : 0.0;
+
+        $totalDpp = round($totalDpp, 2);
+        $ppn = round($totalDpp * ($ppnRate / 100), 2);
+        $pph23 = round($totalDpp * ($pph23Rate / 100), 2);
+        $grandTotal = max(0.0, round($totalDpp + $ppn + $ongkir - $pph23 - $dp, 2));
+
+        $set('penerimaan_barang_id', null);
+        $set('purchase_order_id', null);
+        $set('subcount_out_id', $subcountIn->resolved_subcount_out?->id);
+        $set('supplier_id', $subcountIn->resolved_supplier?->id);
+        $set('supplier_name_display', $subcountIn->resolved_supplier?->nama_supplier ?? '-');
+        $set('items', $keyedItems);
+        $set('total_barang', MoneyHelper::format($totalDpp, 2) ?? '0');
+        $set('ppn', MoneyHelper::format($ppn, 2) ?? '0');
+        $set('pph23', MoneyHelper::format($pph23, 2) ?? '0');
+        $set('grand_total', MoneyHelper::format($grandTotal, 2) ?? '0');
+    }
+
+    public static function form(Form $form): Form
+    {
+        return $form
+            ->schema([
+                Wizard::make([
+
+                    // ==========================================
+                    // TAHAP 1: SUMBER & INFO TAGIHAN
+                    // ==========================================
+                    Wizard\Step::make('Sumber & Info Tagihan')
+                        ->icon('heroicon-o-document-text')
+                        ->description('Pilih sumber tagihan (LPB PO atau Penerimaan Subcount In), vendor, dan tanggal jatuh tempo')
+                        ->schema([
+                            Forms\Components\Hidden::make('purchase_order_id')->dehydrated(),
+                            Forms\Components\Hidden::make('subcount_out_id')->dehydrated(),
+                            Forms\Components\Hidden::make('supplier_id')->dehydrated(),
+
+                            Radio::make('source_type')
+                                ->label('Sumber Tagihan')
+                                ->options(PoBilling::SOURCE_OPTIONS)
+                                ->default(PoBilling::SOURCE_PO_LPB)
+                                ->inline()
+                                ->inlineLabel(false)
+                                ->disabled(fn (string $operation) => $operation === 'edit')
+                                ->dehydrated()
+                                ->required()
+                                ->live()
+                                ->afterStateUpdated(function ($state, Set $set) {
+                                    $set('penerimaan_barang_id', null);
+                                    $set('purchase_order_id', null);
+                                    $set('subcount_in_id', null);
+                                    $set('subcount_out_id', null);
+                                    $set('supplier_id', null);
+                                    $set('supplier_name_display', null);
+                                    $set('items', []);
+                                    $set('total_barang', '0');
+                                    $set('ppn', '0');
+                                    $set('pph23', '0');
+                                    $set('ongkir', '0');
+                                    $set('dp', '0');
+                                    $set('grand_total', '0');
+
+                                    if ($state === PoBilling::SOURCE_SUBCOUNT_IN) {
+                                        $set('ppn_rate', '0');
+                                        $set('pph23_rate', '2');
+                                    } else {
+                                        $set('ppn_rate', '11');
+                                        $set('pph23_rate', '0');
+                                    }
+                                })
+                                ->columnSpanFull(),
+
+                            Grid::make(2)
+                                ->schema([
+                                    Select::make('penerimaan_barang_id')
+                                        ->label('Penerimaan Barang (LPB)')
+                                        ->options(function (?PoBilling $record) {
+                                            return PenerimaanBarang::with(['purchaseOrder.supplier', 'purchaseOrder.purchaseRequest'])
+                                                ->where(function ($query) use ($record) {
+                                                    $query->whereDoesntHave('poBilling');
+                                                    if ($record && $record->penerimaan_barang_id) {
+                                                        $query->orWhere('id', $record->penerimaan_barang_id);
+                                                    }
+                                                })
+                                                ->orderByDesc('created_at')
+                                                ->orderByDesc('id')
+                                                ->get()
+                                                ->mapWithKeys(function ($item) {
+                                                    $supplierName = $item->purchaseOrder?->supplier?->nama_supplier ?? 'Tanpa Supplier';
+                                                    $poNo = $item->purchaseOrder?->no_po ?? '-';
+                                                    $prNo = $item->purchaseOrder?->purchaseRequest?->nomor_pr;
+                                                    $ref = $prNo ? "PO: {$poNo} | PR: {$prNo}" : "PO: {$poNo}";
+
+                                                    return [
+                                                        $item->id => "{$item->no_penerimaan} — {$supplierName} ({$ref})",
+                                                    ];
+                                                });
+                                        })
+                                        ->visible(fn (Get $get) => ($get('source_type') ?: PoBilling::SOURCE_PO_LPB) === PoBilling::SOURCE_PO_LPB)
+                                        ->required(fn (Get $get) => ($get('source_type') ?: PoBilling::SOURCE_PO_LPB) === PoBilling::SOURCE_PO_LPB)
+                                        ->disabled(fn (string $operation) => $operation === 'edit')
+                                        ->dehydrated()
+                                        ->searchable()
+                                        ->preload()
+                                        ->live()
+                                        ->afterStateUpdated(function ($state, Set $set) {
+                                            $lpb = PenerimaanBarang::with([
+                                                'items.purchaseOrderItem.item',
+                                                'purchaseOrder.supplier',
+                                            ])->find($state);
+
+                                            if (! $lpb) {
+                                                $set('supplier_name_display', null);
+                                                $set('supplier_id', null);
+                                                $set('purchase_order_id', null);
+
+                                                return;
+                                            }
+
+                                            $items = [];
+                                            $totalBarang = 0;
+
+                                            foreach ($lpb->items as $item) {
+                                                $harga = (float) (optional($item->purchaseOrderItem)->price ?? 0);
+                                                $qty = (float) ($item->qty_terima ?? 0);
+                                                $diskon = (float) (optional($item->purchaseOrderItem)->discount ?? 0);
+                                                $subtotal = round(($qty * $harga) - (($qty * $harga) * $diskon / 100), 2);
+                                                $totalBarang += $subtotal;
+
+                                                $items[(string) Str::uuid()] = [
+                                                    'item_id'             => optional($item->purchaseOrderItem)->item_id,
+                                                    'subcount_in_item_id' => null,
+                                                    'spk_id'              => null,
+                                                    'finish_good_item_id' => null,
+                                                    'item_name'           => optional(optional($item->purchaseOrderItem)->item)->nama_master_item ?? 'Item',
+                                                    'qty'                 => MoneyHelper::format($qty, 2) ?? '0',
+                                                    'harga'               => MoneyHelper::format($harga, 2) ?? '0',
+                                                    'diskon'              => $diskon,
+                                                    'subtotal'            => MoneyHelper::format($subtotal, 2) ?? '0',
                                                 ];
-                                            });
-                                    })
-                                    ->disabled(fn (string $operation) => $operation === 'edit')
-                                    ->searchable()
-                                    ->preload()
-                                    ->required()
-                                    ->live()
-                                    ->afterStateUpdated(function (
-                                        $state,
-                                        Set $set
-                                    ) {
-                                        $lpb = PenerimaanBarang::with([
-                                            'items.purchaseOrderItem.item',
-                                            'purchaseOrder.supplier',
-                                        ])->find($state);
+                                            }
 
-                                        if (!$lpb) {
-                                            $set('supplier_name_display', null);
-                                            $set('supplier_id', null);
-                                            $set('purchase_order_id', null);
+                                            $ppnRate = $lpb->purchaseOrder && $lpb->purchaseOrder->ppn !== null
+                                                ? (float) $lpb->purchaseOrder->ppn
+                                                : 11.0;
+                                            $ppn = round($totalBarang * ($ppnRate / 100), 2);
+                                            $ongkir = (float) ($lpb->purchaseOrder?->ongkir ?? 0);
+                                            $dp = (float) ($lpb->purchaseOrder?->dp ?? 0);
+                                            $grandTotal = max(0.0, round($totalBarang + $ppn + $ongkir - $dp, 2));
 
-                                            return;
-                                        }
+                                            $set('subcount_in_id', null);
+                                            $set('subcount_out_id', null);
+                                            $set('items', $items);
+                                            $set('purchase_order_id', $lpb->purchase_order_id);
+                                            $set('supplier_id', optional($lpb->purchaseOrder)->supplier_id);
+                                            $set('supplier_name_display', $lpb->purchaseOrder?->supplier?->nama_supplier ?? '-');
+                                            $set('ppn_rate', (string) ((int) $ppnRate));
+                                            $set('pph23_rate', '0');
+                                            $set('pph23', '0');
+                                            $set('total_barang', MoneyHelper::format($totalBarang, 2) ?? '0');
+                                            $set('ppn', MoneyHelper::format($ppn, 2) ?? '0');
+                                            $set('ongkir', MoneyHelper::format($ongkir, 2) ?? '0');
+                                            $set('dp', MoneyHelper::format($dp, 2) ?? '0');
+                                            $set('grand_total', MoneyHelper::format($grandTotal, 2) ?? '0');
+                                        }),
 
-                                        $items = [];
-                                        $totalBarang = 0;
+                                    Select::make('subcount_in_id')
+                                        ->label('Penerimaan Subcount (Subcount In)')
+                                        ->placeholder('Pilih dokumen Subcount In yang belum ditagihkan...')
+                                        ->options(function (?PoBilling $record) {
+                                            return SubcountIn::with(['supplier', 'subcountOut.supplier', 'items'])
+                                                ->where(function ($query) use ($record) {
+                                                    $query->whereDoesntHave('poBilling');
+                                                    if ($record && $record->subcount_in_id) {
+                                                        $query->orWhere('id', $record->subcount_in_id);
+                                                    }
+                                                })
+                                                ->orderByDesc('created_at')
+                                                ->orderByDesc('id')
+                                                ->get()
+                                                ->mapWithKeys(function (SubcountIn $in) {
+                                                    $vendor = $in->resolved_supplier?->nama_supplier ?? 'Tanpa Vendor';
+                                                    $out = $in->resolved_subcount_out;
+                                                    $proses = $out?->jenis_proses ? " · {$out->jenis_proses_label}" : '';
+                                                    $qty = number_format((float) $in->items->sum('qty_diterima'), 0, ',', '.');
 
-                                        foreach ($lpb->items as $item) {
-                                            $harga = (float) (optional($item->purchaseOrderItem)->price ?? 0);
-                                            $qty = (float) ($item->qty_terima ?? 0);
-                                            $diskon = (float) (optional($item->purchaseOrderItem)->discount ?? 0);
-                                            $subtotal = round(($qty * $harga) - (($qty * $harga) * $diskon / 100), 2);
-                                            $totalBarang += $subtotal;
+                                                    return [
+                                                        $in->id => "{$in->no_subcount} — {$vendor}{$proses} (Qty: {$qty})",
+                                                    ];
+                                                });
+                                        })
+                                        ->visible(fn (Get $get) => $get('source_type') === PoBilling::SOURCE_SUBCOUNT_IN)
+                                        ->required(fn (Get $get) => $get('source_type') === PoBilling::SOURCE_SUBCOUNT_IN)
+                                        ->disabled(fn (string $operation) => $operation === 'edit')
+                                        ->dehydrated()
+                                        ->searchable()
+                                        ->preload()
+                                        ->live()
+                                        ->afterStateUpdated(function ($state, Set $set, Get $get) {
+                                            static::hydrateSubcountInState($state ? (int) $state : null, $set, $get);
+                                        }),
 
-                                            $items[(string) \Illuminate\Support\Str::uuid()] = [
-                                                'item_id' => optional($item->purchaseOrderItem)->item_id,
-                                                'item_name' => optional(optional($item->purchaseOrderItem)->item)->nama_master_item ?? 'Item',
-                                                'qty' => MoneyHelper::format($qty, 2) ?? '0',
-                                                'harga' => MoneyHelper::format($harga, 2) ?? '0',
-                                                'diskon' => $diskon,
-                                                'subtotal' => MoneyHelper::format($subtotal, 2) ?? '0',
-                                            ];
-                                        }
+                                    TextInput::make('supplier_name_display')
+                                        ->label('Supplier / Vendor Tertagih')
+                                        ->placeholder('Otomatis terisi dari LPB / Subcount In')
+                                        ->disabled()
+                                        ->dehydrated(false),
 
-                                        $ppnRate = $lpb->purchaseOrder && $lpb->purchaseOrder->ppn !== null
-                                            ? (float) $lpb->purchaseOrder->ppn
-                                            : 11.0;
-                                        $ppn = round($totalBarang * ($ppnRate / 100), 2);
-                                        $ongkir = (float) ($lpb->purchaseOrder?->ongkir ?? 0);
-                                        $dp = (float) ($lpb->purchaseOrder?->dp ?? 0);
-                                        $grandTotal = max(0.0, round($totalBarang + $ppn + $ongkir - $dp, 2));
+                                    Select::make('karyawan_id')
+                                        ->label('Karyawan Penanggung Jawab')
+                                        ->options(fn () => User::query()->orderBy('name')->pluck('name', 'id'))
+                                        ->searchable()
+                                        ->preload(),
 
-                                        $set('items', $items);
-                                        $set('purchase_order_id', $lpb->purchase_order_id);
-                                        $set('supplier_id', optional($lpb->purchaseOrder)->supplier_id);
-                                        $set('supplier_name_display', $lpb->purchaseOrder?->supplier?->nama_supplier ?? '-');
-                                        $set('total_barang', MoneyHelper::format($totalBarang, 2) ?? '0');
-                                        $set('ppn', MoneyHelper::format($ppn, 2) ?? '0');
-                                        $set('ongkir', MoneyHelper::format($ongkir, 2) ?? '0');
-                                        $set('dp', MoneyHelper::format($dp, 2) ?? '0');
-                                        $set('grand_total', MoneyHelper::format($grandTotal, 2) ?? '0');
-                                    }),
+                                    TextInput::make('invoice_vendor')
+                                        ->label('No Invoice Vendor / Tagihan')
+                                        ->placeholder('Contoh: INV-SUP-2026/09 atau INV-MAKLON-001'),
+                                ]),
 
-                                TextInput::make('supplier_name_display')
-                                    ->label('Supplier / Vendor Tertagih')
-                                    ->placeholder('Otomatis terisi dari LPB / PO')
-                                    ->disabled()
-                                    ->dehydrated(false),
+                            Grid::make(3)
+                                ->schema([
+                                    TextInput::make('periode')
+                                        ->label('Periode Tahun')
+                                        ->default(now()->year),
 
-                                Select::make('karyawan_id')
-                                    ->label('Karyawan Penanggung Jawab')
-                                    ->options(fn () => User::query()->orderBy('name')->pluck('name', 'id'))
-                                    ->searchable()
-                                    ->preload(),
+                                    DatePicker::make('tanggal_transaksi')
+                                        ->label('Tanggal Transaksi')
+                                        ->default(now())
+                                        ->required(),
 
-                                TextInput::make('invoice_vendor')
-                                    ->label('No Invoice Vendor / Tagihan')
-                                    ->placeholder('Contoh: INV-SUP-2026/09'),
-                            ]),
+                                    DatePicker::make('tanggal_jatuh_tempo')
+                                        ->label('Tanggal Jatuh Tempo')
+                                        ->default(now()->addDays(30)),
+                                ]),
 
-                        Grid::make(3)
-                            ->schema([
-                                TextInput::make('periode')
-                                    ->label('Periode Tahun')
-                                    ->default(now()->year),
+                            Textarea::make('keterangan')
+                                ->label('Keterangan / Catatan Tagihan')
+                                ->rows(2)
+                                ->columnSpanFull(),
+                        ]),
 
-                                DatePicker::make('tanggal_transaksi')
-                                    ->label('Tanggal Transaksi')
-                                    ->default(now())
-                                    ->required(),
+                    // ==========================================
+                    // TAHAP 2: RINCIAN ITEM & TOTAL PEMBAYARAN
+                    // ==========================================
+                    Wizard\Step::make('Rincian Item & Total Pembayaran')
+                        ->icon('heroicon-o-calculator')
+                        ->description('Verifikasi qty, harga satuan/jasa, PPN, potongan PPh 23, dan grand total netto')
+                        ->schema([
+                            Section::make(fn (Get $get): string => $get('source_type') === PoBilling::SOURCE_SUBCOUNT_IN
+                                ? 'Rincian Jasa Subcount (Subcount In)'
+                                : 'Item Details (LPB)')
+                                ->schema([
+                                    Repeater::make('items')
+                                        ->defaultItems(0)
+                                        ->collapsible()
+                                        ->collapsed(false)
+                                        ->cloneable(false)
+                                        ->addable(false)
+                                        ->deletable(false)
+                                        ->reorderable(false)
+                                        ->itemLabel(fn (array $state): ?string => $state['item_name'] ?? 'Item')
+                                        ->schema([
+                                            Forms\Components\Hidden::make('item_id')->dehydrated(),
+                                            Forms\Components\Hidden::make('subcount_in_item_id')->dehydrated(),
+                                            Forms\Components\Hidden::make('spk_id')->dehydrated(),
+                                            Forms\Components\Hidden::make('finish_good_item_id')->dehydrated(),
+                                            Grid::make(5)
+                                                ->schema([
+                                                    TextInput::make('item_name')
+                                                        ->label('Nama Item / Pekerjaan')
+                                                        ->disabled()
+                                                        ->dehydrated(),
 
-                                DatePicker::make('tanggal_jatuh_tempo')
-                                    ->label('Tanggal Jatuh Tempo')
-                                    ->default(now()->addDays(30)),
-                            ]),
+                                                    TextInput::make('qty')
+                                                        ->label('Qty Diterima')
+                                                        ->quantityMask(2)
+                                                        ->live(onBlur: true)
+                                                        ->afterStateUpdated(fn (Set $set, Get $get) => static::recalculateItemRowAndTotals($set, $get)),
 
-                        Textarea::make('keterangan')
-                            ->label('Keterangan / Catatan Tagihan')
-                            ->rows(2)
-                            ->columnSpanFull(),
-                    ]),
+                                                    TextInput::make('harga')
+                                                        ->label(fn (Get $get): string => $get('../../source_type') === PoBilling::SOURCE_SUBCOUNT_IN
+                                                            ? 'Harga Jasa / Satuan'
+                                                            : 'Harga Satuan')
+                                                        ->prefix('Rp')
+                                                        ->currencyMask(2)
+                                                        ->placeholder('0.00')
+                                                        ->live(onBlur: true)
+                                                        ->afterStateUpdated(fn (Set $set, Get $get) => static::recalculateItemRowAndTotals($set, $get)),
 
-                // ==========================================
-                // 🔥 TAHAP 2: RINCIAN ITEM & TOTAL PEMBAYARAN
-                // ==========================================
-                Wizard\Step::make('Rincian Item & Total Pembayaran')
-                    ->icon('heroicon-o-calculator')
-                    ->description('Rincian item barang dari LPB, kuantiti, harga satuan, PPN, dan grand total')
-                    ->schema([
-                        Section::make('Item Details (LPB)')
-                            ->schema([
-                                Repeater::make('items')
-                                    ->defaultItems(0)
-                                    ->collapsible()
-                                    ->collapsed(false)
-                                    ->cloneable(false)
-                                    ->addable(false)
-                                    ->deletable(false)
-                                    ->reorderable(false)
-                                    ->itemLabel(fn (array $state): ?string => $state['item_name'] ?? 'Item')
-                                    ->schema([
-                                        Forms\Components\Hidden::make('item_id')->dehydrated(),
-                                        Grid::make(5)
-                                            ->schema([
-                                                TextInput::make('item_name')
-                                                    ->label('Nama Item')
-                                                    ->disabled()
-                                                    ->dehydrated(),
+                                                    TextInput::make('diskon')
+                                                        ->label('Diskon (%)')
+                                                        ->numeric()
+                                                        ->default(0)
+                                                        ->suffix('%')
+                                                        ->live(onBlur: true)
+                                                        ->afterStateUpdated(fn (Set $set, Get $get) => static::recalculateItemRowAndTotals($set, $get)),
 
-                                                TextInput::make('qty')
-                                                    ->label('Qty Terima')
-                                                    ->quantityMask(2)
-                                                    ->live(onBlur: true)
-                                                    ->afterStateUpdated(fn (Set $set, Get $get) => static::recalculateItemRowAndTotals($set, $get)),
+                                                    TextInput::make('subtotal')
+                                                        ->label('Subtotal')
+                                                        ->disabled()
+                                                        ->dehydrated()
+                                                        ->currencyMask(2)
+                                                        ->prefix('Rp'),
+                                                ]),
+                                        ])
+                                        ->columns(1),
+                                ]),
 
-                                                TextInput::make('harga')
-                                                    ->label('Harga Satuan')
-                                                    ->prefix('Rp')
-                                                    ->currencyMask(2)
-                                                    ->placeholder('0.00')
-                                                    ->live(onBlur: true)
-                                                    ->afterStateUpdated(fn (Set $set, Get $get) => static::recalculateItemRowAndTotals($set, $get)),
+                            Section::make('Rincian Total Tagihan Hutang')
+                                ->schema([
+                                    Grid::make(3)
+                                        ->schema([
+                                            TextInput::make('total_barang')
+                                                ->label(fn (Get $get): string => $get('source_type') === PoBilling::SOURCE_SUBCOUNT_IN
+                                                    ? 'Total Jasa Subcount (DPP)'
+                                                    : 'Total Barang (DPP)')
+                                                ->prefix('Rp')
+                                                ->currencyMask(2)
+                                                ->disabled()
+                                                ->dehydrated(),
 
-                                                TextInput::make('diskon')
-                                                    ->label('Diskon (%)')
-                                                    ->numeric()
-                                                    ->default(0)
-                                                    ->suffix('%')
-                                                    ->live(onBlur: true)
-                                                    ->afterStateUpdated(fn (Set $set, Get $get) => static::recalculateItemRowAndTotals($set, $get)),
+                                            Select::make('ppn_rate')
+                                                ->label('Tarif PPN')
+                                                ->options([
+                                                    '0'  => '0% (Non-PKP / Tanpa PPN)',
+                                                    '11' => '11% (PPN PKP)',
+                                                ])
+                                                ->default('11')
+                                                ->disabled(fn (Get $get): bool => ($get('source_type') ?: PoBilling::SOURCE_PO_LPB) === PoBilling::SOURCE_PO_LPB)
+                                                ->dehydrated()
+                                                ->live()
+                                                ->afterStateUpdated(fn (Set $set, Get $get) => static::recalculateRootTotals($set, $get)),
 
-                                                TextInput::make('subtotal')
-                                                    ->label('Subtotal')
-                                                    ->disabled()
-                                                    ->dehydrated()
-                                                    ->currencyMask(2)
-                                                    ->prefix('Rp'),
-                                            ]),
-                                    ])
-                                    ->columns(1),
-                            ]),
+                                            TextInput::make('ppn')
+                                                ->label('Nominal PPN')
+                                                ->prefix('Rp')
+                                                ->currencyMask(2)
+                                                ->disabled()
+                                                ->dehydrated(),
 
-                        Section::make('Rincian Total Tagihan Hutang')
-                            ->schema([
-                                Grid::make(3)
-                                    ->schema([
-                                        TextInput::make('total_barang')
-                                            ->label('Total Barang (DPP)')
-                                            ->prefix('Rp')
-                                            ->currencyMask(2)
-                                            ->disabled()
-                                            ->dehydrated(),
+                                            Select::make('pph23_rate')
+                                                ->label('Potongan PPh 23 (Jasa Maklon)')
+                                                ->options([
+                                                    '0' => '0% (Tanpa Potongan PPh 23)',
+                                                    '2' => '2% (PPh 23 Jasa Maklon — Ber-NPWP)',
+                                                    '4' => '4% (PPh 23 Jasa Maklon — Non-NPWP)',
+                                                ])
+                                                ->default('0')
+                                                ->visible(fn (Get $get): bool => $get('source_type') === PoBilling::SOURCE_SUBCOUNT_IN || (float) (MoneyHelper::clean($get('pph23')) ?? 0) > 0)
+                                                ->dehydrated()
+                                                ->live()
+                                                ->afterStateUpdated(fn (Set $set, Get $get) => static::recalculateRootTotals($set, $get)),
 
-                                        TextInput::make('ppn')
-                                            ->label('PPN')
-                                            ->prefix('Rp')
-                                            ->currencyMask(2)
-                                            ->disabled()
-                                            ->dehydrated(),
+                                            TextInput::make('pph23')
+                                                ->label('Nominal PPh 23 (Dipotong)')
+                                                ->prefix('Rp')
+                                                ->currencyMask(2)
+                                                ->default(0)
+                                                ->helperText('Otomatis mengurangi hutang ke vendor & masuk ke Hutang PPh 23 (201.303)')
+                                                ->visible(fn (Get $get): bool => $get('source_type') === PoBilling::SOURCE_SUBCOUNT_IN || (float) (MoneyHelper::clean($get('pph23')) ?? 0) > 0)
+                                                ->disabled()
+                                                ->dehydrated(),
 
-                                        TextInput::make('ongkir')
-                                            ->label('Ongkos Kirim')
-                                            ->prefix('Rp')
-                                            ->currencyMask(2)
-                                            ->default(0)
-                                            ->live(onBlur: true)
-                                            ->afterStateUpdated(function ($state, Get $get, Set $set) {
-                                                $totalBarang = (float) (MoneyHelper::clean($get('total_barang')) ?? 0);
-                                                $ppn = (float) (MoneyHelper::clean($get('ppn')) ?? 0);
-                                                $ongkir = (float) (MoneyHelper::clean($state) ?? 0);
-                                                $dp = (float) (MoneyHelper::clean($get('dp')) ?? 0);
-                                                $grandTotal = max(0.0, round($totalBarang + $ppn + $ongkir - $dp, 2));
-                                                $set('grand_total', MoneyHelper::format($grandTotal, 2) ?? '0');
-                                            }),
+                                            TextInput::make('ongkir')
+                                                ->label('Ongkos Kirim')
+                                                ->prefix('Rp')
+                                                ->currencyMask(2)
+                                                ->default(0)
+                                                ->live(onBlur: true)
+                                                ->afterStateUpdated(fn (Set $set, Get $get) => static::recalculateRootTotals($set, $get)),
 
-                                        TextInput::make('dp')
-                                            ->label('Uang Muka / DP')
-                                            ->prefix('Rp')
-                                            ->currencyMask(2)
-                                            ->default(0)
-                                            ->helperText('Otomatis mengurangi Total Bruto (DPP + PPN + Ongkir)')
-                                            ->live(onBlur: true)
-                                            ->afterStateUpdated(function ($state, Get $get, Set $set) {
-                                                $totalBarang = (float) (MoneyHelper::clean($get('total_barang')) ?? 0);
-                                                $ppn = (float) (MoneyHelper::clean($get('ppn')) ?? 0);
-                                                $ongkir = (float) (MoneyHelper::clean($get('ongkir')) ?? 0);
-                                                $dp = (float) (MoneyHelper::clean($state) ?? 0);
-                                                $grandTotal = max(0.0, round($totalBarang + $ppn + $ongkir - $dp, 2));
-                                                $set('grand_total', MoneyHelper::format($grandTotal, 2) ?? '0');
-                                            }),
+                                            TextInput::make('dp')
+                                                ->label('Uang Muka / DP')
+                                                ->prefix('Rp')
+                                                ->currencyMask(2)
+                                                ->default(0)
+                                                ->helperText('Otomatis mengurangi tagihan netto')
+                                                ->live(onBlur: true)
+                                                ->afterStateUpdated(fn (Set $set, Get $get) => static::recalculateRootTotals($set, $get)),
 
-                                        TextInput::make('grand_total')
-                                            ->label('Grand Total Tagihan (Setelah DP)')
-                                            ->prefix('Rp')
-                                            ->currencyMask(2)
-                                            ->disabled()
-                                            ->dehydrated()
-                                            ->extraAttributes(['class' => 'font-bold text-primary-600']),
-                                    ]),
+                                            TextInput::make('grand_total')
+                                                ->label('Grand Total Tagihan Netto (Hutang ke Vendor)')
+                                                ->prefix('Rp')
+                                                ->currencyMask(2)
+                                                ->disabled()
+                                                ->dehydrated()
+                                                ->extraAttributes(['class' => 'font-bold text-primary-600']),
+                                        ]),
 
-                                Forms\Components\Placeholder::make('kalkulasi_ringkasan')
-                                    ->label('Rincian Perhitungan')
-                                    ->content(function (Get $get): \Illuminate\Support\HtmlString {
-                                        $dpp = (float) (MoneyHelper::clean($get('total_barang')) ?? 0);
-                                        $ppn = (float) (MoneyHelper::clean($get('ppn')) ?? 0);
-                                        $ongkir = (float) (MoneyHelper::clean($get('ongkir')) ?? 0);
-                                        $dp = (float) (MoneyHelper::clean($get('dp')) ?? 0);
-                                        $bruto = round($dpp + $ppn + $ongkir, 2);
-                                        $netto = max(0.0, round($bruto - $dp, 2));
+                                    Forms\Components\Placeholder::make('kalkulasi_ringkasan')
+                                        ->label('Rincian Perhitungan')
+                                        ->content(function (Get $get): HtmlString {
+                                            $dpp = (float) (MoneyHelper::clean($get('total_barang')) ?? 0);
+                                            $ppn = (float) (MoneyHelper::clean($get('ppn')) ?? 0);
+                                            $pph23 = (float) (MoneyHelper::clean($get('pph23')) ?? 0);
+                                            $ongkir = (float) (MoneyHelper::clean($get('ongkir')) ?? 0);
+                                            $dp = (float) (MoneyHelper::clean($get('dp')) ?? 0);
+                                            $bruto = round($dpp + $ppn + $ongkir, 2);
+                                            $netto = max(0.0, round($bruto - $pph23 - $dp, 2));
 
-                                        $fmt = fn (float $n) => 'Rp ' . number_format($n, 0, ',', '.');
+                                            $fmt = fn (float $n) => 'Rp ' . number_format($n, 0, ',', '.');
 
-                                        $dpPart = $dp > 0
-                                            ? ' − <span style="color:#f59e0b;font-weight:600;">DP ' . $fmt($dp) . '</span>'
-                                            : '';
+                                            $pphPart = $pph23 > 0
+                                                ? ' − <span style="color:#ec4899;font-weight:600;">PPh 23 ' . $fmt($pph23) . '</span>'
+                                                : '';
+                                            $dpPart = $dp > 0
+                                                ? ' − <span style="color:#f59e0b;font-weight:600;">DP ' . $fmt($dp) . '</span>'
+                                                : '';
 
-                                        return new \Illuminate\Support\HtmlString(
-                                            '<div style="border-radius:0.5rem;border:1px solid rgba(148,163,184,0.28);background:rgba(148,163,184,0.08);padding:0.75rem 1rem;font-size:0.8125rem;line-height:1.6;">'
-                                            . '<div>DPP <strong>' . $fmt($dpp) . '</strong> + PPN <strong>' . $fmt($ppn) . '</strong> + Ongkir <strong>' . $fmt($ongkir) . '</strong> = Total Bruto <strong>' . $fmt($bruto) . '</strong></div>'
-                                            . '<div style="margin-top:0.25rem;">Total Bruto <strong>' . $fmt($bruto) . '</strong>' . $dpPart . ' = <span style="font-size:0.9375rem;font-weight:700;color:#10b981;">Tagihan Netto ' . $fmt($netto) . '</span></div>'
-                                            . '</div>'
-                                        );
-                                    })
-                                    ->columnSpanFull(),
-                            ]),
-                    ]),
-            ])
-            ->skippable()
-            ->columnSpanFull(),
-        ]);
-}
+                                            return new HtmlString(
+                                                '<div style="border-radius:0.5rem;border:1px solid rgba(148,163,184,0.28);background:rgba(148,163,184,0.08);padding:0.75rem 1rem;font-size:0.8125rem;line-height:1.6;">'
+                                                . '<div>DPP <strong>' . $fmt($dpp) . '</strong> + PPN <strong>' . $fmt($ppn) . '</strong> + Ongkir <strong>' . $fmt($ongkir) . '</strong> = Total Bruto <strong>' . $fmt($bruto) . '</strong></div>'
+                                                . '<div style="margin-top:0.25rem;">Total Bruto <strong>' . $fmt($bruto) . '</strong>' . $pphPart . $dpPart . ' = <span style="font-size:0.9375rem;font-weight:700;color:#10b981;">Tagihan Netto ke Vendor ' . $fmt($netto) . '</span></div>'
+                                                . '</div>'
+                                            );
+                                        })
+                                        ->columnSpanFull(),
+                                ]),
+                        ]),
+                ])
+                    ->skippable()
+                    ->columnSpanFull(),
+            ]);
+    }
+
+    protected static function recalculateRootTotals(Set $set, Get $get): void
+    {
+        $items = $get('items') ?? [];
+        $totalBarang = 0.0;
+        foreach ($items as $item) {
+            $iqty = (float) (MoneyHelper::clean($item['qty'] ?? 0) ?? 0);
+            $iharga = (float) (MoneyHelper::clean($item['harga'] ?? 0) ?? 0);
+            $idiskon = (float) ($item['diskon'] ?? 0);
+            $totalBarang += round(($iqty * $iharga) - (($iqty * $iharga) * $idiskon / 100), 2);
+        }
+        $totalBarang = round($totalBarang, 2);
+
+        $sourceType = $get('source_type') ?: PoBilling::SOURCE_PO_LPB;
+        if ($sourceType === PoBilling::SOURCE_SUBCOUNT_IN) {
+            $ppnRate = (float) ($get('ppn_rate') ?? 0);
+        } else {
+            $poId = $get('purchase_order_id');
+            $poPpn = $poId ? PurchaseOrder::whereKey($poId)->value('ppn') : null;
+            $ppnRate = $poPpn !== null ? (float) $poPpn : (float) ($get('ppn_rate') ?? 11.0);
+        }
+
+        $pph23Rate = (float) ($get('pph23_rate') ?? 0);
+        $ppn = round($totalBarang * ($ppnRate / 100), 2);
+        $pph23 = round($totalBarang * ($pph23Rate / 100), 2);
+        $ongkir = (float) (MoneyHelper::clean($get('ongkir')) ?? 0);
+        $dp = (float) (MoneyHelper::clean($get('dp')) ?? 0);
+        $grandTotal = max(0.0, round($totalBarang + $ppn + $ongkir - $pph23 - $dp, 2));
+
+        $set('total_barang', MoneyHelper::format($totalBarang, 2) ?? '0');
+        $set('ppn', MoneyHelper::format($ppn, 2) ?? '0');
+        $set('pph23', MoneyHelper::format($pph23, 2) ?? '0');
+        $set('grand_total', MoneyHelper::format($grandTotal, 2) ?? '0');
+    }
 
     protected static function recalculateItemRowAndTotals(Set $set, Get $get): void
     {
@@ -342,58 +563,95 @@ class PoBillingResource extends Resource
             $idiskon = (float) ($item['diskon'] ?? 0);
             $totalBarang += round(($iqty * $iharga) - (($iqty * $iharga) * $idiskon / 100), 2);
         }
+        $totalBarang = round($totalBarang, 2);
 
-        $poId = $get('../../purchase_order_id');
-        $poPpn = $poId ? \App\Models\PurchaseOrder::whereKey($poId)->value('ppn') : null;
-        $ppnRate = $poPpn !== null ? (float) $poPpn : 11.0;
+        $sourceType = $get('../../source_type') ?: PoBilling::SOURCE_PO_LPB;
+        if ($sourceType === PoBilling::SOURCE_SUBCOUNT_IN) {
+            $ppnRate = (float) ($get('../../ppn_rate') ?? 0);
+        } else {
+            $poId = $get('../../purchase_order_id');
+            $poPpn = $poId ? PurchaseOrder::whereKey($poId)->value('ppn') : null;
+            $ppnRate = $poPpn !== null ? (float) $poPpn : (float) ($get('../../ppn_rate') ?? 11.0);
+        }
+
+        $pph23Rate = (float) ($get('../../pph23_rate') ?? 0);
         $ppn = round($totalBarang * ($ppnRate / 100), 2);
+        $pph23 = round($totalBarang * ($pph23Rate / 100), 2);
         $ongkir = (float) (MoneyHelper::clean($get('../../ongkir')) ?? 0);
         $dp = (float) (MoneyHelper::clean($get('../../dp')) ?? 0);
-        $grandTotal = max(0.0, round($totalBarang + $ppn + $ongkir - $dp, 2));
+        $grandTotal = max(0.0, round($totalBarang + $ppn + $ongkir - $pph23 - $dp, 2));
 
         $set('../../total_barang', MoneyHelper::format($totalBarang, 2) ?? '0');
         $set('../../ppn', MoneyHelper::format($ppn, 2) ?? '0');
+        $set('../../pph23', MoneyHelper::format($pph23, 2) ?? '0');
         $set('../../grand_total', MoneyHelper::format($grandTotal, 2) ?? '0');
     }
 
     public static function getNavigationLabel(): string
     {
-        return 'Tagihan & Pembayaran PO';
+        return 'Tagihan Supplier & Subcount';
     }
 
     public static function getModelLabel(): string
     {
-        return 'Tagihan PO';
+        return 'Tagihan Supplier / Subcount';
     }
 
     public static function getPluralModelLabel(): string
     {
-        return 'Tagihan PO';
+        return 'Tagihan Supplier & Subcount';
     }
 
     public static function table(Table $table): Table
     {
         return $table
-           ->defaultSort('created_at', 'desc')
-           ->columns([
+            ->defaultSort('created_at', 'desc')
+            ->columns([
                 Tables\Columns\TextColumn::make('kode_tagihan')
                     ->label('Kode Tagihan')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->weight('bold'),
 
-                Tables\Columns\TextColumn::make('penerimaanBarang.no_penerimaan')
-                    ->label('LPB')
-                    ->searchable(),
+                Tables\Columns\TextColumn::make('source_type')
+                    ->label('Sumber')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state, PoBilling $record): string => $record->source_label)
+                    ->color(fn (?string $state, PoBilling $record): string => $record->isSubcount() ? 'warning' : 'info'),
 
-                Tables\Columns\TextColumn::make('purchaseOrder.no_po')
-                    ->label('PO')
-                    ->description(fn (PoBilling $record): ?string => $record->purchaseOrder?->purchaseRequest?->nomor_pr
-                        ? 'PR: ' . $record->purchaseOrder->purchaseRequest->nomor_pr
-                        : null)
-                    ->searchable(),
+                Tables\Columns\TextColumn::make('dokumen_terima')
+                    ->label('LPB / Subcount In')
+                    ->getStateUsing(fn (PoBilling $record): string => $record->isSubcount()
+                        ? ($record->subcountIn?->no_subcount ?? '-')
+                        : ($record->penerimaanBarang?->no_penerimaan ?? '-'))
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        return $query->whereHas('penerimaanBarang', fn (Builder $q) => $q->where('no_penerimaan', 'like', "%{$search}%"))
+                            ->orWhereHas('subcountIn', fn (Builder $q) => $q->where('no_subcount', 'like', "%{$search}%"));
+                    }),
+
+                Tables\Columns\TextColumn::make('dokumen_referensi')
+                    ->label('PO / Subcount Out')
+                    ->getStateUsing(fn (PoBilling $record): string => $record->isSubcount()
+                        ? ($record->subcountOut?->surat_jalan_subcount ?? $record->subcountIn?->resolved_subcount_out?->surat_jalan_subcount ?? '-')
+                        : ($record->purchaseOrder?->no_po ?? '-'))
+                    ->description(function (PoBilling $record): ?string {
+                        if ($record->isSubcount()) {
+                            $proses = $record->subcountOut?->jenis_proses_label ?? $record->subcountIn?->resolved_subcount_out?->jenis_proses_label;
+
+                            return $proses && $proses !== '-' ? $proses : null;
+                        }
+
+                        return $record->purchaseOrder?->purchaseRequest?->nomor_pr
+                            ? 'PR: ' . $record->purchaseOrder->purchaseRequest->nomor_pr
+                            : null;
+                    })
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        return $query->whereHas('purchaseOrder', fn (Builder $q) => $q->where('no_po', 'like', "%{$search}%"))
+                            ->orWhereHas('subcountOut', fn (Builder $q) => $q->where('surat_jalan_subcount', 'like', "%{$search}%"));
+                    }),
 
                 Tables\Columns\TextColumn::make('supplier.nama_supplier')
-                    ->label('Supplier')
+                    ->label('Supplier / Vendor')
                     ->searchable()
                     ->sortable(),
 
@@ -402,14 +660,27 @@ class PoBillingResource extends Resource
                     ->money('IDR', locale: 'id')
                     ->description(function (PoBilling $record): ?string {
                         $dp = (float) ($record->dp ?? 0);
-                        if ($dp <= 0) {
+                        $pph23 = (float) ($record->pph23 ?? 0);
+                        if ($dp <= 0 && $pph23 <= 0) {
                             return null;
                         }
                         $bruto = round((float) $record->total_barang + (float) $record->ppn + (float) $record->ongkir, 2);
+                        $parts = ['Bruto Rp ' . number_format($bruto, 0, ',', '.')];
+                        if ($pph23 > 0) {
+                            $parts[] = 'PPh 23 Rp ' . number_format($pph23, 0, ',', '.');
+                        }
+                        if ($dp > 0) {
+                            $parts[] = 'DP Rp ' . number_format($dp, 0, ',', '.');
+                        }
 
-                        return 'Bruto Rp ' . number_format($bruto, 0, ',', '.') . ' − DP Rp ' . number_format($dp, 0, ',', '.');
+                        return implode(' − ', $parts);
                     })
                     ->sortable(),
+
+                Tables\Columns\TextColumn::make('pph23')
+                    ->label('PPh 23')
+                    ->money('IDR', locale: 'id')
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 Tables\Columns\TextColumn::make('dp')
                     ->label('DP')
@@ -427,10 +698,10 @@ class PoBillingResource extends Resource
                 Tables\Columns\TextColumn::make('status')
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
-                        'Paid' => 'success',
+                        'Paid'    => 'success',
                         'Partial' => 'warning',
-                        'Unpaid' => 'danger',
-                        default => 'gray',
+                        'Unpaid'  => 'danger',
+                        default   => 'gray',
                     }),
 
                 Tables\Columns\TextColumn::make('tanggal_transaksi')
@@ -439,7 +710,9 @@ class PoBillingResource extends Resource
                     ->sortable(),
             ])
             ->filters([
-                //
+                Tables\Filters\SelectFilter::make('source_type')
+                    ->label('Sumber Tagihan')
+                    ->options(PoBilling::SOURCE_OPTIONS),
             ])
             ->actions([
                 Tables\Actions\ActionGroup::make([
@@ -452,8 +725,8 @@ class PoBillingResource extends Resource
 
                     Tables\Actions\EditAction::make(),
                     Tables\Actions\DeleteAction::make()
-                        ->hidden(fn ($record) => !app(\App\Services\Finance\PoBillingService::class)->canDelete($record))
-                        ->using(fn ($record) => app(\App\Services\Finance\PoBillingService::class)->deleteBilling($record)),
+                        ->hidden(fn ($record) => ! app(PoBillingService::class)->canDelete($record))
+                        ->using(fn ($record) => app(PoBillingService::class)->deleteBilling($record)),
                 ])
                     ->label('Aksi')
                     ->icon('heroicon-m-ellipsis-vertical')
@@ -476,11 +749,13 @@ class PoBillingResource extends Resource
         ];
     }
 
-    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()->with([
             'penerimaanBarang',
             'purchaseOrder.purchaseRequest',
+            'subcountIn.subcountOut',
+            'subcountOut',
             'supplier',
         ]);
     }
@@ -488,9 +763,9 @@ class PoBillingResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => Pages\ListPoBillings::route('/'),
+            'index'  => Pages\ListPoBillings::route('/'),
             'create' => Pages\CreatePoBilling::route('/create'),
-            'edit' => Pages\EditPoBilling::route('/{record}/edit'),
+            'edit'   => Pages\EditPoBilling::route('/{record}/edit'),
         ];
     }
 }

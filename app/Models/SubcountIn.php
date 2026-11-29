@@ -41,6 +41,11 @@ class SubcountIn extends Model
         return $this->hasMany(SubcountInItem::class);
     }
 
+    public function poBilling()
+    {
+        return $this->hasOne(PoBilling::class, 'subcount_in_id');
+    }
+
     public function getResolvedSubcountOutAttribute(): ?SubcountOut
     {
         return $this->subcountOut ?? $this->items->first()?->subcountOut;
@@ -56,6 +61,12 @@ class SubcountIn extends Model
         static::creating(function ($model) {
             if (empty($model->no_subcount) || $model->no_subcount === 'AUTO') {
                 $model->no_subcount = app(SubcontractService::class)->generateSubcountInNumber();
+            }
+        });
+
+        static::deleting(function (SubcountIn $model) {
+            if ($model->poBilling()->exists()) {
+                throw new \Exception('Tidak dapat menghapus Subcount In karena sudah memiliki Tagihan Vendor (Billing). Hapus tagihan terlebih dahulu.');
             }
         });
     }

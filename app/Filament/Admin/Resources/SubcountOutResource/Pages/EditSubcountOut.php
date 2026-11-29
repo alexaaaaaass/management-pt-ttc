@@ -18,7 +18,12 @@ class EditSubcountOut extends EditRecord
 
     protected function mutateFormDataBeforeFill(array $data): array
     {
-        $data['items'] = $this->record->items->toArray();
+        $data['items'] = $this->record->items->map(function ($item) {
+            $arr = $item->toArray();
+            $arr['harga_jasa'] = \App\Support\MoneyHelper::format((float) ($item->harga_jasa ?? 0), 2) ?? '0';
+
+            return $arr;
+        })->all();
 
         return $data;
     }
@@ -32,6 +37,7 @@ class EditSubcountOut extends EditRecord
 
         $record->items()->delete();
         foreach ($items as $item) {
+            $item['harga_jasa'] = round((float) (\App\Support\MoneyHelper::clean($item['harga_jasa'] ?? 0) ?? 0), 2);
             $record->items()->create($item);
         }
 

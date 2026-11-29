@@ -9,6 +9,7 @@ use App\Models\SubcountOut;
 use App\Models\SubcountOutItem;
 use App\Services\Inventory\FinishGoodStockService;
 use App\Services\Inventory\StockService;
+use App\Support\MoneyHelper;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -141,6 +142,7 @@ class SubcontractService
 
             // Simpan items dan lakukan alokasi stok
             foreach ($itemsData as $item) {
+                $item['harga_jasa'] = round((float) (MoneyHelper::clean($item['harga_jasa'] ?? 0) ?? 0), 2);
                 $createdItem = $subcountOut->items()->create($item);
 
                 if (($item['sumber_item'] ?? null) === 'material' && !empty($item['item_id']) && (float) $item['qty'] > 0) {
@@ -315,6 +317,10 @@ class SubcontractService
     public function deleteSubcountIn(SubcountIn $subcountIn): bool
     {
         return DB::transaction(function () use ($subcountIn) {
+            if ($subcountIn->poBilling()->exists()) {
+                throw new \Exception('Tidak dapat menghapus Subcount In karena sudah memiliki Tagihan Vendor (Billing). Hapus tagihan terlebih dahulu.');
+            }
+
             $subcountIn->loadMissing('items');
 
             foreach ($subcountIn->items as $item) {
@@ -361,6 +367,6 @@ class SubcontractService
      */
     public function canDeleteSubcountIn(SubcountIn $subcountIn): bool
     {
-        return true;
+        return ! $subcountIn->poBilling()->exists();
     }
 }

@@ -386,6 +386,19 @@ class SubcountInResource extends Resource
                     ->color('success')
                     ->alignRight(),
 
+                Tables\Columns\TextColumn::make('status_tagihan')
+                    ->label('Status Tagihan')
+                    ->badge()
+                    ->getStateUsing(fn (SubcountIn $record): string => $record->poBilling
+                        ? 'Ditagih (' . $record->poBilling->status . ')'
+                        : 'Belum Ditagih')
+                    ->color(fn (SubcountIn $record): string => match ($record->poBilling?->status) {
+                        'Paid'    => 'success',
+                        'Partial' => 'info',
+                        'Unpaid'  => 'primary',
+                        default   => 'warning',
+                    }),
+
                 Tables\Columns\TextColumn::make('admin_produksi')
                     ->label('PIC')
                     ->searchable()
@@ -416,6 +429,23 @@ class SubcountInResource extends Resource
             ])
             ->actions([
                 Tables\Actions\ActionGroup::make([
+                    Tables\Actions\Action::make('buat_tagihan')
+                        ->label('Buat Tagihan Vendor')
+                        ->icon('heroicon-o-document-currency-dollar')
+                        ->color('warning')
+                        ->visible(fn (SubcountIn $record): bool => $record->poBilling === null)
+                        ->url(fn (SubcountIn $record): string => PoBillingResource::getUrl('create', [
+                            'source_type'    => \App\Models\PoBilling::SOURCE_SUBCOUNT_IN,
+                            'subcount_in_id' => $record->id,
+                        ])),
+                    Tables\Actions\Action::make('lihat_tagihan')
+                        ->label('Lihat Tagihan Vendor')
+                        ->icon('heroicon-o-document-check')
+                        ->color('success')
+                        ->visible(fn (SubcountIn $record): bool => $record->poBilling !== null)
+                        ->url(fn (SubcountIn $record): string => PoBillingResource::getUrl('edit', [
+                            'record' => $record->poBilling->id,
+                        ])),
                     Tables\Actions\ViewAction::make(),
                     Tables\Actions\EditAction::make(),
                     Tables\Actions\Action::make('preview_pdf')
@@ -430,6 +460,7 @@ class SubcountInResource extends Resource
                         ->color('success')
                         ->url(fn ($record) => route('subcount-in.download', $record)),
                     Tables\Actions\DeleteAction::make()
+                        ->hidden(fn (SubcountIn $record): bool => ! app(SubcontractService::class)->canDeleteSubcountIn($record))
                         ->using(fn ($record) => app(SubcontractService::class)->deleteSubcountIn($record)),
                 ])
                     ->label('Aksi')
@@ -452,7 +483,7 @@ class SubcountInResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['subcountOut.supplier', 'supplier', 'items.subcountOut.supplier']);
+        return parent::getEloquentQuery()->with(['subcountOut.supplier', 'supplier', 'items.subcountOut.supplier', 'poBilling.payments']);
     }
 
     public static function getPages(): array

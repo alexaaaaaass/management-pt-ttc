@@ -159,11 +159,11 @@ class TreasuryService
     public function resolvePersediaanBahanCoa(): ?MasterCOA
     {
         return $this->resolveCoa(
-            ['1141', '5101', '1140'],
-            ['Persediaan Bahan Baku', 'Pemakaian Bahan Baku - Produksi'],
+            ['101.301', '1141', '5101', '1140'],
+            ['PERSEDIAAN BAHAN BAKU', 'Persediaan Bahan Baku', 'Pemakaian Bahan Baku - Produksi'],
             [
-                'kode_akun'           => '1141',
-                'nama_akun'           => 'Persediaan Bahan Baku',
+                'kode_akun'           => '101.301',
+                'nama_akun'           => 'PERSEDIAAN BAHAN BAKU',
                 'account_type'        => 'Asset',
                 'account_class'       => 'Current - Inventory',
                 'financial_statement' => 'Balance Sheet',
@@ -172,18 +172,50 @@ class TreasuryService
         );
     }
 
+    public function resolveBiayaSubcountCoa(): ?MasterCOA
+    {
+        return $this->resolveCoa(
+            ['502.302', '5203', '5105'],
+            ['BIAYA SUBCONT PRODUKSI', 'Biaya Subcount', 'Biaya Maklon', 'Jasa Subcount'],
+            [
+                'kode_akun'           => '502.302',
+                'nama_akun'           => 'BIAYA SUBCONT PRODUKSI',
+                'account_type'        => 'Expense',
+                'account_class'       => 'Cost of Goods Sold - Subcontract',
+                'financial_statement' => 'Income Statement',
+                'normal_balance'      => 'Debit',
+            ]
+        );
+    }
+
     public function resolvePpnMasukanCoa(): ?MasterCOA
     {
         return $this->resolveCoa(
-            ['1171', '1170'],
-            ['PPN Masukan', 'Pajak Dibayar di Muka'],
+            ['201.201', '1171', '1170'],
+            ['HUTANG PPN MASUKAN', 'PPN Masukan', 'Pajak Dibayar di Muka'],
             [
-                'kode_akun'           => '1171',
-                'nama_akun'           => 'PPN Masukan',
+                'kode_akun'           => '201.201',
+                'nama_akun'           => 'HUTANG PPN MASUKAN',
                 'account_type'        => 'Asset',
-                'account_class'       => 'Tax Receivable',
+                'account_class'       => 'Current - Tax',
                 'financial_statement' => 'Balance Sheet',
                 'normal_balance'      => 'Debit',
+            ]
+        );
+    }
+
+    public function resolveHutangPph23Coa(): ?MasterCOA
+    {
+        return $this->resolveCoa(
+            ['201.303', '2123'],
+            ['HUTANG PPH 23', 'Utang PPh 23', 'Hutang PPh 23'],
+            [
+                'kode_akun'           => '201.303',
+                'nama_akun'           => 'HUTANG PPH 23',
+                'account_type'        => 'Liability',
+                'account_class'       => 'Current - Tax',
+                'financial_statement' => 'Balance Sheet',
+                'normal_balance'      => 'Credit',
             ]
         );
     }
@@ -191,13 +223,13 @@ class TreasuryService
     public function resolveHutangUsahaCoa(?int $excludeCoaId = null): ?MasterCOA
     {
         $coa = $this->resolveCoa(
-            ['2111', '211.001', '2110'],
-            ['Utang Usaha - Bahan Baku IDR', 'Utang Usaha', 'Hutang Dagang'],
+            ['201.101', '201.103', '2111', '211.001', '2110'],
+            ['HUTANG USAHA (IDR)', 'Utang Usaha - Bahan Baku IDR', 'HUTANG USAHA', 'Hutang Dagang'],
             [
-                'kode_akun'           => '2111',
-                'nama_akun'           => 'Utang Usaha - Bahan Baku IDR',
+                'kode_akun'           => '201.101',
+                'nama_akun'           => 'HUTANG USAHA (IDR)',
                 'account_type'        => 'Liability',
-                'account_class'       => 'Current - Payable',
+                'account_class'       => 'Current - AP',
                 'financial_statement' => 'Balance Sheet',
                 'normal_balance'      => 'Credit',
             ]
@@ -205,10 +237,11 @@ class TreasuryService
 
         if ($coa && $excludeCoaId && (int) $coa->id === (int) $excludeCoaId) {
             return MasterCOA::where('id', '!=', $excludeCoaId)
+                ->where('nama_akun', 'not like', '%PIUTANG%')
                 ->where(function ($q) {
-                    $q->where('kode_akun', 'like', '211%')
-                        ->orWhere('nama_akun', 'like', '%Utang%')
-                        ->orWhere('nama_akun', 'like', '%Hutang%');
+                    $q->where('kode_akun', 'like', '201.1%')
+                        ->orWhere('kode_akun', 'like', '211%')
+                        ->orWhere('nama_akun', 'like', '%HUTANG USAHA%');
                 })
                 ->first();
         }
@@ -1293,42 +1326,59 @@ class TreasuryService
 
     public function postPoBilling(PoBilling $billing): void
     {
-        $grandTotal = round((float) ($billing->grand_total ?? 0), 2);
-        if ($grandTotal <= 0) {
+        $billing->loadMissing(['supplier', 'subcountIn', 'purchaseOrder']);
+
+        $grandTotal = max(0.0, round((float) ($billing->grand_total ?? 0), 2));
+        $pph23Nominal = max(0.0, round((float) ($billing->pph23 ?? 0), 2));
+        $hutangPph23Coa = $pph23Nominal > 0 ? $this->resolveHutangPph23Coa() : null;
+        $effectivePph23 = $hutangPph23Coa ? $pph23Nominal : 0.0;
+        $totalGross = round($grandTotal + $effectivePph23, 2);
+
+        if ($totalGross <= 0) {
             return;
         }
 
+        $isSubcount = $billing->isSubcount();
         $refNo = $billing->kode_tagihan ?? 'BILL-' . $billing->id;
         $tanggal = $billing->tanggal_transaksi
             ? Carbon::parse($billing->tanggal_transaksi)->toDateString()
             : now()->toDateString();
-        $namaSupplier = $billing->supplier?->nama_supplier ?? 'Supplier';
+        $namaSupplier = $billing->supplier?->nama_supplier ?? ($isSubcount ? 'Vendor Subcount' : 'Supplier');
+        $docSuffix = $isSubcount && $billing->subcountIn?->no_subcount
+            ? " [{$billing->subcountIn->no_subcount}]"
+            : '';
 
         $ppnNominal = max(0.0, round((float) ($billing->ppn ?? 0), 2));
-        if ($ppnNominal >= $grandTotal) {
+        if ($ppnNominal >= $totalGross) {
             $ppnNominal = 0.0;
         }
-        $dppNominal = round($grandTotal - $ppnNominal, 2);
+        $dppNominal = round($totalGross - $ppnNominal, 2);
 
-        $persediaanCoa = $this->resolvePersediaanBahanCoa();
+        $debitBaseCoa = $isSubcount
+            ? $this->resolveBiayaSubcountCoa()
+            : $this->resolvePersediaanBahanCoa();
         $ppnMasukanCoa = $ppnNominal > 0 ? $this->resolvePpnMasukanCoa() : null;
         $hutangCoa = $this->resolveHutangUsahaCoa();
 
-        if (! $persediaanCoa || ! $hutangCoa) {
+        if (! $debitBaseCoa || ! $hutangCoa) {
             return;
         }
 
-        // 1. DEBIT: Persediaan Bahan Baku (+ PPN Masukan bila ada)
+        $debitLabel = $isSubcount
+            ? "Beban Jasa Subcount / Maklon Tagihan {$refNo}{$docSuffix} ({$namaSupplier})"
+            : "Pembelian / Persediaan Tagihan {$refNo} ({$namaSupplier})";
+
+        // 1. DEBIT: Biaya Subcount Produksi (502.302) / Persediaan Bahan Baku (101.301) (+ PPN Masukan bila ada)
         if ($ppnMasukanCoa && $ppnNominal > 0 && $dppNominal > 0) {
             $this->postMovement([
-                'coa_id'         => $persediaanCoa->id,
+                'coa_id'         => $debitBaseCoa->id,
                 'tanggal'        => $tanggal,
                 'reference_type' => 'PO_BILLING',
                 'reference_id'   => $billing->id,
                 'reference_no'   => $refNo,
                 'movement_type'  => 'DEBIT',
                 'nominal'        => $dppNominal,
-                'remarks'        => "Pembelian / Persediaan Tagihan {$refNo} ({$namaSupplier})",
+                'remarks'        => $debitLabel,
             ]);
 
             $this->postMovement([
@@ -1339,32 +1389,50 @@ class TreasuryService
                 'reference_no'   => $refNo,
                 'movement_type'  => 'DEBIT',
                 'nominal'        => $ppnNominal,
-                'remarks'        => "PPN Masukan Tagihan {$refNo} ({$namaSupplier})",
+                'remarks'        => "PPN Masukan Tagihan {$refNo}{$docSuffix} ({$namaSupplier})",
             ]);
         } else {
             $this->postMovement([
-                'coa_id'         => $persediaanCoa->id,
+                'coa_id'         => $debitBaseCoa->id,
                 'tanggal'        => $tanggal,
                 'reference_type' => 'PO_BILLING',
                 'reference_id'   => $billing->id,
                 'reference_no'   => $refNo,
                 'movement_type'  => 'DEBIT',
-                'nominal'        => $grandTotal,
-                'remarks'        => "Pembelian / Persediaan Tagihan {$refNo} ({$namaSupplier})",
+                'nominal'        => $totalGross,
+                'remarks'        => $debitLabel,
             ]);
         }
 
-        // 2. KREDIT: Utang Usaha bertambah
-        $this->postMovement([
-            'coa_id'         => $hutangCoa->id,
-            'tanggal'        => $tanggal,
-            'reference_type' => 'PO_BILLING',
-            'reference_id'   => $billing->id,
-            'reference_no'   => $refNo,
-            'movement_type'  => 'KREDIT',
-            'nominal'        => $grandTotal,
-            'remarks'        => "Pengakuan Hutang Usaha Tagihan {$refNo} ({$namaSupplier})",
-        ]);
+        // 2. KREDIT: Hutang Usaha bertambah sebesar tagihan netto ke vendor
+        if ($grandTotal > 0) {
+            $this->postMovement([
+                'coa_id'         => $hutangCoa->id,
+                'tanggal'        => $tanggal,
+                'reference_type' => 'PO_BILLING',
+                'reference_id'   => $billing->id,
+                'reference_no'   => $refNo,
+                'movement_type'  => 'KREDIT',
+                'nominal'        => $grandTotal,
+                'remarks'        => $isSubcount
+                    ? "Pengakuan Hutang Jasa Subcount Tagihan {$refNo}{$docSuffix} ({$namaSupplier})"
+                    : "Pengakuan Hutang Usaha Tagihan {$refNo} ({$namaSupplier})",
+            ]);
+        }
+
+        // 3. KREDIT: Hutang PPh 23 (201.303) bila ada pemotongan PPh 23 jasa maklon
+        if ($hutangPph23Coa && $effectivePph23 > 0) {
+            $this->postMovement([
+                'coa_id'         => $hutangPph23Coa->id,
+                'tanggal'        => $tanggal,
+                'reference_type' => 'PO_BILLING',
+                'reference_id'   => $billing->id,
+                'reference_no'   => $refNo,
+                'movement_type'  => 'KREDIT',
+                'nominal'        => $effectivePph23,
+                'remarks'        => "Potongan Hutang PPh 23 Tagihan {$refNo}{$docSuffix} ({$namaSupplier})",
+            ]);
+        }
     }
 
     public function syncPoBilling(PoBilling $billing): void

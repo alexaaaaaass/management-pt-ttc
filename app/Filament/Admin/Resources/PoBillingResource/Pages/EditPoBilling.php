@@ -3,11 +3,14 @@
 namespace App\Filament\Admin\Resources\PoBillingResource\Pages;
 
 use App\Filament\Admin\Resources\PoBillingResource;
+use App\Models\PoBilling;
 use App\Services\Finance\PoBillingService;
+use App\Support\MoneyHelper;
 use Filament\Actions;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class EditPoBilling extends EditRecord
@@ -16,20 +19,39 @@ class EditPoBilling extends EditRecord
 
     protected function mutateFormDataBeforeFill(array $data): array
     {
-        $this->record->loadMissing(['supplier', 'purchaseOrder.supplier', 'items']);
+        $this->record->loadMissing(['supplier', 'purchaseOrder.supplier', 'subcountIn.supplier', 'subcountOut.supplier', 'items']);
+
+        $data['source_type'] = $this->record->isSubcount()
+            ? PoBilling::SOURCE_SUBCOUNT_IN
+            : PoBilling::SOURCE_PO_LPB;
+
         $data['supplier_name_display'] = $this->record->supplier?->nama_supplier
             ?? $this->record->purchaseOrder?->supplier?->nama_supplier
+            ?? $this->record->subcountIn?->resolved_supplier?->nama_supplier
             ?? '-';
+
+        $ppnRate = $this->record->ppn_rate;
+        if ($ppnRate === null) {
+            $ppnRate = $this->record->isSubcount()
+                ? ((float) $this->record->ppn > 0 ? 11.0 : 0.0)
+                : ((float) ($this->record->purchaseOrder?->ppn ?? 11.0));
+        }
+        $data['ppn_rate'] = (string) ((int) round((float) $ppnRate));
+        $data['pph23_rate'] = (string) ((int) round((float) ($this->record->pph23_rate ?? 0)));
+        $data['pph23'] = MoneyHelper::format((float) ($this->record->pph23 ?? 0), 2) ?? '0';
 
         $items = [];
         foreach ($this->record->items as $item) {
-            $items[(string) \Illuminate\Support\Str::uuid()] = [
-                'item_id'   => $item->item_id,
-                'item_name' => $item->item_name,
-                'qty'       => \App\Support\MoneyHelper::format($item->qty, 2) ?? '0',
-                'harga'     => \App\Support\MoneyHelper::format($item->harga, 2) ?? '0',
-                'diskon'    => $item->diskon,
-                'subtotal'  => \App\Support\MoneyHelper::format($item->subtotal, 2) ?? '0',
+            $items[(string) Str::uuid()] = [
+                'item_id'             => $item->item_id,
+                'subcount_in_item_id' => $item->subcount_in_item_id,
+                'spk_id'              => $item->spk_id,
+                'finish_good_item_id' => $item->finish_good_item_id,
+                'item_name'           => $item->item_name,
+                'qty'                 => MoneyHelper::format((float) $item->qty, 2) ?? '0',
+                'harga'               => MoneyHelper::format((float) $item->harga, 2) ?? '0',
+                'diskon'              => $item->diskon,
+                'subtotal'            => MoneyHelper::format((float) $item->subtotal, 2) ?? '0',
             ];
         }
         $data['items'] = $items;
@@ -67,7 +89,7 @@ class EditPoBilling extends EditRecord
     {
         return [
             Actions\DeleteAction::make()
-                ->hidden(fn ($record) => !app(PoBillingService::class)->canDelete($record))
+                ->hidden(fn ($record) => ! app(PoBillingService::class)->canDelete($record))
                 ->using(fn ($record) => app(PoBillingService::class)->deleteBilling($record)),
         ];
     }

@@ -43,9 +43,9 @@ class PoBillPayResource extends Resource
 
                 Select::make('po_billing_id')
                     ->label('Billing Reference')
-                    ->placeholder('Pilih tagihan PO yang belum lunas...')
+                    ->placeholder('Pilih tagihan PO / Subcount yang belum lunas...')
                     ->options(function (?PoBillPay $record) {
-                        return PoBilling::with(['supplier', 'purchaseOrder'])
+                        return PoBilling::with(['supplier', 'purchaseOrder', 'subcountIn'])
                             ->withSum('payments', 'total_pembayaran')
                             ->orderByDesc('created_at')
                             ->orderByDesc('id')
@@ -67,12 +67,13 @@ class PoBillPayResource extends Resource
                                 $grandTotal = (float) ($bill->grand_total ?? 0);
                                 $paid = (float) ($bill->payments_sum_total_pembayaran ?? 0);
                                 $sisa = max(0.0, round($grandTotal - $paid, 2));
-                                $poNo = $bill->purchaseOrder?->no_po;
-                                $poPart = $poNo ? "PO: {$poNo} · " : '';
+                                $refPart = $bill->isSubcount()
+                                    ? ('Subcount: ' . ($bill->subcountIn?->no_subcount ?? '-') . ' · ')
+                                    : ($bill->purchaseOrder?->no_po ? "PO: {$bill->purchaseOrder->no_po} · " : '');
                                 $statusPart = $sisa <= 0
                                     ? 'LUNAS'
                                     : 'Sisa: Rp ' . number_format($sisa, 0, ',', '.');
-                                $label = $bill->kode_tagihan . ' • ' . ($bill->supplier?->nama_supplier ?? '-') . ' (' . $poPart . $statusPart . ')';
+                                $label = $bill->kode_tagihan . ' • ' . ($bill->supplier?->nama_supplier ?? '-') . ' (' . $refPart . $statusPart . ')';
 
                                 return [$bill->id => $label];
                             });

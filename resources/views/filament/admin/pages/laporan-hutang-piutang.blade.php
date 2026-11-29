@@ -203,9 +203,15 @@
 
                             @foreach ($data['open_po_billings'] as $bill)
                                 <tr>
-                                    <td><span class="fr-pill fr-p-rose">Hutang AP</span></td>
+                                    <td>
+                                        @if (($bill['source_type'] ?? 'PO_LPB') === 'SUBCOUNT_IN')
+                                            <span class="fr-pill fr-p-amber">Subcount AP</span>
+                                        @else
+                                            <span class="fr-pill fr-p-rose">Hutang AP</span>
+                                        @endif
+                                    </td>
                                     <td class="fr-t-rose">{{ $bill['kode_tagihan'] }}</td>
-                                    <td style="font-weight: 600;">{{ $bill['supplier'] }} <span class="fr-t-muted">(PO: {{ $bill['no_po'] }})</span></td>
+                                    <td style="font-weight: 600;">{{ $bill['supplier'] }} <span class="fr-t-muted">({{ $bill['ref_label'] ?? ('PO: ' . ($bill['no_po'] ?? '-')) }})</span></td>
                                     <td style="text-align: center;" class="fr-t-muted">{{ $bill['tanggal_transaksi'] }}</td>
                                     <td style="text-align: center;" class="fr-t-muted">{{ $bill['tanggal_jatuh_tempo'] }}</td>
                                     <td style="text-align: right;">{{ $fmt0($bill['grand_total']) }}</td>

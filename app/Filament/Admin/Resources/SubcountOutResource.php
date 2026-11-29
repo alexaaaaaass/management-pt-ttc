@@ -225,10 +225,18 @@ class SubcountOutResource extends Resource
                                     ->preload()
                                     ->dehydrated(),
 
+                                Forms\Components\TextInput::make('harga_jasa')
+                                    ->label('Est. Ongkos Jasa / Satuan (Opsional)')
+                                    ->prefix('Rp')
+                                    ->currencyMask(2)
+                                    ->default(0)
+                                    ->placeholder('0,00')
+                                    ->helperText('Otomatis jadi referensi harga saat Finance buat Tagihan Subcount.'),
+
                                 Forms\Components\TextInput::make('catatan')
                                     ->label('Catatan Item')
                                     ->placeholder('Spesifikasi / warna / ukuran (opsional)')
-                                    ->columnSpan(2),
+                                    ->columnSpan(3),
 
                                 Forms\Components\Hidden::make('nama_produk')
                                     ->dehydrated(),

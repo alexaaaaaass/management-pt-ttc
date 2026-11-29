@@ -18,11 +18,18 @@ class SubcountOutItem extends Model
 
         'qty',
 
+        'harga_jasa',
+
         'satuan_id',
 
         'nama_produk',
 
         'catatan',
+    ];
+
+    protected $casts = [
+        'qty'        => 'float',
+        'harga_jasa' => 'float',
     ];
 
     public function subcountOut()
