@@ -43,6 +43,15 @@ class AdminPanelProvider extends PanelProvider
             // ukuran logo
             ->brandLogoHeight('40px')
             ->sidebarCollapsibleOnDesktop()
+            ->spa()
+            ->spaUrlExceptions([
+                '*/pdf/*',
+                '*/preview*',
+                '*/download*',
+                '*/export*',
+                '*/template*',
+                '*/batch*',
+            ])
             ->maxContentWidth(MaxWidth::Full)
             ->font('Inter')
             ->colors([

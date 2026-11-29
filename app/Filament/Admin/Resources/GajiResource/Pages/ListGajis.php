@@ -6,6 +6,7 @@ use App\Filament\Admin\Pages\FinanceHrdSyncPage;
 use App\Filament\Admin\Resources\BonusKaryawanResource;
 use App\Filament\Admin\Resources\GajiResource;
 use App\Filament\Admin\Resources\PotTunjanganResource;
+use App\Jobs\GenerateMonthlyPayrollJob;
 use App\Models\Gaji;
 use App\Models\Karyawan;
 use App\Services\Finance\FinanceHrdSyncService;
@@ -240,31 +241,29 @@ class ListGajis extends ListRecords
                     $periode = $data['periode'];
                     $tipe = $data['tipe_gaji'];
 
-                    $query = Karyawan::where('status_pegawai', 'Aktif');
-                    if ($tipe === 'ALL') {
-                        $query->whereIn('tipe_gaji', ['Bulanan', 'Harian', 'Freelance']);
-                    } else {
-                        $query->where('tipe_gaji', $tipe);
+                    $job = new GenerateMonthlyPayrollJob(
+                        periode: $periode,
+                        tipeGaji: $tipe,
+                        tanggalMulai: (string) $data['tanggal_mulai'],
+                        tanggalSelesai: (string) $data['tanggal_selesai'],
+                        tanggalPembayaran: (string) $data['tanggal_pembayaran'],
+                        requestedByUserId: auth()->id(),
+                    );
+
+                    // Di VPS dengan QUEUE_CONNECTION=redis, jalankan di background worker agar tidak memblokir PHP-FPM.
+                    if (config('queue.default') !== 'sync') {
+                        dispatch($job);
+
+                        Notification::make()
+                            ->title('Generate Payroll Dikirim ke Antrean Background')
+                            ->body("Pembuatan slip gaji ({$tipe}) periode {$periode} sedang diproses oleh queue worker. Refresh tabel beberapa detik lagi.")
+                            ->info()
+                            ->send();
+
+                        return;
                     }
 
-                    $karyawans = $query->get();
-                    $count = 0;
-                    $service = app(PayrollService::class);
-
-                    foreach ($karyawans as $k) {
-                        if ($k->tipe_gaji === 'Bulanan' && Gaji::where('karyawan_id', $k->id)->where('periode', $periode)->where('tipe_payroll', 'Bulanan')->exists()) {
-                            continue;
-                        }
-
-                        $calc = $service->calculateEmployeePayroll($k->id, $periode, $data['tanggal_mulai'], $data['tanggal_selesai']);
-                        $calc['tanggal_pembayaran'] = $data['tanggal_pembayaran'];
-                        $calc['status'] = 'Draft';
-                        $calc['metode_pembayaran'] = 'Transfer Bank';
-                        $calc['post_to_ledger'] = false;
-
-                        $service->recordPayroll($calc);
-                        $count++;
-                    }
+                    $count = $job->handle(app(PayrollService::class));
 
                     Notification::make()
                         ->title('Generate Payroll Selesai')
