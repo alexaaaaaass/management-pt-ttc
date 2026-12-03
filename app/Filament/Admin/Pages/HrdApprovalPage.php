@@ -56,10 +56,14 @@ class HrdApprovalPage extends Page
 
     public static function getNavigationBadge(): ?string
     {
-        $cnt = Cuti::where('status', 'Pending')->count()
-            + Izin::where('status', 'Pending')->count()
-            + Lembur::where('status', 'Pending')->count()
-            + PengPinjaman::where('status', 'Pending')->count();
+        $cnt = \Illuminate\Support\Facades\Cache::remember(
+            'nav_badge_hrd_approval_pending',
+            30,
+            fn () => Cuti::where('status', 'Pending')->count()
+                + Izin::where('status', 'Pending')->count()
+                + Lembur::where('status', 'Pending')->count()
+                + PengPinjaman::where('status', 'Pending')->count()
+        );
 
         return $cnt > 0 ? (string) $cnt : null;
     }

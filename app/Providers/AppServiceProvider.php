@@ -46,9 +46,12 @@ class AppServiceProvider extends ServiceProvider
             InvoiceObserver::class
         );
 
-        // Jalankan pengecekan skema & perbaikan data satu kali saja (hindari 40+ query DB di setiap request)
-        $bootFlagPath = storage_path('framework/cache/app_boot_schema_verified_v1.flag');
-        if (is_file($bootFlagPath)) {
+        // Jalankan pengecekan skema & perbaikan data satu kali saja (disimpan di storage/app agar tidak terhapus oleh cache:clear / optimize:clear)
+        $bootFlagPath = storage_path('app/app_boot_schema_verified_v1.flag');
+        if (is_file($bootFlagPath) || is_file(storage_path('framework/cache/app_boot_schema_verified_v1.flag'))) {
+            if (! is_file($bootFlagPath)) {
+                @file_put_contents($bootFlagPath, now()->toDateTimeString());
+            }
             return;
         }
 

@@ -52,7 +52,14 @@ class PembayaranRelationManager extends RelationManager
 
             Select::make('account_kas_id')
                 ->label('Rekening Kas / Bank Penerima (Pelunasan Manual)')
-                ->options(fn () => MasterCOA::where('kode_akun', 'like', '111%')
+                ->options(fn () => MasterCOA::where('status', 'aktif')
+                    ->where(function ($q) {
+                        $q->where('kode_akun', 'like', '101.0%')
+                            ->orWhere('kode_akun', 'like', '101.1%')
+                            ->orWhere('kode_akun', 'like', '111%')
+                            ->orWhere('account_class', 'like', '%Bank%')
+                            ->orWhere('account_class', 'like', '%Cash%');
+                    })
                     ->orderBy('kode_akun')
                     ->get()
                     ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
@@ -61,7 +68,7 @@ class PembayaranRelationManager extends RelationManager
                 ->nullable(),
 
             Toggle::make('post_to_ledger')
-                ->label('Auto-Posting ke Buku Besar (DEBIT Kas/Bank, KREDIT 1131 Piutang Karyawan)')
+                ->label('Auto-Posting ke Buku Besar (DEBIT Kas/Bank, KREDIT 602.101 Kasbon Karyawan)')
                 ->default(false)
                 ->columnSpanFull(),
 

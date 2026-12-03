@@ -15,6 +15,7 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class OperasionalPayResource extends Resource
 {
@@ -64,19 +65,64 @@ class OperasionalPayResource extends Resource
                         Grid::make(2)
                             ->schema([
                                 Select::make('account_kas_id')
-                                    ->label('Akun Kas Pembayar (Kredit)')
-                                    ->relationship('accountKas', 'nama_akun')
+                                    ->label('Akun COA Kas / Bank Pembayar (Kredit)')
+                                    ->relationship(
+                                        name: 'accountKas',
+                                        titleAttribute: 'nama_akun',
+                                        modifyQueryUsing: fn (Builder $query, ?OperasionalPay $record) => $query
+                                            ->where(function (Builder $q) use ($record) {
+                                                $q->where(function (Builder $sub) {
+                                                    $sub->where('status', 'aktif')
+                                                        ->where(function (Builder $c) {
+                                                            $c->where('account_class', 'like', '%Cash%')
+                                                                ->orWhere('account_class', 'like', '%Bank%')
+                                                                ->orWhere('kode_akun', 'like', '101.0%')
+                                                                ->orWhere('kode_akun', 'like', '101.1%')
+                                                                ->orWhere('kode_akun', 'like', '111%');
+                                                        })
+                                                        ->where(function (Builder $p) {
+                                                            $p->where('posting', 'Yes')
+                                                                ->orWhereNull('posting')
+                                                                ->orWhere('posting', '');
+                                                        });
+                                                });
+                                                if ($record?->account_kas_id) {
+                                                    $q->orWhere('id', $record->account_kas_id);
+                                                }
+                                            })
+                                            ->orderBy('kode_akun')
+                                    )
                                     ->getOptionLabelFromRecordUsing(fn ($record) => trim($record->kode_akun) . ' - ' . $record->nama_akun)
                                     ->searchable(['kode_akun', 'nama_akun'])
                                     ->preload()
+                                    ->optionsLimit(100)
                                     ->required(),
 
                                 Select::make('account_beban_id')
-                                    ->label('Akun Beban Operasional (Debit)')
-                                    ->relationship('accountBeban', 'nama_akun')
+                                    ->label('Akun COA Beban / Pengeluaran (Debit)')
+                                    ->relationship(
+                                        name: 'accountBeban',
+                                        titleAttribute: 'nama_akun',
+                                        modifyQueryUsing: fn (Builder $query, ?OperasionalPay $record) => $query
+                                            ->where(function (Builder $q) use ($record) {
+                                                $q->where(function (Builder $sub) {
+                                                    $sub->where('status', 'aktif')
+                                                        ->where(function (Builder $p) {
+                                                            $p->where('posting', 'Yes')
+                                                                ->orWhereNull('posting')
+                                                                ->orWhere('posting', '');
+                                                        });
+                                                });
+                                                if ($record?->account_beban_id) {
+                                                    $q->orWhere('id', $record->account_beban_id);
+                                                }
+                                            })
+                                            ->orderBy('kode_akun')
+                                    )
                                     ->getOptionLabelFromRecordUsing(fn ($record) => trim($record->kode_akun) . ' - ' . $record->nama_akun)
                                     ->searchable(['kode_akun', 'nama_akun'])
                                     ->preload()
+                                    ->optionsLimit(500)
                                     ->required(),
                             ]),
 

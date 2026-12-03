@@ -84,11 +84,11 @@ class TreasuryService
     public function resolvePiutangCoa(?int $excludeCoaId = null): ?MasterCOA
     {
         $coa = $this->resolveCoa(
-            ['1121', '112.001', '1120'],
-            ['Piutang - Barang Jadi IDR', 'Piutang Usaha'],
+            ['101.201', '1121', '112.001', '1120'],
+            ['PIUTANG USAHA (IDR)', 'Piutang - Barang Jadi IDR', 'Piutang Usaha'],
             [
-                'kode_akun'           => '1121',
-                'nama_akun'           => 'Piutang - Barang Jadi IDR',
+                'kode_akun'           => '101.201',
+                'nama_akun'           => 'PIUTANG USAHA (IDR)',
                 'account_type'        => 'Asset',
                 'account_class'       => 'Current - AR',
                 'financial_statement' => 'Balance Sheet',
@@ -99,7 +99,8 @@ class TreasuryService
         if ($coa && $excludeCoaId && (int) $coa->id === (int) $excludeCoaId) {
             return MasterCOA::where('id', '!=', $excludeCoaId)
                 ->where(function ($q) {
-                    $q->where('kode_akun', 'like', '112%')
+                    $q->where('kode_akun', 'like', '101.2%')
+                        ->orWhere('kode_akun', 'like', '112%')
                         ->orWhere('nama_akun', 'like', '%Piutang%');
                 })
                 ->first();
@@ -111,13 +112,13 @@ class TreasuryService
     public function resolvePendapatanPenjualanCoa(): ?MasterCOA
     {
         return $this->resolveCoa(
-            ['4101', '401.001', '4100', '4000'],
-            ['Penjualan Barang Jadi - IDR', 'Penjualan Barang Jadi', 'Pendapatan Usaha'],
+            ['401.001', '4101', '4100', '4000'],
+            ['PENJUALAN PRODUK', 'Penjualan Barang Jadi - IDR', 'Pendapatan Usaha'],
             [
-                'kode_akun'           => '4101',
-                'nama_akun'           => 'Penjualan Barang Jadi - IDR',
+                'kode_akun'           => '401.001',
+                'nama_akun'           => 'PENJUALAN PRODUK',
                 'account_type'        => 'Revenue',
-                'account_class'       => 'Revenue - Sales',
+                'account_class'       => 'Operating Revenue',
                 'financial_statement' => 'Income Statement',
                 'normal_balance'      => 'Credit',
             ]
@@ -127,11 +128,11 @@ class TreasuryService
     public function resolvePpnKeluaranCoa(): ?MasterCOA
     {
         return $this->resolveCoa(
-            ['2121', '214.001', '2120'],
-            ['PPN Terutang', 'PPN Keluaran', 'Hutang Pajak'],
+            ['201.202', '2121', '214.001', '2120'],
+            ['HUTANG PPN KELUARAN', 'PPN Terutang', 'PPN Keluaran', 'Hutang Pajak'],
             [
-                'kode_akun'           => '2121',
-                'nama_akun'           => 'PPN Terutang',
+                'kode_akun'           => '201.202',
+                'nama_akun'           => 'HUTANG PPN KELUARAN',
                 'account_type'        => 'Liability',
                 'account_class'       => 'Current - Tax',
                 'financial_statement' => 'Balance Sheet',
@@ -143,13 +144,13 @@ class TreasuryService
     public function resolveUangMukaPenjualanCoa(): ?MasterCOA
     {
         return $this->resolveCoa(
-            ['2151', '2150'],
-            ['Uang Muka Penjualan - IDR', 'Uang Muka Penjualan'],
+            ['201.501', '2151', '2150'],
+            ['UANG MUKA PENJUALAN (IDR)', 'Uang Muka Penjualan - IDR', 'Uang Muka Penjualan'],
             [
-                'kode_akun'           => '2151',
-                'nama_akun'           => 'Uang Muka Penjualan - IDR',
+                'kode_akun'           => '201.501',
+                'nama_akun'           => 'UANG MUKA PENJUALAN (IDR)',
                 'account_type'        => 'Liability',
-                'account_class'       => 'Customer Advance',
+                'account_class'       => 'Current - Deposit',
                 'financial_statement' => 'Balance Sheet',
                 'normal_balance'      => 'Credit',
             ]
@@ -159,11 +160,11 @@ class TreasuryService
     public function resolvePersediaanBahanCoa(): ?MasterCOA
     {
         return $this->resolveCoa(
-            ['1141', '5101', '1140'],
-            ['Persediaan Bahan Baku', 'Pemakaian Bahan Baku - Produksi'],
+            ['101.301', '1141', '502.001', '5101', '1140'],
+            ['PERSEDIAAN BAHAN BAKU', 'Persediaan Bahan Baku', 'Pemakaian Bahan Baku - Produksi'],
             [
-                'kode_akun'           => '1141',
-                'nama_akun'           => 'Persediaan Bahan Baku',
+                'kode_akun'           => '101.301',
+                'nama_akun'           => 'PERSEDIAAN BAHAN BAKU',
                 'account_type'        => 'Asset',
                 'account_class'       => 'Current - Inventory',
                 'financial_statement' => 'Balance Sheet',
@@ -175,13 +176,13 @@ class TreasuryService
     public function resolvePpnMasukanCoa(): ?MasterCOA
     {
         return $this->resolveCoa(
-            ['1171', '1170'],
-            ['PPN Masukan', 'Pajak Dibayar di Muka'],
+            ['101.501', '1171', '1170'],
+            ['PAJAK MASUKAN', 'PPN Masukan', 'Pajak Dibayar di Muka'],
             [
-                'kode_akun'           => '1171',
-                'nama_akun'           => 'PPN Masukan',
+                'kode_akun'           => '101.501',
+                'nama_akun'           => 'PAJAK MASUKAN',
                 'account_type'        => 'Asset',
-                'account_class'       => 'Tax Receivable',
+                'account_class'       => 'Current - Tax',
                 'financial_statement' => 'Balance Sheet',
                 'normal_balance'      => 'Debit',
             ]
@@ -191,13 +192,13 @@ class TreasuryService
     public function resolveHutangUsahaCoa(?int $excludeCoaId = null): ?MasterCOA
     {
         $coa = $this->resolveCoa(
-            ['2111', '211.001', '2110'],
-            ['Utang Usaha - Bahan Baku IDR', 'Utang Usaha', 'Hutang Dagang'],
+            ['201.103', '201.101', '2111', '211.001', '2110'],
+            ['HUTANG PEMBELIAN BAHAN BAKU', 'HUTANG USAHA (IDR)', 'Utang Usaha', 'Hutang Dagang'],
             [
-                'kode_akun'           => '2111',
-                'nama_akun'           => 'Utang Usaha - Bahan Baku IDR',
+                'kode_akun'           => '201.101',
+                'nama_akun'           => 'HUTANG USAHA (IDR)',
                 'account_type'        => 'Liability',
-                'account_class'       => 'Current - Payable',
+                'account_class'       => 'Current - AP',
                 'financial_statement' => 'Balance Sheet',
                 'normal_balance'      => 'Credit',
             ]
@@ -206,7 +207,8 @@ class TreasuryService
         if ($coa && $excludeCoaId && (int) $coa->id === (int) $excludeCoaId) {
             return MasterCOA::where('id', '!=', $excludeCoaId)
                 ->where(function ($q) {
-                    $q->where('kode_akun', 'like', '211%')
+                    $q->where('kode_akun', 'like', '201.1%')
+                        ->orWhere('kode_akun', 'like', '211%')
                         ->orWhere('nama_akun', 'like', '%Utang%')
                         ->orWhere('nama_akun', 'like', '%Hutang%');
                 })
@@ -243,15 +245,15 @@ class TreasuryService
                 }
             }
             $prodCoa = $this->resolveCoa(
-                ['5201', '5200'],
-                ['Gaji Produksi', 'Tenaga Kerja Langsung']
+                ['502.201', '602.002', '5201', '5200'],
+                ['BIAYA TENAGA KERJA LANGSUNG', 'GAJI KARYAWAN BORONGAN', 'Gaji Produksi', 'Tenaga Kerja Langsung']
             );
             if ($prodCoa) {
                 return $prodCoa;
             }
         }
 
-        // 2. Cost Center Penjualan / Marketing (6101)
+        // 2. Cost Center Penjualan / Marketing (601.xxx / 602.001)
         $isSales = in_array($deptCode, ['SLS', 'MKT', 'SALES'], true)
             || preg_match('/sales|marketing|penjualan/i', $deptName . ' ' . $jabatan);
 
@@ -263,15 +265,15 @@ class TreasuryService
                 }
             }
             $salesCoa = $this->resolveCoa(
-                ['6101'],
-                ['Gaji Bagian Penjualan']
+                ['602.001', '601.001', '6101'],
+                ['GAJI KARYAWAN KONTRAK', 'Gaji Bagian Penjualan']
             );
             if ($salesCoa) {
                 return $salesCoa;
             }
         }
 
-        // 3. Cost Center Administrasi / Purchasing / Finance (6201)
+        // 3. Cost Center Administrasi / Purchasing / Finance (602.001)
         $isAdmin = in_array($deptCode, ['PRCHS', 'ADM', 'FINANCE', 'ACC', 'KEU'], true)
             || preg_match('/purchasing|administrasi|keuangan|finance|accounting/i', $deptName . ' ' . $jabatan);
 
@@ -283,15 +285,15 @@ class TreasuryService
                 }
             }
             $adminCoa = $this->resolveCoa(
-                ['6201'],
-                ['Gaji Administrasi']
+                ['602.001', '6201'],
+                ['GAJI KARYAWAN KONTRAK', 'Gaji Administrasi']
             );
             if ($adminCoa) {
                 return $adminCoa;
             }
         }
 
-        // 4. Cost Center Umum / HRD / PPIC (6301)
+        // 4. Cost Center Umum / HRD / PPIC (602.001)
         if ($setting?->coa_beban_gaji_umum_id) {
             $cfg = MasterCOA::find((int) $setting->coa_beban_gaji_umum_id);
             if ($cfg) {
@@ -300,13 +302,13 @@ class TreasuryService
         }
 
         return $this->resolveCoa(
-            ['6301', '6201', '5201', '6101'],
-            ['Gaji Karyawan Umum', 'Gaji Administrasi', 'Gaji Produksi', 'Beban Gaji'],
+            ['602.001', '6301', '6201', '502.201', '5201'],
+            ['GAJI KARYAWAN KONTRAK', 'Gaji Karyawan Umum', 'Beban Gaji'],
             [
-                'kode_akun'           => '6301',
-                'nama_akun'           => 'Gaji Karyawan Umum',
+                'kode_akun'           => '602.001',
+                'nama_akun'           => 'GAJI KARYAWAN KONTRAK',
                 'account_type'        => 'Expense',
-                'account_class'       => 'Expense - Labor',
+                'account_class'       => 'Operating Expense - Payroll',
                 'financial_statement' => 'Income Statement',
                 'normal_balance'      => 'Debit',
             ]
@@ -324,13 +326,13 @@ class TreasuryService
         }
 
         return $this->resolveCoa(
-            ['6502', '6501'],
-            ['Kontribusi BPJS Ketenagakerjaan', 'Kontribusi BPJS Kesehatan', 'BPJS'],
+            ['602.006', '6502', '6501'],
+            ['BIAYA BPJS KETENAGAKERJAAN', 'Kontribusi BPJS Ketenagakerjaan', 'BPJS'],
             [
-                'kode_akun'           => '6502',
-                'nama_akun'           => 'Kontribusi BPJS Ketenagakerjaan',
+                'kode_akun'           => '602.006',
+                'nama_akun'           => 'BIAYA BPJS KETENAGAKERJAAN',
                 'account_type'        => 'Expense',
-                'account_class'       => 'Expense - HSE',
+                'account_class'       => 'Operating Expense - Payroll',
                 'financial_statement' => 'Income Statement',
                 'normal_balance'      => 'Debit',
             ]
@@ -348,13 +350,13 @@ class TreasuryService
         }
 
         return $this->resolveCoa(
-            ['1131', '602.101'],
-            ['Piutang Karyawan', 'Kasbon Karyawan'],
+            ['602.101', '1131'],
+            ['KASBON KARYAWAN', 'Piutang Karyawan', 'Kasbon Karyawan'],
             [
-                'kode_akun'           => '1131',
-                'nama_akun'           => 'Piutang Karyawan',
+                'kode_akun'           => '602.101',
+                'nama_akun'           => 'KASBON KARYAWAN',
                 'account_type'        => 'Asset',
-                'account_class'       => 'CURRENT ASSET',
+                'account_class'       => 'Current - Employee Receivable',
                 'financial_statement' => 'Balance Sheet',
                 'normal_balance'      => 'Debit',
             ]
@@ -372,13 +374,13 @@ class TreasuryService
         }
 
         return $this->resolveCoa(
-            ['2131', '201.401'],
-            ['Gaji Terutang', 'Hutang Gaji dan Upah'],
+            ['201.401', '2131'],
+            ['HUTANG GAJI DAN UPAH', 'Gaji Terutang', 'Hutang Gaji dan Upah'],
             [
-                'kode_akun'           => '2131',
-                'nama_akun'           => 'Gaji Terutang',
+                'kode_akun'           => '201.401',
+                'nama_akun'           => 'HUTANG GAJI DAN UPAH',
                 'account_type'        => 'Liability',
-                'account_class'       => 'Current - Accrued',
+                'account_class'       => 'Current - Payroll',
                 'financial_statement' => 'Balance Sheet',
                 'normal_balance'      => 'Credit',
             ]
@@ -396,13 +398,13 @@ class TreasuryService
         }
 
         return $this->resolveCoa(
-            ['2133', '2134'],
-            ['Biaya Lainnya Terutang', 'Hutang BPJS', 'Hutang kepada Karyawan'],
+            ['201.404', '2133', '2134'],
+            ['HUTANG BIAYA LAIN', 'Biaya Lainnya Terutang', 'Hutang BPJS'],
             [
-                'kode_akun'           => '2133',
-                'nama_akun'           => 'Biaya Lainnya Terutang',
+                'kode_akun'           => '201.404',
+                'nama_akun'           => 'HUTANG BIAYA LAIN',
                 'account_type'        => 'Liability',
-                'account_class'       => 'Current - Accrued',
+                'account_class'       => 'Current Liability',
                 'financial_statement' => 'Balance Sheet',
                 'normal_balance'      => 'Credit',
             ]
@@ -420,11 +422,11 @@ class TreasuryService
         }
 
         return $this->resolveCoa(
-            ['2122', '201.301'],
-            ['PPh 21 Terutang', 'Hutang PPh 21'],
+            ['201.301', '2122'],
+            ['HUTANG PPH 21', 'PPh 21 Terutang', 'Hutang PPh 21'],
             [
-                'kode_akun'           => '2122',
-                'nama_akun'           => 'PPh 21 Terutang',
+                'kode_akun'           => '201.301',
+                'nama_akun'           => 'HUTANG PPH 21',
                 'account_type'        => 'Liability',
                 'account_class'       => 'Current - Tax',
                 'financial_statement' => 'Balance Sheet',
@@ -444,13 +446,13 @@ class TreasuryService
         }
 
         return $this->resolveCoa(
-            ['2134', '2133'],
-            ['Hutang kepada Karyawan', 'Biaya Lainnya Terutang'],
+            ['201.404', '201.401', '2134', '2133'],
+            ['HUTANG BIAYA LAIN', 'Hutang kepada Karyawan', 'Biaya Lainnya Terutang'],
             [
-                'kode_akun'           => '2134',
-                'nama_akun'           => 'Hutang kepada Karyawan',
+                'kode_akun'           => '201.404',
+                'nama_akun'           => 'HUTANG BIAYA LAIN',
                 'account_type'        => 'Liability',
-                'account_class'       => 'CURRENT LIABILITY',
+                'account_class'       => 'Current Liability',
                 'financial_statement' => 'Balance Sheet',
                 'normal_balance'      => 'Credit',
             ]
@@ -461,13 +463,13 @@ class TreasuryService
     {
         if ($tipeTransaksi === 'KAS_MASUK') {
             return $this->resolveCoa(
-                ['4540', '3100', '1112'],
-                ['Pendapatan Lain-lain', 'Modal Awal Pemilik', 'Bank BCA'],
+                ['403.201', '301.001', '101.101', '4540', '3100'],
+                ['PENDAPATAN JASA LAIN', 'MODAL SAHAM', 'Pendapatan Lain-lain'],
                 [
-                    'kode_akun'           => '4540',
-                    'nama_akun'           => 'Pendapatan Lain-lain',
+                    'kode_akun'           => '403.201',
+                    'nama_akun'           => 'PENDAPATAN JASA LAIN',
                     'account_type'        => 'Revenue',
-                    'account_class'       => 'Revenue - Other',
+                    'account_class'       => 'Other Revenue',
                     'financial_statement' => 'Income Statement',
                     'normal_balance'      => 'Credit',
                 ]
@@ -475,13 +477,13 @@ class TreasuryService
         }
 
         return $this->resolveCoa(
-            ['6610', '6206', '1112'],
-            ['Biaya Miscellaneous', 'Alat Tulis Kantor', 'Beban Lain-lain'],
+            ['602.502', '602.211', '6610', '6206'],
+            ['BEBAN ADM UMUM DAN LAINNYA', 'BIAYA ALAT TULIS KANTOR', 'Beban Lain-lain'],
             [
-                'kode_akun'           => '6610',
-                'nama_akun'           => 'Biaya Miscellaneous',
+                'kode_akun'           => '602.502',
+                'nama_akun'           => 'BEBAN ADM UMUM DAN LAINNYA',
                 'account_type'        => 'Expense',
-                'account_class'       => 'Expense - Other',
+                'account_class'       => 'Operating Expense - General',
                 'financial_statement' => 'Income Statement',
                 'normal_balance'      => 'Debit',
             ]
@@ -1651,8 +1653,8 @@ class TreasuryService
 
         if (! $bebanCoa) {
             $bebanCoa = $this->resolveCoa(
-                ['5201', '5200', '6301'],
-                ['Gaji Produksi', 'Tenaga Kerja Langsung', 'Gaji Karyawan Umum']
+                ['502.201', '602.002', '602.001', '5201', '5200', '6301'],
+                ['BIAYA TENAGA KERJA LANGSUNG', 'GAJI KARYAWAN BORONGAN', 'Gaji Produksi', 'Tenaga Kerja Langsung']
             );
         }
 

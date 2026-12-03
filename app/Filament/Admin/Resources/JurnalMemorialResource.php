@@ -35,7 +35,13 @@ class JurnalMemorialResource extends Resource
 
     public static function form(Form $form): Form
     {
-        $coaOptions = fn () => MasterCOA::orderBy('kode_akun')
+        $coaOptions = fn () => MasterCOA::where('status', 'aktif')
+            ->where(function ($p) {
+                $p->where('posting', 'Yes')
+                    ->orWhereNull('posting')
+                    ->orWhere('posting', '');
+            })
+            ->orderBy('kode_akun')
             ->get()
             ->mapWithKeys(fn (MasterCOA $coa) => [
                 $coa->id => trim((string) $coa->kode_akun) . ' - ' . $coa->nama_akun,
@@ -143,6 +149,7 @@ class JurnalMemorialResource extends Resource
                                             ->options($coaOptions)
                                             ->searchable()
                                             ->preload()
+                                            ->optionsLimit(500)
                                             ->required()
                                             ->columnSpan(5),
 

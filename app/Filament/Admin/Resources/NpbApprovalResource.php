@@ -236,7 +236,9 @@ class NpbApprovalResource extends Resource
                                 ->label('Rekening Bank / Kas Tujuan (Opsional)')
                                 ->placeholder('Pilih manual jika perlu (tidak otomatis memposting ke COA Bank)')
                                 ->options(fn () => MasterCOA::where(function ($q) {
-                                    $q->where('kode_akun', 'like', '111%')
+                                    $q->where('kode_akun', 'like', '101.0%')
+                                        ->orWhere('kode_akun', 'like', '101.1%')
+                                        ->orWhere('kode_akun', 'like', '111%')
                                         ->orWhere('account_class', 'like', '%Bank%')
                                         ->orWhere('account_class', 'like', '%Cash%');
                                 })->orderBy('kode_akun')->get()->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])->toArray())

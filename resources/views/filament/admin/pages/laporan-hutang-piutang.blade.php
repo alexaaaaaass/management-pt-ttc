@@ -362,7 +362,7 @@
             <div class="ttc-kpi-card" style="border-left-color: #e11d48;">
                 <div class="ttc-kpi-label">Pinjaman ke PT Indigama / Relasi</div>
                 <div class="ttc-kpi-value" style="color: #e11d48;">{{ $fmt($data['total_pinjaman']) }}</div>
-                <div class="ttc-kpi-sub">{{ count($data['pinjaman_ledger_rows']) }} transaksi non-kas &amp; cicilan (Akun 214x / 22xx)</div>
+                <div class="ttc-kpi-sub">{{ count($data['pinjaman_ledger_rows']) }} transaksi non-kas &amp; cicilan (Akun 201.105 / 202.xxx)</div>
             </div>
 
             <div class="ttc-kpi-card" style="border-left-color: #ea580c;">
@@ -374,7 +374,7 @@
             <div class="ttc-kpi-card" style="border-left-color: #059669;">
                 <div class="ttc-kpi-label">Total Piutang Buku Besar</div>
                 <div class="ttc-kpi-value" style="color: #059669;">{{ $fmt($data['total_piutang_ledger']) }}</div>
-                <div class="ttc-kpi-sub">Piutang Usaha (112x) &amp; Piutang Karyawan / Kasbon (1131)</div>
+                <div class="ttc-kpi-sub">Piutang Usaha (101.2xx) &amp; Kasbon Karyawan (602.101)</div>
             </div>
 
             <div class="ttc-kpi-card" style="border-left-color: #2563eb;">
@@ -400,7 +400,7 @@
         <div class="ttc-card">
             <div class="ttc-section-head">
                 <div>
-                    <div class="ttc-section-title">1. Kartu Pinjaman ke PT Indigama &amp; Pihak Berelasi (Akun 214x &amp; 22xx)</div>
+                    <div class="ttc-section-title">1. Kartu Pinjaman ke PT Indigama &amp; Pihak Berelasi (Akun 201.105 &amp; 202.xxx)</div>
                     <div class="ttc-section-desc">Pencatatan talangan/pembayaran langsung oleh PT Indigama yang tidak keluar dari rekening Bank PT TTC (dicatat melalui Jurnal Memorial non-kas).</div>
                 </div>
                 <span class="ttc-pill-badge" style="background: #ffe4e6; color: #be123c;">
@@ -410,8 +410,8 @@
 
             <div class="ttc-info-box">
                 <strong>Alur Pencatatan Pinjaman PT Indigama:</strong>
-                (1) Saat PT Indigama menalangi pembelian aset/biaya (tidak lewat rekening PT TTC), input di <strong>Finance → Jurnal Memorial</strong>: <em>Debit Aset/Biaya</em> ↔ <em>Kredit 2144 Pinjaman / Hutang ke PT Indigama</em>.
-                (2) Saat PT TTC mencicil/melunasi dari rekening BRI/BCA, input di <strong>Finance → Transaksi Bank (Bank Keluar)</strong> dengan akun lawan <em>2144 Pinjaman / Hutang ke PT Indigama</em> — sisa pinjaman otomatis berkurang.
+                (1) Saat PT Indigama menalangi pembelian aset/biaya (tidak lewat rekening PT TTC), input di <strong>Finance → Jurnal Memorial</strong>: <em>Debit Aset/Biaya</em> ↔ <em>Kredit 201.105 Pinjaman / Hutang ke PT Indigama</em>.
+                (2) Saat PT TTC mencicil/melunasi dari rekening BRI/BCA, input di <strong>Finance → Transaksi Bank (Bank Keluar)</strong> dengan akun lawan <em>201.105 Pinjaman / Hutang ke PT Indigama</em> — sisa pinjaman otomatis berkurang.
             </div>
 
             <div class="ttc-table-wrap">
@@ -474,7 +474,7 @@
                                     <td style="text-align: center; font-weight: 600;">{{ $row['tanggal'] }}</td>
                                     <td style="font-weight: 700; color: #3b82f6;">{{ $row['reference_no'] }}</td>
                                     <td style="text-align: center;">
-                                        <span class="ttc-pill-badge" style="background: #f3e8ff; color: #6b21a8;">{{ $row['ref_label'] }}</span>
+                                        <span class="ttc-pill-badge" style="background: {{ $row['ref_bg'] ?? '#f3e8ff' }}; color: {{ $row['ref_fg'] ?? '#6b21a8' }};">{{ $row['ref_label'] }}</span>
                                     </td>
                                     <td>{{ $row['remarks'] }}</td>
                                     <td style="text-align: right; font-weight: 700; color: #be123c;">{{ $row['tambah_hutang'] > 0 ? $fmt($row['tambah_hutang']) : '-' }}</td>
@@ -500,7 +500,7 @@
         <div class="ttc-card">
             <div class="ttc-section-head">
                 <div>
-                    <div class="ttc-section-title">2. Utang Usaha Supplier, Pajak &amp; Biaya Terutang (Akun 211x, 212x, 213x, 215x)</div>
+                    <div class="ttc-section-title">2. Utang Usaha Supplier, Pajak &amp; Biaya Terutang (Akun 201.xxx)</div>
                     <div class="ttc-section-desc">Kewajiban operasional jangka pendek di luar pinjaman PT Indigama.</div>
                 </div>
                 <span class="ttc-pill-badge" style="background: #ffedd5; color: #c2410c;">
@@ -550,8 +550,8 @@
         <div class="ttc-card">
             <div class="ttc-section-head">
                 <div>
-                    <div class="ttc-section-title">3. Kartu Piutang Usaha &amp; Piutang Karyawan / Kasbon (Akun 112x &amp; 113x)</div>
-                    <div class="ttc-section-desc">Piutang resmi yang tercatat pada Buku Besar (COA 112x Piutang Customer &amp; 1131 Piutang/Kasbon Karyawan).</div>
+                    <div class="ttc-section-title">3. Kartu Piutang Usaha &amp; Kasbon Karyawan (Akun 101.2xx &amp; 602.101)</div>
+                    <div class="ttc-section-desc">Piutang resmi yang tercatat pada Buku Besar (COA 101.2xx Piutang Usaha &amp; 602.101 Kasbon Karyawan).</div>
                 </div>
                 <span class="ttc-pill-badge" style="background: #dcfce7; color: #15803d;">
                     Total Piutang: {{ $fmt($data['total_piutang_ledger']) }}
@@ -692,7 +692,7 @@
                         @endforeach
                         @foreach($data['open_employee_loans'] ?? [] as $loan)
                             <tr>
-                                <td><span class="ttc-pill-badge" style="background: #f3e8ff; color: #6b21a8;">KASBON HRD (1131)</span></td>
+                                <td><span class="ttc-pill-badge" style="background: #f3e8ff; color: #6b21a8;">KASBON HRD (602.101)</span></td>
                                 <td style="font-weight: 700; color: #7c3aed;">{{ $loan['nomor_bukti'] }}</td>
                                 <td style="font-weight: 600;">{{ $loan['karyawan'] }} (Cicilan: {{ $fmt0($loan['cicilan']) }}/bln)</td>
                                 <td style="text-align: center;">{{ $loan['tanggal'] }}</td>

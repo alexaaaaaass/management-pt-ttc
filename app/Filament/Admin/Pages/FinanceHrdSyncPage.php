@@ -33,7 +33,12 @@ class FinanceHrdSyncPage extends Page
 
     public static function getNavigationBadge(): ?string
     {
-        $unpaid = Gaji::whereIn('status', ['Draft', 'Approved'])->count();
+        $unpaid = \Illuminate\Support\Facades\Cache::remember(
+            'nav_badge_finance_hrd_unpaid',
+            30,
+            fn () => Gaji::whereIn('status', ['Draft', 'Approved'])->count()
+        );
+
         return $unpaid > 0 ? (string) $unpaid : null;
     }
 
@@ -62,10 +67,13 @@ class FinanceHrdSyncPage extends Page
     protected static function getCashBankOptions(): array
     {
         return MasterCOA::where(function ($q) {
-            $q->where('kode_akun', 'like', '111%')
+            $q->where('kode_akun', 'like', '101.0%')
+                ->orWhere('kode_akun', 'like', '101.1%')
+                ->orWhere('kode_akun', 'like', '111%')
                 ->orWhere('account_class', 'like', '%Bank%')
                 ->orWhere('account_class', 'like', '%Cash%');
         })
+            ->where('status', 'aktif')
             ->orderBy('kode_akun')
             ->get()
             ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
@@ -125,10 +133,10 @@ class FinanceHrdSyncPage extends Page
                 ->icon('heroicon-o-banknotes')
                 ->color('success')
                 ->modalHeading('Pembayaran & Posting Jurnal Multi-Line PSAK Massal')
-                ->modalDescription('Membayar seluruh slip gaji periode terpilih sekaligus membentuk jurnal seimbang: DEBIT Beban Gaji (per Cost Center) + BPJS Perusahaan (6502) vs KREDIT Bank (THP) + Piutang Karyawan (1131) + BPJS Terutang (2133).')
+                ->modalDescription('Membayar seluruh slip gaji periode terpilih sekaligus membentuk jurnal seimbang: DEBIT Beban Gaji (per Cost Center) + BPJS Perusahaan (602.006) vs KREDIT Bank (THP) + Kasbon Karyawan (602.101) + Hutang Biaya/BPJS (201.404).')
                 ->form([
                     Forms\Components\Select::make('account_kas_id')
-                        ->label('Rekening Kas / Bank Pembayar (111x)')
+                        ->label('Rekening Kas / Bank Pembayar (101.xxx)')
                         ->options(fn () => self::getCashBankOptions())
                         ->default(fn () => HrPayrollSetting::first()?->default_account_kas_id)
                         ->searchable()
@@ -145,7 +153,7 @@ class FinanceHrdSyncPage extends Page
 
                     Forms\Components\Toggle::make('post_to_ledger')
                         ->label('Posting Jurnal Multi-Line ke Buku Besar (GL)')
-                        ->helperText('Aktifkan untuk mencatat otomatis Beban Gaji, BPJS PT, Kasbon (1131), dan BPJS Terutang (2133). Matikan jika pembayaran sudah diimpor lewat mutasi bank agar kas tidak dobel.')
+                        ->helperText('Aktifkan untuk mencatat otomatis Beban Gaji, BPJS PT, Kasbon (602.101), dan BPJS Terutang (201.404). Matikan jika pembayaran sudah diimpor lewat mutasi bank agar kas tidak dobel.')
                         ->default(true),
 
                     Forms\Components\Toggle::make('include_borongan')
@@ -178,7 +186,7 @@ class FinanceHrdSyncPage extends Page
                 ->icon('heroicon-o-shield-check')
                 ->color('warning')
                 ->modalHeading('Catat Penyetoran Iuran BPJS Ketenagakerjaan & Kesehatan')
-                ->modalDescription('Membentuk jurnal penyetoran: DEBIT Kewajiban BPJS Terutang (2133) / KREDIT Kas atau Bank (111x).')
+                ->modalDescription('Membentuk jurnal penyetoran: DEBIT Kewajiban BPJS Terutang (201.404) / KREDIT Kas atau Bank (101.xxx).')
                 ->form([
                     Forms\Components\TextInput::make('nominal')
                         ->label('Nominal Disetorkan ke BPJS (Rp)')
@@ -188,7 +196,7 @@ class FinanceHrdSyncPage extends Page
                         ->required(),
 
                     Forms\Components\Select::make('account_kas_id')
-                        ->label('Rekening Bank / Kas Pembayar (111x)')
+                        ->label('Rekening Bank / Kas Pembayar (101.xxx)')
                         ->options(fn () => self::getCashBankOptions())
                         ->default(fn () => HrPayrollSetting::first()?->default_account_kas_id)
                         ->searchable()
@@ -215,7 +223,7 @@ class FinanceHrdSyncPage extends Page
                         );
                         Notification::make()
                             ->title('Penyetoran BPJS Tercatat di Buku Besar!')
-                            ->body('DEBIT 2133 BPJS Terutang / KREDIT Bank sebesar Rp ' . number_format($nom, 0, ',', '.'))
+                            ->body('DEBIT 201.404 Hutang Biaya/BPJS / KREDIT Bank sebesar Rp ' . number_format($nom, 0, ',', '.'))
                             ->success()
                             ->send();
                     } catch (\Throwable $e) {

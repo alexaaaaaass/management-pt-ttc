@@ -65,22 +65,52 @@ class CoaLedgerResource extends Resource
 
                 Tables\Columns\TextColumn::make('reference_type')
                     ->label('Sumber Transaksi')
-                    ->formatStateUsing(fn ($state) => match ($state) {
-                        'TRANS_KAS' => 'Kas Masuk/Keluar',
-                        'TRANS_BANK' => 'Bank Masuk/Keluar',
-                        'OPERASIONAL_PAY' => 'Operasional Keluar',
-                        'INVOICE' => 'Invoice Penjualan',
-                        'INV_PAYMENT' => 'Pembayaran Bon/Cicilan',
-                        'PO_BILLING' => 'Billing of PO',
-                        'PO_BILL_PAY' => 'Payment Order',
-                        'PAYROLL' => 'Payroll / Gaji',
-                        'PINJAMAN_CAIR' => 'Pencairan Kasbon HRD',
-                        'PINJAMAN_BAYAR' => 'Pelunasan Kasbon HRD',
-                        'BPJS_REMITTANCE' => 'Setoran BPJS',
-                        'NPB_DISBURSEMENT' => 'Pencairan NPB (Modal/Pinjaman)',
-                        'NPB_SETTLEMENT' => 'Realisasi LPJ NPB',
-                        'JOURNAL_MEMORIAL' => 'Memorial',
-                        default => $state ?: '-',
+                    ->formatStateUsing(function ($state, CoaMovement $record) {
+                        static $bankTypes = null;
+                        static $kasTypes = null;
+                        if ($state === 'TRANS_BANK') {
+                            $bankTypes ??= \App\Models\TransKasBank::pluck('tipe_transaksi', 'id')->all();
+                            $tipe = $bankTypes[$record->reference_id] ?? null;
+                            if ($tipe === 'BANK_MASUK') return 'Bank Masuk';
+                            if ($tipe === 'BANK_KELUAR') return 'Bank Keluar';
+                            return 'Transaksi Bank';
+                        }
+                        if ($state === 'TRANS_KAS') {
+                            $kasTypes ??= \App\Models\TransKas::pluck('tipe_transaksi', 'id')->all();
+                            $tipe = $kasTypes[$record->reference_id] ?? null;
+                            if ($tipe === 'KAS_MASUK') return 'Kas Masuk';
+                            if ($tipe === 'KAS_KELUAR') return 'Kas Keluar';
+                            return 'Transaksi Kas';
+                        }
+
+                        return match ($state) {
+                            'OPERASIONAL_PAY' => 'Operasional Keluar',
+                            'INVOICE' => 'Invoice Penjualan',
+                            'INV_PAYMENT' => 'Pembayaran Bon/Cicilan',
+                            'PO_BILLING' => 'Billing of PO',
+                            'PO_BILL_PAY' => 'Payment Order',
+                            'PAYROLL' => 'Payroll / Gaji',
+                            'PINJAMAN_CAIR' => 'Pencairan Kasbon HRD',
+                            'PINJAMAN_BAYAR' => 'Pelunasan Kasbon HRD',
+                            'BPJS_REMITTANCE' => 'Setoran BPJS',
+                            'NPB_DISBURSEMENT' => 'Pencairan NPB (Modal/Pinjaman)',
+                            'NPB_SETTLEMENT' => 'Realisasi LPJ NPB',
+                            'JOURNAL_MEMORIAL' => 'Memorial',
+                            default => $state ?: '-',
+                        };
+                    })
+                    ->color(function ($state, CoaMovement $record) {
+                        static $bankTypes = null;
+                        static $kasTypes = null;
+                        if ($state === 'TRANS_BANK') {
+                            $bankTypes ??= \App\Models\TransKasBank::pluck('tipe_transaksi', 'id')->all();
+                            return ($bankTypes[$record->reference_id] ?? null) === 'BANK_MASUK' ? 'success' : 'danger';
+                        }
+                        if ($state === 'TRANS_KAS') {
+                            $kasTypes ??= \App\Models\TransKas::pluck('tipe_transaksi', 'id')->all();
+                            return ($kasTypes[$record->reference_id] ?? null) === 'KAS_MASUK' ? 'success' : 'warning';
+                        }
+                        return 'primary';
                     })
                     ->badge(),
 
@@ -112,6 +142,10 @@ class CoaLedgerResource extends Resource
 Tables\Columns\TextColumn::make('balance_after')
     ->label('Saldo Berjalan')
     ->state(function ($record) {
+        if ($record->balance_after !== null) {
+            return (float) $record->balance_after;
+        }
+
         $saldoAwal = (float) ($record->coa?->saldo_debit ?? 0)
             - (float) ($record->coa?->saldo_kredit ?? 0);
 

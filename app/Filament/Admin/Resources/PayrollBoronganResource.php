@@ -45,10 +45,13 @@ class PayrollBoronganResource extends Resource
     protected static function getCashBankOptions(): array
     {
         return MasterCOA::where(function ($q) {
-            $q->where('kode_akun', 'like', '111%')
+            $q->where('kode_akun', 'like', '101.0%')
+                ->orWhere('kode_akun', 'like', '101.1%')
+                ->orWhere('kode_akun', 'like', '111%')
                 ->orWhere('account_class', 'like', '%Bank%')
                 ->orWhere('account_class', 'like', '%Cash%');
         })
+            ->where('status', 'aktif')
             ->orderBy('kode_akun')
             ->get()
             ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
@@ -116,12 +119,12 @@ class PayrollBoronganResource extends Resource
                     ]),
                     Grid::make(2)->schema([
                         Select::make('account_kas_id')
-                            ->label('Akun Kas / Bank Pembayar (111x)')
+                            ->label('Akun Kas / Bank Pembayar (101.xxx)')
                             ->options(fn () => self::getCashBankOptions())
                             ->searchable()
                             ->placeholder('Pilih Kas/Bank jika dibayarkan'),
                         Toggle::make('post_to_ledger')
-                            ->label('Auto-Posting ke Buku Besar saat Paid (COA 5201)')
+                            ->label('Auto-Posting ke Buku Besar saat Paid (COA 502.201)')
                             ->helperText('Matikan jika pembayaran borongan sudah/akan dicatat di Transaksi Kas/Bank atau NPB.')
                             ->default(false),
                     ]),
@@ -349,7 +352,7 @@ class PayrollBoronganResource extends Resource
                         ->visible(fn (PayrollBorongan $r) => $r->status !== 'Paid')
                         ->form([
                             Select::make('account_kas_id')
-                                ->label('Akun Kas / Bank Pembayar (111x)')
+                                ->label('Akun Kas / Bank Pembayar (101.xxx)')
                                 ->options(fn () => self::getCashBankOptions())
                                 ->searchable()
                                 ->required(),
@@ -359,7 +362,7 @@ class PayrollBoronganResource extends Resource
                                 ->default('Tunai')
                                 ->required(),
                             Toggle::make('post_to_ledger')
-                                ->label('Auto-Posting ke Buku Besar (COA 5201)')
+                                ->label('Auto-Posting ke Buku Besar (COA 502.201)')
                                 ->default(false),
                         ])
                         ->action(function (PayrollBorongan $record, array $data) {

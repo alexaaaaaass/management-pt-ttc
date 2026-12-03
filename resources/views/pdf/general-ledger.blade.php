@@ -74,7 +74,15 @@
         table.gl-table {
             width: 100%;
             table-layout: fixed;
-            border-collapse: collapse;
+            border-collapse: separate;
+            border-spacing: 0;
+            border-left: 1px solid #cbd5e1;
+            margin-bottom: 0;
+        }
+        table.gl-table.gl-first {
+            border-top: 1px solid #1e3a8a;
+        }
+        table.gl-table.gl-last {
             margin-bottom: 10px;
         }
         table.gl-table th {
@@ -83,12 +91,14 @@
             padding: 5px 4px;
             font-size: 8px;
             text-transform: uppercase;
-            border: 1px solid #1e3a8a;
+            border-right: 1px solid #1e3a8a;
+            border-bottom: 1px solid #1e3a8a;
             font-weight: bold;
         }
         table.gl-table td {
-            padding: 4px 4px;
-            border: 1px solid #cbd5e1;
+            padding: 3.5px 4px;
+            border-right: 1px solid #cbd5e1;
+            border-bottom: 1px solid #cbd5e1;
             font-size: 8px;
             vertical-align: top;
             word-wrap: break-word;
@@ -99,7 +109,9 @@
         table.gl-table tfoot td {
             background-color: #e2e8f0;
             font-weight: bold;
-            border: 1px solid #64748b;
+            border-right: 1px solid #64748b;
+            border-bottom: 1px solid #64748b;
+            border-top: 1px solid #64748b;
             font-size: 8.5px;
             padding: 5px 4px;
         }
@@ -113,6 +125,17 @@
             font-weight: bold;
             color: #1e40af;
         }
+        .badge-masuk {
+            font-size: 7.5px;
+            font-weight: bold;
+            color: #15803d;
+        }
+        .badge-keluar {
+            font-size: 7.5px;
+            font-weight: bold;
+            color: #b91c1c;
+        }
+        .text-ref { color: #2563eb; font-weight: bold; }
         .text-right { text-align: right; }
         .text-center { text-align: center; }
         .text-bold { font-weight: bold; }
@@ -120,6 +143,13 @@
         .text-kredit { color: #6d28d9; font-weight: bold; }
         .text-saldo { color: #047857; font-weight: bold; }
         .nowrap { white-space: nowrap; }
+        .c-no { width: 3%; }
+        .c-tgl { width: 7%; }
+        .c-coa { width: 19%; }
+        .c-src { width: 12%; }
+        .c-ref { width: 12%; }
+        .c-ket { width: 23%; }
+        .c-num { width: 8%; }
 
         .footer-note {
             width: 100%;
@@ -157,7 +187,7 @@
                         | Akun: <strong>Semua Akun COA</strong>
                     @endif
                     @if(!empty($data['selected_ref_type']))
-                        | Modul: <strong>{{ $data['selected_ref_type'] }}</strong>
+                        | Sumber: <strong>{{ $data['selected_ref_label'] ?? $data['selected_ref_type'] }}</strong>
                     @endif
                     @if(!empty($data['search_query']))
                         | Cari: <strong>"{{ $data['search_query'] }}"</strong>
@@ -200,65 +230,76 @@
         </tr>
     </table>
 
-    <table class="gl-table">
-        <thead>
-            <tr>
-                <th style="width: 3%; text-align: center;">No</th>
-                <th style="width: 7%; text-align: center;">Tanggal</th>
-                <th style="width: 19%; text-align: left;">Kode &amp; Nama Akun COA</th>
-                <th style="width: 12%; text-align: center;">Sumber Transaksi</th>
-                <th style="width: 12%; text-align: left;">No. Referensi</th>
-                <th style="width: 23%; text-align: left;">Keterangan / Uraian Transaksi</th>
-                <th style="width: 8%; text-align: right;">Debit (Rp)</th>
-                <th style="width: 8%; text-align: right;">Kredit (Rp)</th>
-                <th style="width: 8%; text-align: right;">Saldo Berjalan</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse($data['rows'] as $idx => $row)
-                <tr class="{{ $idx % 2 === 1 ? 'row-even' : '' }}">
-                    <td class="text-center nowrap">{{ $idx + 1 }}</td>
-                    <td class="text-center nowrap">{{ $row['tanggal'] }}</td>
-                    <td>
-                        <span class="code-pill">{{ $row['kode_akun'] }}</span>
-                        <span>{{ $row['nama_akun'] }}</span>
-                    </td>
-                    <td class="text-center badge-ref">{{ $row['ref_label'] }}</td>
-                    <td class="nowrap text-bold" style="color: #2563eb;">{{ $row['reference_no'] }}</td>
-                    <td>{{ $row['remarks'] }}</td>
-                    <td class="text-right nowrap {{ $row['debit'] > 0 ? 'text-debit' : '' }}">
-                        {{ $row['debit'] > 0 ? $fmt($row['debit']) : '-' }}
-                    </td>
-                    <td class="text-right nowrap {{ $row['kredit'] > 0 ? 'text-kredit' : '' }}">
-                        {{ $row['kredit'] > 0 ? $fmt($row['kredit']) : '-' }}
-                    </td>
-                    <td class="text-right nowrap text-saldo">
-                        {{ $fmt($row['running_balance']) }}
-                    </td>
-                </tr>
-            @empty
-                <tr>
-                    <td colspan="9" class="text-center" style="padding: 15px; color: #64748b;">
-                        Tidak ada data transaksi jurnal umum pada periode ini.
-                    </td>
-                </tr>
-            @endforelse
-        </tbody>
-        <tfoot>
-            <tr>
-                <td colspan="6" style="text-align: left;">TOTAL MUTASI JURNAL ({{ number_format($data['total_rows'], 0, ',', '.') }} BARIS)</td>
-                <td class="text-right text-debit">{{ $fmt($data['total_debit']) }}</td>
-                <td class="text-right text-kredit">{{ $fmt($data['total_kredit']) }}</td>
-                <td class="text-right text-saldo">
-                    @if(!empty($data['selected_account']))
-                        Netto: {{ $fmt($data['filtered_net'] ?? 0) }}
-                    @else
-                        {{ $data['is_balanced'] ? 'BALANCE' : 'SELISIH' }}
-                    @endif
-                </td>
-            </tr>
-        </tfoot>
-    </table>
+    @php
+        $rowChunks = array_chunk($data['rows'] ?? [], 40, true);
+        if (empty($rowChunks)) {
+            $rowChunks = [[]];
+        }
+        $lastChunkIdx = count($rowChunks) - 1;
+    @endphp
+
+    @foreach($rowChunks as $chunkIdx => $chunkRows)
+        <table class="gl-table {{ $chunkIdx === 0 ? 'gl-first' : '' }} {{ $chunkIdx === $lastChunkIdx ? 'gl-last' : '' }}">
+            @if($chunkIdx === 0)
+                <thead>
+                    <tr>
+                        <th class="c-no text-center">No</th>
+                        <th class="c-tgl text-center">Tanggal</th>
+                        <th class="c-coa" style="text-align: left;">Kode &amp; Nama Akun COA</th>
+                        <th class="c-src text-center">Sumber Transaksi</th>
+                        <th class="c-ref" style="text-align: left;">No. Referensi</th>
+                        <th class="c-ket" style="text-align: left;">Keterangan / Uraian Transaksi</th>
+                        <th class="c-num text-right">Debit (Rp)</th>
+                        <th class="c-num text-right">Kredit (Rp)</th>
+                        <th class="c-num text-right">Saldo Berjalan</th>
+                    </tr>
+                </thead>
+            @endif
+            <tbody>
+                @forelse($chunkRows as $idx => $row)
+                    <tr class="{{ $idx % 2 === 1 ? 'row-even' : '' }}">
+                        <td class="c-no text-center nowrap">{{ $idx + 1 }}</td>
+                        <td class="c-tgl text-center nowrap">{{ $row['tanggal'] }}</td>
+                        <td class="c-coa"><b class="code-pill">{{ $row['kode_akun'] }}</b> {{ $row['nama_akun'] }}</td>
+                        <td class="c-src text-center {{ $row['ref_pdf_class'] ?? 'badge-ref' }}">{{ $row['ref_label'] }}</td>
+                        <td class="c-ref nowrap text-ref">{{ $row['reference_no'] }}</td>
+                        <td class="c-ket">{{ $row['remarks'] }}</td>
+                        <td class="c-num text-right nowrap {{ $row['debit'] > 0 ? 'text-debit' : '' }}">{{ $row['debit'] > 0 ? $fmt($row['debit']) : '-' }}</td>
+                        <td class="c-num text-right nowrap {{ $row['kredit'] > 0 ? 'text-kredit' : '' }}">{{ $row['kredit'] > 0 ? $fmt($row['kredit']) : '-' }}</td>
+                        <td class="c-num text-right nowrap text-saldo">{{ $fmt($row['running_balance']) }}</td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="9" class="text-center" style="padding: 15px; color: #64748b;">
+                            Tidak ada data transaksi jurnal umum pada periode ini.
+                        </td>
+                    </tr>
+                @endforelse
+            </tbody>
+            @if($chunkIdx === $lastChunkIdx)
+                <tfoot>
+                    <tr>
+                        <td colspan="6" style="text-align: left;">TOTAL MUTASI JURNAL ({{ number_format($data['total_rows'], 0, ',', '.') }} BARIS)</td>
+                        <td class="text-right text-debit">{{ $fmt($data['total_debit']) }}</td>
+                        <td class="text-right text-kredit">{{ $fmt($data['total_kredit']) }}</td>
+                        <td class="text-right text-saldo">
+                            @if(!empty($data['selected_account']))
+                                Netto: {{ $fmt($data['filtered_net'] ?? 0) }}
+                            @else
+                                {{ $data['is_balanced'] ? 'BALANCE' : 'SELISIH' }}
+                            @endif
+                        </td>
+                    </tr>
+                </tfoot>
+            @endif
+        </table>
+    @endforeach
+
+    {{-- Posisi Sisa Saldo Setiap Rekening Kas & Bank (Di Paling Bawah Laporan) --}}
+    @include('pdf.partials.bank-balances-summary', [
+        'bankSummary'    => $data['cash_bank_summary'] ?? null,
+        'highlightCoaId' => $data['selected_account']->id ?? null,
+    ])
 
     <table class="footer-note">
         <tr>

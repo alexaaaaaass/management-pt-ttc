@@ -54,10 +54,13 @@ class GajiResource extends Resource
     protected static function getCashBankOptions(): array
     {
         return MasterCOA::where(function ($q) {
-            $q->where('kode_akun', 'like', '111%')
+            $q->where('kode_akun', 'like', '101.0%')
+                ->orWhere('kode_akun', 'like', '101.1%')
+                ->orWhere('kode_akun', 'like', '111%')
                 ->orWhere('account_class', 'like', '%Bank%')
                 ->orWhere('account_class', 'like', '%Cash%');
         })
+            ->where('status', 'aktif')
             ->orderBy('kode_akun')
             ->get()
             ->mapWithKeys(fn ($coa) => [$coa->id => trim((string) $coa->kode_akun) . ' - ' . $coa->nama_akun])
@@ -264,7 +267,7 @@ class GajiResource extends Resource
                                 TextInput::make('potongan_kehadiran')->label('Potongan Alpha / Telat')->prefix('Rp')->currencyMask(0)->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, callable $get, callable $set) => self::recalculateTotals($get, $set)),
                                 TextInput::make('potongan_pinjaman')->label('Cicilan Pinjaman (Auto-Catat saat Paid)')->prefix('Rp')->currencyMask(0)->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, callable $get, callable $set) => self::recalculateTotals($get, $set)),
                                 TextInput::make('potongan_bpjs')->label('Potongan BPJS Karyawan (2%)')->prefix('Rp')->currencyMask(0)->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, callable $get, callable $set) => self::recalculateTotals($get, $set)),
-                                TextInput::make('bpjs_perusahaan')->label('Kontribusi BPJS PT (3,7% — Non-Potong THP)')->prefix('Rp')->currencyMask(0)->default(0)->helperText('Masuk Beban 6502 & BPJS Terutang 2133 saat diposting ke GL.'),
+                                TextInput::make('bpjs_perusahaan')->label('Kontribusi BPJS PT (3,7% — Non-Potong THP)')->prefix('Rp')->currencyMask(0)->default(0)->helperText('Masuk Beban 602.006 & Hutang Biaya/BPJS 201.404 saat diposting ke GL.'),
                                 TextInput::make('potongan_pph21')->label('Potongan PPh 21')->prefix('Rp')->currencyMask(0)->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, callable $get, callable $set) => self::recalculateTotals($get, $set)),
                                 TextInput::make('potongan_lain')->label('Potongan Lain-lain')->prefix('Rp')->currencyMask(0)->default(0)->live(onBlur: true)->afterStateUpdated(fn ($state, callable $get, callable $set) => self::recalculateTotals($get, $set)),
                             ]),
@@ -500,7 +503,7 @@ class GajiResource extends Resource
                     ->color('success')
                     ->form([
                         Select::make('account_kas_id')
-                            ->label('Akun Kas / Bank Pembayar (111x)')
+                            ->label('Akun Kas / Bank Pembayar (101.xxx)')
                             ->options(fn () => self::getCashBankOptions())
                             ->default(fn () => HrPayrollSetting::first()?->default_account_kas_id)
                             ->searchable()
@@ -512,7 +515,7 @@ class GajiResource extends Resource
                             ->required(),
                         Toggle::make('post_to_ledger')
                             ->label('Auto-Posting Jurnal Multi-Line PSAK ke Buku Besar')
-                            ->helperText('Otomatis jurnal Beban Gaji + BPJS PT vs Bank + Kasbon (1131) + BPJS Terutang (2133).')
+                            ->helperText('Otomatis jurnal Beban Gaji + BPJS PT vs Bank + Kasbon (602.101) + BPJS Terutang (201.404).')
                             ->default(true),
                     ])
                     ->action(function (Collection $records, array $data) {

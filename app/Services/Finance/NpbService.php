@@ -66,15 +66,15 @@ class NpbService
         $end = $asOfDate ? Carbon::parse($asOfDate)->toDateString() : now()->toDateString();
 
         $presets = [
-            ['code' => '1114', 'label' => 'BRI Giro'],
-            ['code' => '1111', 'label' => 'BRI Tabungan'],
-            ['code' => '1112', 'label' => 'BCA Giro'],
-            ['code' => null,   'label' => 'BCA Priska'],
-            ['code' => '1116', 'label' => 'Petty Cash Juan'],
-            ['code' => null,   'label' => 'Petty Cash Yaul'],
+            ['code' => '101.103', 'label' => 'BRI Giro'],
+            ['code' => '101.102', 'label' => 'BRI Tabungan (PT)'],
+            ['code' => '101.101', 'label' => 'BCA Giro (PT)'],
+            ['code' => '101.002', 'label' => 'BCA Non-PPN'],
+            ['code' => '101.001', 'label' => 'Kas Kecil / Petty Cash'],
+            ['code' => null,      'label' => 'Petty Cash Cadangan'],
         ];
 
-        $coasByCode = MasterCOA::whereIn('kode_akun', ['1111', '1112', '1113', '1114', '1116'])
+        $coasByCode = MasterCOA::whereIn('kode_akun', ['101.001', '101.002', '101.003', '101.101', '101.102', '101.103', '101.104', '1111', '1112', '1113', '1114', '1116'])
             ->get()
             ->keyBy(fn ($c) => trim((string) $c->kode_akun));
 
@@ -117,21 +117,21 @@ class NpbService
      */
     public function getDefaultMonthlyTemplateItems(): array
     {
-        $coaMap = MasterCOA::whereIn('kode_akun', ['1211', '6301', '6502', '1231', '6203', '6610', '6207'])
+        $coaMap = MasterCOA::whereIn('kode_akun', ['102.202', '602.001', '602.006', '102.401', '602.301', '602.502', '602.304', '1211', '6301', '6502', '1231', '6203', '6610', '6207'])
             ->get()
             ->keyBy(fn ($c) => trim((string) $c->kode_akun));
 
-        $cid = fn (string $code) => $coaMap->get($code)?->id;
+        $cid = fn (string $code, ?string $fallback = null) => $coaMap->get($code)?->id ?? ($fallback ? $coaMap->get($fallback)?->id : null);
 
         return [
-            ['urutan' => 1, 'kategori' => 'A_KEWAJIBAN_TETAP',      'uraian' => 'Tagihan Gudang B8-B9', 'karakter' => 'Bulanan', 'coa_id' => $cid('1211'), 'nominal_utama' => 188437500, 'nominal_proyeksi' => 188437500],
-            ['urutan' => 2, 'kategori' => 'A_KEWAJIBAN_TETAP',      'uraian' => 'Gaji Karyawan',        'karakter' => 'Bulanan', 'coa_id' => $cid('6301'), 'nominal_utama' => 19852000,  'nominal_proyeksi' => 19852000],
-            ['urutan' => 3, 'kategori' => 'A_KEWAJIBAN_TETAP',      'uraian' => 'BPJS Ketenagakerjaan', 'karakter' => 'Bulanan', 'coa_id' => $cid('6502'), 'nominal_utama' => 1113652,   'nominal_proyeksi' => 1113652],
-            ['urutan' => 4, 'kategori' => 'A_KEWAJIBAN_TETAP',      'uraian' => 'Cicilan Kendaraan',    'karakter' => 'Bulanan', 'coa_id' => $cid('1231'), 'nominal_utama' => 53074000,  'nominal_proyeksi' => 53074000],
-            ['urutan' => 5, 'kategori' => 'B_UTILITAS_OPERASIONAL', 'uraian' => 'PDAM',                 'karakter' => 'Bulanan', 'coa_id' => $cid('6203'), 'nominal_utama' => 130000,    'nominal_proyeksi' => 130000],
-            ['urutan' => 6, 'kategori' => 'B_UTILITAS_OPERASIONAL', 'uraian' => 'Operasional Gudang',   'karakter' => 'Bulanan', 'coa_id' => $cid('6610'), 'nominal_utama' => 500000,    'nominal_proyeksi' => 500000],
-            ['urutan' => 7, 'kategori' => 'B_UTILITAS_OPERASIONAL', 'uraian' => 'Listrik Trafo',        'karakter' => 'Bulanan', 'coa_id' => $cid('6203'), 'nominal_utama' => 23684145,  'nominal_proyeksi' => 23684145],
-            ['urutan' => 8, 'kategori' => 'B_UTILITAS_OPERASIONAL', 'uraian' => 'Wifi',                 'karakter' => 'Bulanan', 'coa_id' => $cid('6207'), 'nominal_utama' => 1254300,   'nominal_proyeksi' => 1254300],
+            ['urutan' => 1, 'kategori' => 'A_KEWAJIBAN_TETAP',      'uraian' => 'Tagihan Gudang B8-B9', 'karakter' => 'Bulanan', 'coa_id' => $cid('102.202', '1211'), 'nominal_utama' => 188437500, 'nominal_proyeksi' => 188437500],
+            ['urutan' => 2, 'kategori' => 'A_KEWAJIBAN_TETAP',      'uraian' => 'Gaji Karyawan',        'karakter' => 'Bulanan', 'coa_id' => $cid('602.001', '6301'), 'nominal_utama' => 19852000,  'nominal_proyeksi' => 19852000],
+            ['urutan' => 3, 'kategori' => 'A_KEWAJIBAN_TETAP',      'uraian' => 'BPJS Ketenagakerjaan', 'karakter' => 'Bulanan', 'coa_id' => $cid('602.006', '6502'), 'nominal_utama' => 1113652,   'nominal_proyeksi' => 1113652],
+            ['urutan' => 4, 'kategori' => 'A_KEWAJIBAN_TETAP',      'uraian' => 'Cicilan Kendaraan',    'karakter' => 'Bulanan', 'coa_id' => $cid('102.401', '1231'), 'nominal_utama' => 53074000,  'nominal_proyeksi' => 53074000],
+            ['urutan' => 5, 'kategori' => 'B_UTILITAS_OPERASIONAL', 'uraian' => 'PDAM',                 'karakter' => 'Bulanan', 'coa_id' => $cid('602.301', '6203'), 'nominal_utama' => 130000,    'nominal_proyeksi' => 130000],
+            ['urutan' => 6, 'kategori' => 'B_UTILITAS_OPERASIONAL', 'uraian' => 'Operasional Gudang',   'karakter' => 'Bulanan', 'coa_id' => $cid('602.502', '6610'), 'nominal_utama' => 500000,    'nominal_proyeksi' => 500000],
+            ['urutan' => 7, 'kategori' => 'B_UTILITAS_OPERASIONAL', 'uraian' => 'Listrik Trafo',        'karakter' => 'Bulanan', 'coa_id' => $cid('602.301', '6203'), 'nominal_utama' => 23684145,  'nominal_proyeksi' => 23684145],
+            ['urutan' => 8, 'kategori' => 'B_UTILITAS_OPERASIONAL', 'uraian' => 'Wifi',                 'karakter' => 'Bulanan', 'coa_id' => $cid('602.304', '6207'), 'nominal_utama' => 1254300,   'nominal_proyeksi' => 1254300],
         ];
     }
 
@@ -168,7 +168,9 @@ class NpbService
     public function buildSettlementItemsFromNpb(NpbRequest $npb, string $periodeRealisasi = 'UTAMA'): array
     {
         $npb->loadMissing('items');
-        $defaultBankId = MasterCOA::where('kode_akun', '1111')->value('id');
+        $defaultBankId = MasterCOA::whereIn('kode_akun', ['101.102', '101.101', '1111'])
+            ->orderByRaw("FIELD(kode_akun, '101.102', '101.101', '1111')")
+            ->value('id');
         $rows = [];
         $urutan = 1;
 
@@ -319,12 +321,18 @@ class NpbService
             return false;
         }
 
-        $sumberCode = match ($npb->sumber_dana_pencairan) {
-            'PINJAMAN_INDIGAMA' => '2144',
-            'HUTANG_PEMILIK'    => '2142',
-            default             => '3100',
+        $sumberCodes = match ($npb->sumber_dana_pencairan) {
+            'PINJAMAN_INDIGAMA' => ['201.105', '2144'],
+            'HUTANG_PEMILIK'    => ['202.201', '201.104', '2142'],
+            default             => ['301.001', '3100'],
         };
-        $sumberCoa = MasterCOA::where('kode_akun', $sumberCode)->first();
+        $sumberCoa = null;
+        foreach ($sumberCodes as $sc) {
+            $sumberCoa = MasterCOA::where('kode_akun', $sc)->first();
+            if ($sumberCoa) {
+                break;
+            }
+        }
         if (! $sumberCoa || (int) $sumberCoa->id === (int) $npb->coa_tujuan_pencairan_id) {
             return false;
         }
@@ -382,10 +390,10 @@ class NpbService
         }
 
         $treasury = app(TreasuryService::class);
-        $coaIndigamaId = (int) (MasterCOA::where('kode_akun', '2144')->value('id') ?: 0);
-        $defaultBebanId = (int) (MasterCOA::where('kode_akun', '6610')->value('id') ?: 0);
-        $defaultBankId = (int) (MasterCOA::where('kode_akun', '1111')->value('id') ?: 0);
-        $defaultKasId = (int) (MasterCOA::where('kode_akun', '1116')->value('id') ?: 0);
+        $coaIndigamaId = (int) (MasterCOA::whereIn('kode_akun', ['201.105', '2144'])->orderByRaw("FIELD(kode_akun, '201.105', '2144')")->value('id') ?: 0);
+        $defaultBebanId = (int) (MasterCOA::whereIn('kode_akun', ['602.502', '6610'])->orderByRaw("FIELD(kode_akun, '602.502', '6610')")->value('id') ?: 0);
+        $defaultBankId = (int) (MasterCOA::whereIn('kode_akun', ['101.102', '101.101', '1111'])->orderByRaw("FIELD(kode_akun, '101.102', '101.101', '1111')")->value('id') ?: 0);
+        $defaultKasId = (int) (MasterCOA::whereIn('kode_akun', ['101.001', '1116'])->orderByRaw("FIELD(kode_akun, '101.001', '1116')")->value('id') ?: 0);
 
         $postedCount = 0;
 

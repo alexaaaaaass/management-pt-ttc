@@ -164,7 +164,7 @@ class HrPayrollSettingPage extends Page implements HasForms
                         Grid::make(4)->schema([
                             TextInput::make('persen_bpjs_kesehatan')->label('BPJS Kes Karyawan (%)')->numeric()->step(0.1)->default(1),
                             TextInput::make('persen_bpjs_ketenagakerjaan')->label('BPJS TK Karyawan (%)')->numeric()->step(0.1)->default(2),
-                            TextInput::make('persen_bpjs_tk_perusahaan')->label('BPJS TK Perusahaan (%)')->numeric()->step(0.1)->default(3.7)->helperText('Porsi beban PT (COA 6502)'),
+                            TextInput::make('persen_bpjs_tk_perusahaan')->label('BPJS TK Perusahaan (%)')->numeric()->step(0.1)->default(3.7)->helperText('Porsi beban PT (COA 602.006)'),
                             TextInput::make('persen_bpjs_kes_perusahaan')->label('BPJS Kes Perusahaan (%)')->numeric()->step(0.1)->default(4.0),
                         ]),
                     ]),
@@ -181,27 +181,33 @@ class HrPayrollSettingPage extends Page implements HasForms
                     ]),
 
                 Section::make('Integrasi COA Finance ↔ HRD (Jurnal Multi-Line PSAK)')
-                    ->description('Kosongkan jika ingin sistem mendeteksi akun COA standar PT TTC secara otomatis (5201 Produksi, 6101 Sales, 6201 Admin, 6301 Umum, 6502 BPJS PT, 1131 Piutang Karyawan, 2133 BPJS Terutang, 2122 PPh 21).')
+                    ->description('Kosongkan jika ingin sistem mendeteksi akun COA standar Indigama secara otomatis (502.201 Produksi, 602.001 Gaji Karyawan, 602.006 BPJS PT, 602.101 Kasbon Karyawan, 201.401 Hutang Gaji, 201.404 BPJS Terutang, 201.301 PPh 21).')
                     ->schema(function () {
-                        $allCoa = MasterCOA::orderBy('kode_akun')->get()->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])->toArray();
-                        $cashCoa = MasterCOA::where('kode_akun', 'like', '111%')->orderBy('kode_akun')->get()->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])->toArray();
+                        $allCoa = MasterCOA::where('status', 'aktif')->orderBy('kode_akun')->get()->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])->toArray();
+                        $cashCoa = MasterCOA::where('status', 'aktif')->where(function ($q) {
+                            $q->where('kode_akun', 'like', '101.0%')
+                                ->orWhere('kode_akun', 'like', '101.1%')
+                                ->orWhere('kode_akun', 'like', '111%')
+                                ->orWhere('account_class', 'like', '%Bank%')
+                                ->orWhere('account_class', 'like', '%Cash%');
+                        })->orderBy('kode_akun')->get()->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])->toArray();
 
                         return [
                             Grid::make(3)->schema([
-                                Select::make('default_account_kas_id')->label('Default Rekening Pembayar Gaji (111x)')->options($cashCoa)->searchable()->nullable(),
-                                Select::make('coa_beban_gaji_produksi_id')->label('COA Gaji Produksi / Borongan (HPP 5201)')->options($allCoa)->searchable()->nullable(),
-                                Select::make('coa_beban_gaji_umum_id')->label('COA Gaji Karyawan Umum (6301)')->options($allCoa)->searchable()->nullable(),
+                                Select::make('default_account_kas_id')->label('Default Rekening Pembayar Gaji (101.xxx)')->options($cashCoa)->searchable()->nullable(),
+                                Select::make('coa_beban_gaji_produksi_id')->label('COA Gaji Produksi / Borongan (HPP 502.201)')->options($allCoa)->searchable()->nullable(),
+                                Select::make('coa_beban_gaji_umum_id')->label('COA Gaji Karyawan Umum (602.001)')->options($allCoa)->searchable()->nullable(),
                             ]),
                             Grid::make(3)->schema([
-                                Select::make('coa_beban_gaji_sales_id')->label('COA Gaji Bagian Penjualan (6101)')->options($allCoa)->searchable()->nullable(),
-                                Select::make('coa_beban_gaji_admin_id')->label('COA Gaji Administrasi / Finance (6201)')->options($allCoa)->searchable()->nullable(),
-                                Select::make('coa_beban_bpjs_id')->label('COA Beban BPJS Perusahaan (6502)')->options($allCoa)->searchable()->nullable(),
+                                Select::make('coa_beban_gaji_sales_id')->label('COA Gaji Bagian Penjualan (601.xxx/602.001)')->options($allCoa)->searchable()->nullable(),
+                                Select::make('coa_beban_gaji_admin_id')->label('COA Gaji Administrasi / Finance (602.001)')->options($allCoa)->searchable()->nullable(),
+                                Select::make('coa_beban_bpjs_id')->label('COA Beban BPJS Perusahaan (602.006)')->options($allCoa)->searchable()->nullable(),
                             ]),
                             Grid::make(4)->schema([
-                                Select::make('coa_piutang_karyawan_id')->label('COA Piutang / Kasbon (1131)')->options($allCoa)->searchable()->nullable(),
-                                Select::make('coa_hutang_gaji_id')->label('COA Gaji Terutang (2131)')->options($allCoa)->searchable()->nullable(),
-                                Select::make('coa_hutang_bpjs_id')->label('COA BPJS Terutang (2133)')->options($allCoa)->searchable()->nullable(),
-                                Select::make('coa_hutang_pph21_id')->label('COA PPh 21 Terutang (2122)')->options($allCoa)->searchable()->nullable(),
+                                Select::make('coa_piutang_karyawan_id')->label('COA Piutang / Kasbon (602.101)')->options($allCoa)->searchable()->nullable(),
+                                Select::make('coa_hutang_gaji_id')->label('COA Gaji Terutang (201.401)')->options($allCoa)->searchable()->nullable(),
+                                Select::make('coa_hutang_bpjs_id')->label('COA BPJS Terutang (201.404)')->options($allCoa)->searchable()->nullable(),
+                                Select::make('coa_hutang_pph21_id')->label('COA PPh 21 Terutang (201.301)')->options($allCoa)->searchable()->nullable(),
                             ]),
                         ];
                     }),

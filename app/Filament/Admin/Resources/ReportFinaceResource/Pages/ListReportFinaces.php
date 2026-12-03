@@ -56,7 +56,14 @@ class ListReportFinaces extends Page
                 continue;
             }
 
-            if ($this->selectedGroup !== '' && ! str_starts_with($code, $this->selectedGroup)) {
+            $isSpecialAsset = $code === '602.101'
+                || (
+                    strcasecmp((string) $coa->account_type, 'Asset') === 0
+                    && strcasecmp((string) $coa->financial_statement, 'Balance Sheet') === 0
+                );
+            $effectiveGroup = $isSpecialAsset ? '1' : substr($code, 0, 1);
+
+            if ($this->selectedGroup !== '' && $effectiveGroup !== $this->selectedGroup) {
                 continue;
             }
 
@@ -72,8 +79,7 @@ class ListReportFinaces extends Page
             $endDebit = $net > 0 ? $net : 0.0;
             $endKredit = $net < 0 ? abs($net) : 0.0;
 
-            $firstDigit = substr($code, 0, 1);
-            $groupMeta = match ($firstDigit) {
+            $groupMeta = match ($effectiveGroup) {
                 '1' => ['label' => '1 - ASET / AKTIVA',      'bg' => '#dbeafe', 'fg' => '#1e40af', 'stmt' => 'NERACA'],
                 '2' => ['label' => '2 - KEWAJIBAN / UTANG',  'bg' => '#fee2e2', 'fg' => '#b91c1c', 'stmt' => 'NERACA'],
                 '3' => ['label' => '3 - EKUITAS / MODAL',    'bg' => '#f3e8ff', 'fg' => '#6b21a8', 'stmt' => 'NERACA'],

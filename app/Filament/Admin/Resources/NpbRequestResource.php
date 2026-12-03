@@ -44,7 +44,11 @@ class NpbRequestResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $pending = NpbRequest::whereIn('status', ['DRAFT', 'SUBMITTED', 'REVIEWED'])->count();
+        $pending = \Illuminate\Support\Facades\Cache::remember(
+            'nav_badge_npb_pending',
+            30,
+            fn () => NpbRequest::whereIn('status', ['DRAFT', 'SUBMITTED', 'REVIEWED'])->count()
+        );
 
         return $pending > 0 ? (string) $pending : null;
     }
@@ -56,7 +60,11 @@ class NpbRequestResource extends Resource
 
     protected static function getCoaOptions(): array
     {
-        return MasterCOA::orderBy('kode_akun')
+        return MasterCOA::where('status', 'aktif')
+            ->where(function ($p) {
+                $p->where('posting', 'Yes')->orWhereNull('posting')->orWhere('posting', '');
+            })
+            ->orderBy('kode_akun')
             ->get()
             ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
             ->toArray();
@@ -64,11 +72,17 @@ class NpbRequestResource extends Resource
 
     protected static function getCashBankCoaOptions(): array
     {
-        return MasterCOA::where(function ($q) {
-            $q->where('kode_akun', 'like', '111%')
-                ->orWhere('account_class', 'like', '%Bank%')
-                ->orWhere('account_class', 'like', '%Cash%');
-        })
+        return MasterCOA::where('status', 'aktif')
+            ->where(function ($p) {
+                $p->where('posting', 'Yes')->orWhereNull('posting')->orWhere('posting', '');
+            })
+            ->where(function ($q) {
+                $q->where('kode_akun', 'like', '101.0%')
+                    ->orWhere('kode_akun', 'like', '101.1%')
+                    ->orWhere('kode_akun', 'like', '111%')
+                    ->orWhere('account_class', 'like', '%Bank%')
+                    ->orWhere('account_class', 'like', '%Cash%');
+            })
             ->orderBy('kode_akun')
             ->get()
             ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
@@ -401,7 +415,7 @@ class NpbRequestResource extends Resource
                                             ->label('Akun COA Target')
                                             ->options($coaOptions)
                                             ->searchable()
-                                            ->optionsLimit(50)
+                                            ->optionsLimit(500)
                                             ->nullable()
                                             ->columnSpan(1),
                                     ]),

@@ -45,11 +45,15 @@ class IssueMaterialResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        return (string) ImrPrinting::whereIn('status', [
-            'Approved',
-            'Partial',
-            'Partial Issued',
-        ])->count();
+        return (string) \Illuminate\Support\Facades\Cache::remember(
+            'nav_badge_issue_material_pending',
+            30,
+            fn () => ImrPrinting::whereIn('status', [
+                'Approved',
+                'Partial',
+                'Partial Issued',
+            ])->count()
+        );
     }
 
     public static function form(Form $form): Form

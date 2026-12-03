@@ -591,14 +591,23 @@
 
                     <div class="ttc-field">
                         <label>Sumber Transaksi</label>
-                        <select wire:model.live="selectedRefType" class="ttc-input" style="min-width: 200px;">
+                        <select wire:model.live="selectedRefType" class="ttc-input" style="min-width: 210px;">
                             <option value="">-- Semua Sumber --</option>
+                            <option value="TRANS_BANK_MASUK">Bank Masuk</option>
+                            <option value="TRANS_BANK_KELUAR">Bank Keluar</option>
+                            <option value="TRANS_BANK">Semua Bank (Masuk &amp; Keluar)</option>
+                            <option value="TRANS_KAS_MASUK">Kas Masuk</option>
+                            <option value="TRANS_KAS_KELUAR">Kas Keluar</option>
+                            <option value="TRANS_KAS">Semua Kas (Masuk &amp; Keluar)</option>
                             <option value="INVOICE">Invoice Penjualan</option>
                             <option value="INV_PAYMENT">Pembayaran Bon/Invoice</option>
+                            <option value="PO_BILLING">Tagihan PO</option>
+                            <option value="PO_BILL_PAY">Pembayaran PO</option>
                             <option value="OPERASIONAL_PAY">Operasional / Komisi Sales</option>
                             <option value="JOURNAL_MEMORIAL">Jurnal Memorial / HPP</option>
-                            <option value="TRANS_KAS">Kas Masuk / Keluar</option>
-                            <option value="TRANS_BANK">Bank Masuk / Keluar</option>
+                            <option value="NPB_DISBURSEMENT">Pencairan NPB</option>
+                            <option value="NPB_SETTLEMENT">Penyelesaian NPB (LPJ)</option>
+                            <option value="PAYROLL">Penggajian (Payroll)</option>
                         </select>
                     </div>
 

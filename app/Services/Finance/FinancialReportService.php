@@ -9,10 +9,111 @@ use App\Models\MasterPrinting;
 use App\Models\OperasionalPay;
 use App\Models\PoBilling;
 use App\Models\Printing;
+use App\Models\TransKas;
+use App\Models\TransKasBank;
 use Carbon\Carbon;
 
 class FinancialReportService
 {
+    /**
+     * Hitung posisi sisa saldo setiap rekening Kas & Bank aktif (111x) per tanggal tertentu
+     * untuk ditampilkan pada bagian paling atas seluruh laporan PDF.
+     */
+    public function getCashBankBalancesSummary(?string $asOfDate = null): array
+    {
+        $end = $asOfDate ? Carbon::parse($asOfDate)->toDateString() : null;
+
+        $coas = MasterCOA::query()
+            ->where('kode_akun', 'like', '1%')
+            ->where(function ($q) {
+                $q->where('kode_akun', 'like', '101.0%')
+                    ->orWhere('kode_akun', 'like', '101.1%')
+                    ->orWhere('kode_akun', 'like', '111%')
+                    ->orWhere('account_class', 'like', '%Bank%')
+                    ->orWhere('account_class', 'like', '%Cash%');
+            })
+            ->where('posting', 'Yes')
+            ->where('status', 'aktif')
+            ->orderBy('kode_akun')
+            ->get();
+
+        $coaIds = $coas->pluck('id')->all();
+
+        $movsByCoa = empty($coaIds)
+            ? collect()
+            : CoaMovement::query()
+                ->whereIn('coa_id', $coaIds)
+                ->when($end !== null, fn ($q) => $q->whereDate('tanggal', '<=', $end))
+                ->selectRaw('coa_id, COALESCE(SUM(debit),0) as total_debit, COALESCE(SUM(kredit),0) as total_kredit, COUNT(*) as tx_count')
+                ->groupBy('coa_id')
+                ->get()
+                ->keyBy('coa_id');
+
+        $accounts = [];
+        $totalPpnBank = 0.0;
+        $totalNonPpnBank = 0.0;
+        $totalPettyCash = 0.0;
+        $totalAll = 0.0;
+
+        foreach ($coas as $coa) {
+            $code = trim((string) $coa->kode_akun);
+            $mov = $movsByCoa->get($coa->id);
+
+            $openD = round((float) ($coa->saldo_debit ?? 0), 2);
+            $openK = round((float) ($coa->saldo_kredit ?? 0), 2);
+            $mutD = round((float) ($mov->total_debit ?? 0), 2);
+            $mutK = round((float) ($mov->total_kredit ?? 0), 2);
+            $txCount = (int) ($mov->tx_count ?? 0);
+
+            $saldo = round(($openD - $openK) + ($mutD - $mutK), 2);
+
+            if ($txCount === 0 && abs($saldo) < 0.01) {
+                continue;
+            }
+
+            $namaUpper = mb_strtoupper((string) $coa->nama_akun);
+            $isNonPpn = str_contains($namaUpper, 'NON-PPN') || str_contains($namaUpper, 'NON PPN')
+                || in_array($code, ['101.002', '101.003', '101.004', '1117', '1118', '1119'], true);
+            $isPetty = in_array($code, ['101.001', '1116'], true)
+                || str_contains($namaUpper, 'PETTY')
+                || str_contains($namaUpper, 'KAS KECIL')
+                || str_contains(mb_strtoupper((string) $coa->account_class), 'CASH');
+
+            if ($isNonPpn) {
+                $kategori = 'Bank Non-PPN';
+                $totalNonPpnBank += $saldo;
+            } elseif ($isPetty) {
+                $kategori = 'Kas Kecil';
+                $totalPettyCash += $saldo;
+            } else {
+                $kategori = 'Bank PPN';
+                $totalPpnBank += $saldo;
+            }
+
+            $totalAll += $saldo;
+
+            $accounts[] = [
+                'coa_id'    => $coa->id,
+                'kode_akun' => $code,
+                'nama_akun' => $coa->nama_akun,
+                'kategori'  => $kategori,
+                'tx_count'  => $txCount,
+                'total_in'  => round($openD + $mutD, 2),
+                'total_out' => round($openK + $mutK, 2),
+                'saldo'     => $saldo,
+            ];
+        }
+
+        return [
+            'as_of_date'         => $end ?? now()->toDateString(),
+            'accounts'           => $accounts,
+            'total_ppn_bank'     => round($totalPpnBank, 2),
+            'total_non_ppn_bank' => round($totalNonPpnBank, 2),
+            'total_petty_cash'   => round($totalPettyCash, 2),
+            'total_all'          => round($totalAll, 2),
+        ];
+    }
+
     /**
      * Hitung Laporan Laba Rugi (Income Statement) Multi-Step untuk rentang tanggal
      */
@@ -51,8 +152,17 @@ class FinancialReportService
             }
 
             $code = trim((string) $coa->kode_akun);
-            $codeInt = (int) preg_replace('/\D/', '', substr($code, 0, 4));
-            if ($codeInt < 4000 || $codeInt >= 8000) {
+            $firstDigit = substr($code, 0, 1);
+            if (! in_array($firstDigit, ['4', '5', '6', '7'], true)) {
+                continue;
+            }
+
+            // Akun khusus Indigama 602.101 (KASBON KARYAWAN) adalah Aset Lancar (Neraca), bukan Beban Laba Rugi
+            if (
+                $code === '602.101'
+                || strcasecmp((string) $coa->financial_statement, 'Balance Sheet') === 0
+                || strcasecmp((string) $coa->account_type, 'Asset') === 0
+            ) {
                 continue;
             }
 
@@ -60,8 +170,8 @@ class FinancialReportService
             $debit = (float) ($mov->total_debit ?? 0);
             $kredit = (float) ($mov->total_kredit ?? 0);
 
-            if (str_starts_with($code, '4')) {
-                if (str_starts_with($code, '44')) {
+            if ($firstDigit === '4') {
+                if (str_starts_with($code, '402.') || str_starts_with($code, '44')) {
                     // Retur & Diskon Penjualan (mengurangi pendapatan)
                     $nilai = $debit - $kredit;
                     if (abs($nilai) > 0.001) {
@@ -71,7 +181,7 @@ class FinancialReportService
                             'nominal'   => $nilai,
                         ];
                     }
-                } elseif (str_starts_with($code, '45')) {
+                } elseif (str_starts_with($code, '403.') || str_starts_with($code, '45')) {
                     // Pendapatan Lain-lain
                     $nilai = $kredit - $debit;
                     if (abs($nilai) > 0.001) {
@@ -82,7 +192,7 @@ class FinancialReportService
                         ];
                     }
                 } else {
-                    // Pendapatan Usaha Utama (41xx, 42xx, 43xx)
+                    // Pendapatan Usaha Utama (401.xxx / 41xx..43xx)
                     $nilai = $kredit - $debit;
                     if (abs($nilai) > 0.001) {
                         $pendapatanUsaha[] = [
@@ -92,7 +202,7 @@ class FinancialReportService
                         ];
                     }
                 }
-            } elseif (str_starts_with($code, '5')) {
+            } elseif ($firstDigit === '5') {
                 $nilai = $debit - $kredit;
                 if (abs($nilai) > 0.001) {
                     $hppItems[] = [
@@ -101,7 +211,7 @@ class FinancialReportService
                         'nominal'   => $nilai,
                     ];
                 }
-            } elseif (str_starts_with($code, '6')) {
+            } elseif ($firstDigit === '6') {
                 $nilai = $debit - $kredit;
                 if (abs($nilai) > 0.001) {
                     $row = [
@@ -109,17 +219,27 @@ class FinancialReportService
                         'nama_akun' => $coa->nama_akun,
                         'nominal'   => $nilai,
                     ];
-                    if (str_starts_with($code, '61')) {
+                    $acctClassLower = strtolower((string) $coa->account_class);
+                    if (str_starts_with($code, '603.2') || str_starts_with($acctClassLower, 'other expense')) {
+                        $bebanNonOperasional[] = $row;
+                    } elseif (str_starts_with($code, '601.') || str_starts_with($code, '61')) {
                         $bebanPenjualan[] = $row;
-                    } elseif (str_starts_with($code, '62')) {
-                        $bebanAdminUmum[] = $row;
-                    } elseif (str_starts_with($code, '63')) {
+                    } elseif (str_starts_with($code, '602.0') || str_starts_with($code, '63')) {
                         $bebanTenagaKerja[] = $row;
+                    } elseif (in_array($code, ['602.504', '602.505'], true)) {
+                        $bebanPajakK3Lain[] = $row;
+                    } elseif (
+                        str_starts_with($code, '602.')
+                        || str_starts_with($code, '603.0')
+                        || str_starts_with($code, '603.1')
+                        || str_starts_with($code, '62')
+                    ) {
+                        $bebanAdminUmum[] = $row;
                     } else {
                         $bebanPajakK3Lain[] = $row;
                     }
                 }
-            } elseif (str_starts_with($code, '7')) {
+            } elseif ($firstDigit === '7') {
                 $nilai = $debit - $kredit;
                 if (abs($nilai) > 0.001) {
                     $bebanNonOperasional[] = [
@@ -187,6 +307,7 @@ class FinancialReportService
             'net_lain_lain'            => $netLainLain,
             'laba_bersih'              => $labaBersih,
             'margin_bersih_persen'     => $marginBersih,
+            'cash_bank_summary'        => $this->getCashBankBalancesSummary($end),
         ];
     }
 
@@ -371,7 +492,15 @@ class FinancialReportService
             $totDebit = $openDebit + $mutDebit;
             $totKredit = $openKredit + $mutKredit;
 
-            if (str_starts_with($code, '1') || str_starts_with($code, '8')) {
+            $isBalanceSheetAsset = str_starts_with($code, '1')
+                || str_starts_with($code, '8')
+                || $code === '602.101'
+                || (
+                    strcasecmp((string) $coa->account_type, 'Asset') === 0
+                    && strcasecmp((string) $coa->financial_statement, 'Balance Sheet') === 0
+                );
+
+            if ($isBalanceSheetAsset) {
                 // Kelompok Aset & Penyesuaian Neraca: saldo bersih normal di sisi Debit
                 $saldo = round($totDebit - $totKredit, 2);
                 if (abs($saldo) < 0.001) {
@@ -382,9 +511,9 @@ class FinancialReportService
                     'nama_akun' => $coa->nama_akun,
                     'nominal'   => $saldo,
                 ];
-                if (str_starts_with($code, '11') || str_starts_with($code, '10')) {
+                if (str_starts_with($code, '101.') || str_starts_with($code, '11') || $code === '602.101') {
                     $asetLancar[] = $row;
-                } elseif (str_starts_with($code, '12')) {
+                } elseif (str_starts_with($code, '102.') || str_starts_with($code, '103.3') || str_starts_with($code, '12')) {
                     $asetTetap[] = $row;
                 } else {
                     $asetLainnya[] = $row;
@@ -400,7 +529,7 @@ class FinancialReportService
                     'nama_akun' => $coa->nama_akun,
                     'nominal'   => $saldo,
                 ];
-                if (str_starts_with($code, '21')) {
+                if (str_starts_with($code, '201.') || str_starts_with($code, '21')) {
                     $kewajibanLancar[] = $row;
                 } else {
                     $kewajibanJangkaPanjang[] = $row;
@@ -423,12 +552,12 @@ class FinancialReportService
             }
         }
 
-        // Penyeimbang Saldo Awal Otomatis (Akun 3400 - Ekuitas Saldo Awal) bila saldo awal master_coas belum seimbang
+        // Penyeimbang Saldo Awal Otomatis (Akun 301.105 - Selisih Saldo Awal) bila saldo awal master_coas belum seimbang
         $selisihSaldoAwal = round($totalOpeningDebitAll - $totalOpeningKreditAll, 2);
         if (abs($selisihSaldoAwal) >= 0.01) {
             $ekuitasItems[] = [
-                'kode_akun' => '3400',
-                'nama_akun' => 'Ekuitas Saldo Awal (Penyeimbang Saldo Awal COA)',
+                'kode_akun' => '301.105',
+                'nama_akun' => 'Selisih Saldo Awal (Penyeimbang Saldo Awal COA)',
                 'nominal'   => $selisihSaldoAwal,
             ];
         }
@@ -437,8 +566,8 @@ class FinancialReportService
 
         if (abs($labaTahunBerjalan) >= 0.01) {
             $ekuitasItems[] = [
-                'kode_akun' => '3300-AUTO',
-                'nama_akun' => 'Laba / (Rugi) Bersih Periode Berjalan',
+                'kode_akun' => '301.104',
+                'nama_akun' => 'LABA TAHUN BERJALAN (Laba / Rugi Bersih)',
                 'nominal'   => $labaTahunBerjalan,
             ];
         }
@@ -479,7 +608,185 @@ class FinancialReportService
             'total_pasiva'                   => $totalPasiva,
             'selisih'                        => $selisih,
             'is_balanced'                    => $isBalanced,
+            'cash_bank_summary'              => $this->getCashBankBalancesSummary($end),
         ];
+    }
+
+    /**
+     * Batch-load tipe_transaksi aktual (BANK_MASUK / BANK_KELUAR / KAS_MASUK / KAS_KELUAR)
+     * agar seluruh laporan menampilkan status transaksi spesifik, bukan generik "Masuk/Keluar".
+     */
+    public function loadCashBankTypes(\Illuminate\Support\Collection $movements): array
+    {
+        $bankIds = $movements
+            ->where('reference_type', 'TRANS_BANK')
+            ->pluck('reference_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $kasIds = $movements
+            ->where('reference_type', 'TRANS_KAS')
+            ->pluck('reference_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        return [
+            'bank' => empty($bankIds)
+                ? []
+                : TransKasBank::whereIn('id', $bankIds)->pluck('tipe_transaksi', 'id')->all(),
+            'kas'  => empty($kasIds)
+                ? []
+                : TransKas::whereIn('id', $kasIds)->pluck('tipe_transaksi', 'id')->all(),
+        ];
+    }
+
+    /**
+     * Resolve label, filter key, warna badge web, dan kelas PDF untuk setiap CoaMovement.
+     */
+    public function resolveMovementRefMeta(CoaMovement $m, array $bankTypes = [], array $kasTypes = []): array
+    {
+        $rt = (string) $m->reference_type;
+        $remarksLower = mb_strtolower((string) ($m->remarks ?? ''));
+
+        if ($rt === 'TRANS_BANK') {
+            $tipe = $bankTypes[$m->reference_id] ?? null;
+            if (! $tipe) {
+                if (str_contains($remarksLower, 'penerimaan') || str_contains($remarksLower, 'bank masuk')) {
+                    $tipe = 'BANK_MASUK';
+                } elseif (str_contains($remarksLower, 'pengeluaran') || str_contains($remarksLower, 'bank keluar')) {
+                    $tipe = 'BANK_KELUAR';
+                }
+            }
+
+            if ($tipe === 'BANK_MASUK') {
+                return [
+                    'key'       => 'TRANS_BANK_MASUK',
+                    'label'     => 'Bank Masuk',
+                    'bg'        => '#dcfce7',
+                    'fg'        => '#15803d',
+                    'pdf_class' => 'badge-masuk',
+                ];
+            }
+
+            if ($tipe === 'BANK_KELUAR') {
+                return [
+                    'key'       => 'TRANS_BANK_KELUAR',
+                    'label'     => 'Bank Keluar',
+                    'bg'        => '#fee2e2',
+                    'fg'        => '#b91c1c',
+                    'pdf_class' => 'badge-keluar',
+                ];
+            }
+
+            return [
+                'key'       => 'TRANS_BANK',
+                'label'     => 'Transaksi Bank',
+                'bg'        => '#e0e7ff',
+                'fg'        => '#3730a3',
+                'pdf_class' => 'badge-ref',
+            ];
+        }
+
+        if ($rt === 'TRANS_KAS') {
+            $tipe = $kasTypes[$m->reference_id] ?? null;
+            if (! $tipe) {
+                if (str_contains($remarksLower, 'penerimaan') || str_contains($remarksLower, 'kas masuk')) {
+                    $tipe = 'KAS_MASUK';
+                } elseif (str_contains($remarksLower, 'pengeluaran') || str_contains($remarksLower, 'kas keluar')) {
+                    $tipe = 'KAS_KELUAR';
+                }
+            }
+
+            if ($tipe === 'KAS_MASUK') {
+                return [
+                    'key'       => 'TRANS_KAS_MASUK',
+                    'label'     => 'Kas Masuk',
+                    'bg'        => '#ccfbf1',
+                    'fg'        => '#0f766e',
+                    'pdf_class' => 'badge-masuk',
+                ];
+            }
+
+            if ($tipe === 'KAS_KELUAR') {
+                return [
+                    'key'       => 'TRANS_KAS_KELUAR',
+                    'label'     => 'Kas Keluar',
+                    'bg'        => '#ffedd5',
+                    'fg'        => '#c2410c',
+                    'pdf_class' => 'badge-keluar',
+                ];
+            }
+
+            return [
+                'key'       => 'TRANS_KAS',
+                'label'     => 'Transaksi Kas',
+                'bg'        => '#e0f2fe',
+                'fg'        => '#0369a1',
+                'pdf_class' => 'badge-ref',
+            ];
+        }
+
+        return match ($rt) {
+            'INVOICE'          => ['key' => 'INVOICE',          'label' => 'Invoice Penjualan',      'bg' => '#dbeafe', 'fg' => '#1e40af', 'pdf_class' => 'badge-ref'],
+            'INV_PAYMENT'      => ['key' => 'INV_PAYMENT',      'label' => 'Pembayaran Bon/Invoice', 'bg' => '#dcfce7', 'fg' => '#15803d', 'pdf_class' => 'badge-masuk'],
+            'OPERASIONAL_PAY'  => ['key' => 'OPERASIONAL_PAY',  'label' => 'Operasional / Komisi',   'bg' => '#fef3c7', 'fg' => '#b45309', 'pdf_class' => 'badge-keluar'],
+            'JOURNAL_MEMORIAL' => ['key' => 'JOURNAL_MEMORIAL', 'label' => 'Jurnal Memorial / HPP',  'bg' => '#f3e8ff', 'fg' => '#6b21a8', 'pdf_class' => 'badge-ref'],
+            'PO_BILLING'       => ['key' => 'PO_BILLING',       'label' => 'Tagihan PO',             'bg' => '#fee2e2', 'fg' => '#b91c1c', 'pdf_class' => 'badge-keluar'],
+            'PO_BILL_PAY'      => ['key' => 'PO_BILL_PAY',      'label' => 'Pembayaran PO',          'bg' => '#ffedd5', 'fg' => '#c2410c', 'pdf_class' => 'badge-keluar'],
+            'NPB_DISBURSEMENT' => ['key' => 'NPB_DISBURSEMENT', 'label' => 'Pencairan NPB',          'bg' => '#fce7f3', 'fg' => '#be185d', 'pdf_class' => 'badge-ref'],
+            'NPB_SETTLEMENT'   => ['key' => 'NPB_SETTLEMENT',   'label' => 'Penyelesaian NPB (LPJ)', 'bg' => '#ccfbf1', 'fg' => '#0f766e', 'pdf_class' => 'badge-ref'],
+            'PAYROLL'          => ['key' => 'PAYROLL',          'label' => 'Penggajian (Payroll)',   'bg' => '#e0e7ff', 'fg' => '#3730a3', 'pdf_class' => 'badge-keluar'],
+            'PAYROLL_BORONGAN' => ['key' => 'PAYROLL_BORONGAN', 'label' => 'Payroll Borongan',       'bg' => '#fef3c7', 'fg' => '#b45309', 'pdf_class' => 'badge-keluar'],
+            'PINJAMAN_CAIR'    => ['key' => 'PINJAMAN_CAIR',    'label' => 'Pencairan Kasbon HRD',   'bg' => '#ffedd5', 'fg' => '#c2410c', 'pdf_class' => 'badge-keluar'],
+            'PINJAMAN_BAYAR'   => ['key' => 'PINJAMAN_BAYAR',   'label' => 'Pelunasan Kasbon HRD',   'bg' => '#dcfce7', 'fg' => '#15803d', 'pdf_class' => 'badge-masuk'],
+            'BPJS_REMITTANCE'  => ['key' => 'BPJS_REMITTANCE',  'label' => 'Setoran BPJS',           'bg' => '#fef3c7', 'fg' => '#b45309', 'pdf_class' => 'badge-keluar'],
+            default            => ['key' => $rt ?: 'OTHER',     'label' => $rt ?: '-',               'bg' => '#f1f5f9', 'fg' => '#475569', 'pdf_class' => 'badge-ref'],
+        };
+    }
+
+    public static function formatRefTypeFilterLabel(?string $refType): ?string
+    {
+        if ($refType === null || $refType === '') {
+            return null;
+        }
+
+        return match ($refType) {
+            'TRANS_BANK_MASUK'  => 'Bank Masuk',
+            'TRANS_BANK_KELUAR' => 'Bank Keluar',
+            'TRANS_BANK'        => 'Semua Transaksi Bank',
+            'TRANS_KAS_MASUK'   => 'Kas Masuk',
+            'TRANS_KAS_KELUAR'  => 'Kas Keluar',
+            'TRANS_KAS'         => 'Semua Transaksi Kas',
+            'INVOICE'           => 'Invoice Penjualan',
+            'INV_PAYMENT'       => 'Pembayaran Bon/Invoice',
+            'OPERASIONAL_PAY'   => 'Operasional / Komisi',
+            'JOURNAL_MEMORIAL'  => 'Jurnal Memorial / HPP',
+            'PO_BILLING'        => 'Tagihan PO',
+            'PO_BILL_PAY'       => 'Pembayaran PO',
+            'NPB_DISBURSEMENT'  => 'Pencairan NPB',
+            'NPB_SETTLEMENT'    => 'Penyelesaian NPB (LPJ)',
+            'PAYROLL'           => 'Penggajian (Payroll)',
+            'PAYROLL_BORONGAN'  => 'Payroll Borongan',
+            default             => $refType,
+        };
+    }
+
+    public function matchesRefTypeFilter(CoaMovement $m, ?string $refType, array $bankTypes = [], array $kasTypes = []): bool
+    {
+        if ($refType === null || $refType === '') {
+            return true;
+        }
+
+        if ((string) $m->reference_type === (string) $refType) {
+            return true;
+        }
+
+        $meta = $this->resolveMovementRefMeta($m, $bankTypes, $kasTypes);
+        return $meta['key'] === (string) $refType;
     }
 
     /**
@@ -537,21 +844,27 @@ class FinancialReportService
             $endingRunningByCoa[$cId] = round($running, 2);
         }
 
+        $cbTypes = $this->loadCashBankTypes($allMovementsInPeriod);
+        $bankTypes = $cbTypes['bank'];
+        $kasTypes = $cbTypes['kas'];
+
         $trimmedSearch = trim((string) ($search ?? ''));
-        $filtered = $allMovementsInPeriod->filter(function (CoaMovement $m) use ($coaId, $refType, $trimmedSearch) {
+        $filtered = $allMovementsInPeriod->filter(function (CoaMovement $m) use ($coaId, $refType, $trimmedSearch, $bankTypes, $kasTypes) {
             if ($coaId !== null && $coaId !== '' && (string) $m->coa_id !== (string) $coaId) {
                 return false;
             }
-            if ($refType !== null && $refType !== '' && (string) $m->reference_type !== (string) $refType) {
+            if (! $this->matchesRefTypeFilter($m, $refType, $bankTypes, $kasTypes)) {
                 return false;
             }
             if ($trimmedSearch !== '') {
                 $q = mb_strtolower($trimmedSearch);
+                $meta = $this->resolveMovementRefMeta($m, $bankTypes, $kasTypes);
                 $haystack = mb_strtolower(
                     ($m->reference_no ?? '') . ' ' .
                     ($m->remarks ?? '') . ' ' .
                     ($m->coa?->kode_akun ?? '') . ' ' .
-                    ($m->coa?->nama_akun ?? '')
+                    ($m->coa?->nama_akun ?? '') . ' ' .
+                    $meta['label']
                 );
                 if (! str_contains($haystack, $q)) {
                     return false;
@@ -563,21 +876,7 @@ class FinancialReportService
         $rows = [];
         foreach ($filtered as $m) {
             $code = trim((string) ($m->coa?->kode_akun ?? '-'));
-            $refMeta = match ($m->reference_type) {
-                'INVOICE'          => ['label' => 'Invoice Penjualan'],
-                'INV_PAYMENT'      => ['label' => 'Pembayaran Bon/Invoice'],
-                'OPERASIONAL_PAY'  => ['label' => 'Operasional / Komisi'],
-                'JOURNAL_MEMORIAL' => ['label' => 'Jurnal Memorial / Non-Kas'],
-                'TRANS_KAS'        => ['label' => 'Kas Masuk/Keluar'],
-                'TRANS_BANK'       => ['label' => 'Bank Masuk/Keluar'],
-                'PO_BILLING'       => ['label' => 'Tagihan PO'],
-                'PO_BILL_PAY'      => ['label' => 'Pembayaran PO'],
-                'NPB_DISBURSEMENT' => ['label' => 'Pencairan NPB'],
-                'NPB_SETTLEMENT'   => ['label' => 'Penyelesaian NPB (LPJ)'],
-                'PAYROLL'          => ['label' => 'Penggajian (Payroll)'],
-                'PAYROLL_BORONGAN' => ['label' => 'Payroll Borongan'],
-                default            => ['label' => $m->reference_type ?: '-'],
-            };
+            $refMeta = $this->resolveMovementRefMeta($m, $bankTypes, $kasTypes);
 
             $rows[] = [
                 'id'              => $m->id,
@@ -585,8 +884,11 @@ class FinancialReportService
                 'coa_id'          => $m->coa_id,
                 'kode_akun'       => $code,
                 'nama_akun'       => $m->coa?->nama_akun ?? '-',
-                'ref_type'        => $m->reference_type,
+                'ref_type'        => $refMeta['key'],
                 'ref_label'       => $refMeta['label'],
+                'ref_bg'          => $refMeta['bg'],
+                'ref_fg'          => $refMeta['fg'],
+                'ref_pdf_class'   => $refMeta['pdf_class'],
                 'reference_no'    => $m->reference_no ?: '-',
                 'remarks'         => $m->remarks ?: '-',
                 'debit'           => round((float) $m->debit, 2),
@@ -610,7 +912,20 @@ class FinancialReportService
                 $filteredNet = $selCreditNormal
                     ? round($totalKredit - $totalDebit, 2)
                     : round($totalDebit - $totalKredit, 2);
-                $accountEndingBalance = $endingRunningByCoa[(int) $coaId] ?? $filteredNet;
+
+                if (array_key_exists((int) $coaId, $endingRunningByCoa)) {
+                    $accountEndingBalance = $endingRunningByCoa[(int) $coaId];
+                } else {
+                    $cum = CoaMovement::where('coa_id', (int) $coaId)
+                        ->whereDate('tanggal', '<=', $end)
+                        ->selectRaw('COALESCE(SUM(debit),0) as d, COALESCE(SUM(kredit),0) as k')
+                        ->first();
+                    $openD = (float) ($selectedAccount->saldo_debit ?? 0);
+                    $openK = (float) ($selectedAccount->saldo_kredit ?? 0);
+                    $accountEndingBalance = $selCreditNormal
+                        ? round(($openK - $openD) + ((float) ($cum->k ?? 0) - (float) ($cum->d ?? 0)), 2)
+                        : round(($openD - $openK) + ((float) ($cum->d ?? 0) - (float) ($cum->k ?? 0)), 2);
+                }
             }
         }
 
@@ -625,9 +940,11 @@ class FinancialReportService
             'total_rows'             => count($rows),
             'selected_account'       => $selectedAccount,
             'selected_ref_type'      => $refType,
+            'selected_ref_label'     => self::formatRefTypeFilterLabel($refType),
             'search_query'           => $trimmedSearch,
             'filtered_net'           => $filteredNet,
             'account_ending_balance' => $accountEndingBalance,
+            'cash_bank_summary'      => $this->getCashBankBalancesSummary($end),
         ];
     }
 
@@ -641,6 +958,8 @@ class FinancialReportService
         $targetCoas = MasterCOA::query()
             ->where(function ($q) {
                 $q->where('kode_akun', 'like', '2%')
+                    ->orWhere('kode_akun', 'like', '101.2%')
+                    ->orWhere('kode_akun', '602.101')
                     ->orWhere('kode_akun', 'like', '112%')
                     ->orWhere('kode_akun', 'like', '113%');
             })
@@ -659,25 +978,9 @@ class FinancialReportService
                 ->get();
 
         $movsByCoa = $movements->groupBy('coa_id');
-
-        $refLabel = fn (?string $rt) => match ($rt) {
-            'INVOICE'          => 'Invoice Penjualan',
-            'INV_PAYMENT'      => 'Pembayaran Invoice',
-            'OPERASIONAL_PAY'  => 'Operasional / Komisi',
-            'JOURNAL_MEMORIAL' => 'Jurnal Memorial (Non-Kas)',
-            'TRANS_KAS'        => 'Kas Masuk/Keluar',
-            'TRANS_BANK'       => 'Bank Masuk/Keluar',
-            'PO_BILLING'       => 'Tagihan Supplier (PO)',
-            'PO_BILL_PAY'      => 'Pembayaran Supplier',
-            'PAYROLL'          => 'Payroll Karyawan (HRD)',
-            'PAYROLL_BORONGAN' => 'Payroll Borongan (HRD)',
-            'PINJAMAN_CAIR'    => 'Pencairan Kasbon Karyawan',
-            'PINJAMAN_BAYAR'   => 'Cicilan Kasbon Manual',
-            'BPJS_REMITTANCE'  => 'Penyetoran BPJS',
-            'NPB_DISBURSEMENT' => 'Pencairan Dana NPB',
-            'NPB_SETTLEMENT'   => 'Penyelesaian NPB (LPJ)',
-            default            => $rt ?: '-',
-        };
+        $cbTypes = $this->loadCashBankTypes($movements);
+        $bankTypes = $cbTypes['bank'];
+        $kasTypes = $cbTypes['kas'];
 
         $pinjamanItems = [];
         $pinjamanLedgerRows = [];
@@ -696,7 +999,7 @@ class FinancialReportService
             $mutK = round((float) $group->sum('kredit'), 2);
 
             $hasActivity = $group->isNotEmpty() || abs($openD) >= 0.01 || abs($openK) >= 0.01;
-            if (! $hasActivity && $code !== '2144') {
+            if (! $hasActivity && ! in_array($code, ['201.105', '2144'], true)) {
                 continue;
             }
 
@@ -705,21 +1008,29 @@ class FinancialReportService
                 $totalDebit = round($openD + $mutD, 2);
                 $sisa = round($totalKredit - $totalDebit, 2);
 
-                $isLoan = str_starts_with($code, '214') || str_starts_with($code, '22');
+                $isLoan = $code === '201.105'
+                    || str_starts_with($code, '202.')
+                    || str_starts_with($code, '214')
+                    || str_starts_with($code, '22')
+                    || str_contains(strtoupper((string) $coa->nama_akun), 'INDIGAMA')
+                    || str_contains(strtolower((string) $coa->account_class), 'related party');
 
                 $running = round($openK - $openD, 2);
                 foreach ($group as $m) {
                     $pinjam = round((float) $m->kredit, 2);
                     $bayar = round((float) $m->debit, 2);
                     $running = round($running + $pinjam - $bayar, 2);
+                    $refMeta = $this->resolveMovementRefMeta($m, $bankTypes, $kasTypes);
                     $row = [
                         'id'             => $m->id,
                         'tanggal'        => Carbon::parse($m->tanggal)->format('d/m/Y'),
                         'coa_id'         => $coa->id,
                         'kode_akun'      => $code,
                         'nama_akun'      => $coa->nama_akun,
-                        'ref_type'       => $m->reference_type,
-                        'ref_label'      => $refLabel($m->reference_type),
+                        'ref_type'       => $refMeta['key'],
+                        'ref_label'      => $refMeta['label'],
+                        'ref_bg'         => $refMeta['bg'],
+                        'ref_fg'         => $refMeta['fg'],
                         'reference_no'   => $m->reference_no ?: '-',
                         'remarks'        => $m->remarks ?: '-',
                         'tambah_hutang'  => $pinjam,
@@ -742,15 +1053,15 @@ class FinancialReportService
                         'total_pinjam'=> $totalKredit,
                         'total_bayar' => $totalDebit,
                         'sisa_hutang' => $sisa,
-                        'is_indigama' => str_contains(strtoupper($coa->nama_akun), 'INDIGAMA') || $code === '2144',
+                        'is_indigama' => str_contains(strtoupper((string) $coa->nama_akun), 'INDIGAMA') || in_array($code, ['201.105', '2144'], true),
                     ];
                 } else {
                     $kategori = match (true) {
-                        str_starts_with($code, '211') => 'Utang Usaha / Supplier',
-                        str_starts_with($code, '212') => 'Hutang Pajak',
-                        str_starts_with($code, '213') => 'Biaya Terutang / Accrued',
-                        str_starts_with($code, '215') => 'Uang Muka Penjualan',
-                        default                       => 'Kewajiban Lainnya',
+                        str_starts_with($code, '201.1'), str_starts_with($code, '211') => 'Utang Usaha / Supplier',
+                        str_starts_with($code, '201.2'), str_starts_with($code, '201.3'), str_starts_with($code, '212') => 'Hutang Pajak',
+                        str_starts_with($code, '201.4'), str_starts_with($code, '213') => 'Biaya Terutang / Accrued',
+                        str_starts_with($code, '201.5'), str_starts_with($code, '215') => 'Uang Muka Penjualan',
+                        default => 'Kewajiban Lainnya',
                     };
                     $isAnomaly = $sisa < -0.01;
                     $hutangOpsItems[] = [
@@ -784,14 +1095,17 @@ class FinancialReportService
                     $tambah = round((float) $m->debit, 2);
                     $lunas = round((float) $m->kredit, 2);
                     $running = round($running + $tambah - $lunas, 2);
+                    $refMeta = $this->resolveMovementRefMeta($m, $bankTypes, $kasTypes);
                     $piutangLedgerRows[] = [
                         'id'             => $m->id,
                         'tanggal'        => Carbon::parse($m->tanggal)->format('d/m/Y'),
                         'coa_id'         => $coa->id,
                         'kode_akun'      => $code,
                         'nama_akun'      => $coa->nama_akun,
-                        'ref_type'       => $m->reference_type,
-                        'ref_label'      => $refLabel($m->reference_type),
+                        'ref_type'       => $refMeta['key'],
+                        'ref_label'      => $refMeta['label'],
+                        'ref_bg'         => $refMeta['bg'],
+                        'ref_fg'         => $refMeta['fg'],
                         'reference_no'   => $m->reference_no ?: '-',
                         'remarks'        => $m->remarks ?: '-',
                         'tambah_piutang' => $tambah,
@@ -804,7 +1118,9 @@ class FinancialReportService
                     'coa_id'        => $coa->id,
                     'kode_akun'     => $code,
                     'nama_akun'     => $coa->nama_akun,
-                    'kategori'      => str_starts_with($code, '112') ? 'Piutang Usaha (Customer)' : 'Piutang Karyawan / Kasbon',
+                    'kategori'      => (str_starts_with($code, '101.201') || str_starts_with($code, '101.202') || str_starts_with($code, '112'))
+                        ? 'Piutang Usaha (Customer)'
+                        : 'Piutang Karyawan / Kasbon',
                     'tx_count'      => $group->count(),
                     'total_piutang' => $totalDebit,
                     'total_lunas'   => $totalKredit,
@@ -917,6 +1233,7 @@ class FinancialReportService
             'total_open_invoice_ar'     => $totalOpenInvoiceAr,
             'total_open_po_ap'          => $totalOpenPoAp,
             'total_open_employee_loans' => $totalOpenEmployeeLoans,
+            'cash_bank_summary'         => $this->getCashBankBalancesSummary($end),
         ];
     }
 
@@ -954,7 +1271,14 @@ class FinancialReportService
                 continue;
             }
 
-            if ($selectedGroup !== null && $selectedGroup !== '' && ! str_starts_with($code, $selectedGroup)) {
+            $isSpecialAsset = $code === '602.101'
+                || (
+                    strcasecmp((string) $coa->account_type, 'Asset') === 0
+                    && strcasecmp((string) $coa->financial_statement, 'Balance Sheet') === 0
+                );
+            $effectiveGroup = $isSpecialAsset ? '1' : substr($code, 0, 1);
+
+            if ($selectedGroup !== null && $selectedGroup !== '' && $effectiveGroup !== $selectedGroup) {
                 continue;
             }
 
@@ -962,8 +1286,7 @@ class FinancialReportService
             $endDebit = $net > 0 ? $net : 0.0;
             $endKredit = $net < 0 ? abs($net) : 0.0;
 
-            $firstDigit = substr($code, 0, 1);
-            $groupMeta = match ($firstDigit) {
+            $groupMeta = match ($effectiveGroup) {
                 '1' => ['label' => '1 - Aset / Aktiva',      'stmt' => 'NERACA'],
                 '2' => ['label' => '2 - Kewajiban / Utang',  'stmt' => 'NERACA'],
                 '3' => ['label' => '3 - Ekuitas / Modal',    'stmt' => 'NERACA'],
@@ -1006,6 +1329,7 @@ class FinancialReportService
             'total_rows'        => count($rows),
             'selected_group'    => $selectedGroup,
             'as_of_date'        => now()->format('d/m/Y'),
+            'cash_bank_summary' => $this->getCashBankBalancesSummary(null),
         ];
     }
 }

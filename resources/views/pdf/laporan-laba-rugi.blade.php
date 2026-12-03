@@ -84,7 +84,7 @@
         </thead>
         <tbody>
             <tr class="sec-header">
-                <td>4000</td>
+                <td>401</td>
                 <td colspan="2">I. PENDAPATAN USAHA</td>
             </tr>
             @forelse ($data['pendapatan_usaha'] as $item)
@@ -114,7 +114,7 @@
             </tr>
 
             <tr class="sec-header">
-                <td>5000</td>
+                <td>501-503</td>
                 <td colspan="2">II. HARGA POKOK PENJUALAN (HPP / COGS)</td>
             </tr>
             @forelse ($data['hpp_items'] as $item)
@@ -143,7 +143,7 @@
             </tr>
 
             <tr class="sec-header">
-                <td>6000</td>
+                <td>601-603</td>
                 <td colspan="2">III. BEBAN OPERASIONAL</td>
             </tr>
             @php
@@ -153,6 +153,7 @@
                     $data['beban_tenaga_kerja'],
                     $data['beban_pajak_k3_lain']
                 );
+                usort($allOp, fn ($a, $b) => strcmp($a['kode_akun'], $b['kode_akun']));
             @endphp
             @forelse ($allOp as $item)
                 <tr>
@@ -180,7 +181,7 @@
             </tr>
 
             <tr class="sec-header">
-                <td>7000</td>
+                <td>403 / 603</td>
                 <td colspan="2">IV. PENDAPATAN &amp; BEBAN LAIN-LAIN (NON-OPERASIONAL)</td>
             </tr>
             @foreach ($data['pendapatan_lain'] as $item)
@@ -211,7 +212,10 @@
         </tbody>
     </table>
 
-    <table style="width: 100%; margin-top: 24px; text-align: center;">
+    {{-- Posisi Sisa Saldo Setiap Rekening Kas & Bank (Di Paling Bawah Laporan) --}}
+    @include('pdf.partials.bank-balances-summary', ['bankSummary' => $data['cash_bank_summary'] ?? null])
+
+    <table style="width: 100%; margin-top: 18px; text-align: center;">
         <tr>
             <td style="width: 33%;">
                 Dibuat Oleh,<br><br><br><br>

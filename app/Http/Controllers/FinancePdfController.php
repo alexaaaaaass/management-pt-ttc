@@ -16,18 +16,32 @@ use Illuminate\Http\Request;
 
 class FinancePdfController extends Controller
 {
+    protected static ?string $cachedLogoBase64 = null;
+
+    protected function prepareHeavyPdfRuntime(int $seconds = 300, string $memory = '1024M'): void
+    {
+        if (function_exists('set_time_limit')) {
+            @set_time_limit($seconds);
+        }
+        @ini_set('memory_limit', $memory);
+    }
+
     protected function getLogoBase64(): string
     {
+        if (static::$cachedLogoBase64 !== null) {
+            return static::$cachedLogoBase64;
+        }
+
         $logoPath = public_path('images/Logo PT Teknografi.png');
         if (! file_exists($logoPath)) {
             $logoPath = public_path('images/logo.png');
         }
 
         if (file_exists($logoPath)) {
-            return 'data:image/png;base64,' . base64_encode(file_get_contents($logoPath));
+            return static::$cachedLogoBase64 = 'data:image/png;base64,' . base64_encode(file_get_contents($logoPath));
         }
 
-        return '';
+        return static::$cachedLogoBase64 = '';
     }
 
     protected function terbilang(float $nominal): string
@@ -158,7 +172,7 @@ class FinancePdfController extends Controller
             ])->filter()->implode(' · ');
 
             $lines[] = [
-                'kode_akun'  => trim((string) ($item->coaDebit?->kode_akun ?? '2111')),
+                'kode_akun'  => trim((string) ($item->coaDebit?->kode_akun ?? '201.101')),
                 'nama_akun'  => $item->coaDebit?->nama_akun ?? 'Utang Usaha Supplier',
                 'keterangan' => "Pelunasan {$billCode} (PO: {$poNo})" . ($bankNote ? " — {$bankNote}" : ''),
                 'debit'      => $nominal,
@@ -166,7 +180,7 @@ class FinancePdfController extends Controller
             ];
 
             $lines[] = [
-                'kode_akun'  => trim((string) ($item->coaKredit?->kode_akun ?? '1112')),
+                'kode_akun'  => trim((string) ($item->coaKredit?->kode_akun ?? '101.101')),
                 'nama_akun'  => $item->coaKredit?->nama_akun ?? ($item->nama_bank ? "Kas / Bank ({$item->nama_bank})" : 'Kas / Bank Pembayar'),
                 'keterangan' => $bankNote ?: "Pembayaran ke {$supplierName}",
                 'debit'      => 0.0,
@@ -571,6 +585,8 @@ class FinancePdfController extends Controller
 
     public function previewLabaRugi(Request $request, FinancialReportService $service)
     {
+        $this->prepareHeavyPdfRuntime();
+
         $data = $service->getIncomeStatement($request->query('start_date'), $request->query('end_date'));
         $pdf = Pdf::loadView('pdf.laporan-laba-rugi', [
             'logoBase64' => $this->getLogoBase64(),
@@ -582,6 +598,8 @@ class FinancePdfController extends Controller
 
     public function downloadLabaRugi(Request $request, FinancialReportService $service)
     {
+        $this->prepareHeavyPdfRuntime();
+
         $data = $service->getIncomeStatement($request->query('start_date'), $request->query('end_date'));
         $pdf = Pdf::loadView('pdf.laporan-laba-rugi', [
             'logoBase64' => $this->getLogoBase64(),
@@ -627,6 +645,8 @@ class FinancePdfController extends Controller
 
     public function previewLabaRugiMesin(Request $request, FinancialReportService $service)
     {
+        $this->prepareHeavyPdfRuntime();
+
         $data = $this->filterMachineData(
             $service->getMachineProfitabilityReport($request->query('start_date'), $request->query('end_date')),
             $request->query('mesin')
@@ -642,6 +662,8 @@ class FinancePdfController extends Controller
 
     public function downloadLabaRugiMesin(Request $request, FinancialReportService $service)
     {
+        $this->prepareHeavyPdfRuntime();
+
         $data = $this->filterMachineData(
             $service->getMachineProfitabilityReport($request->query('start_date'), $request->query('end_date')),
             $request->query('mesin')
@@ -657,6 +679,8 @@ class FinancePdfController extends Controller
 
     public function previewNeraca(Request $request, FinancialReportService $service)
     {
+        $this->prepareHeavyPdfRuntime();
+
         $data = $service->getBalanceSheet($request->query('as_of_date'));
         $pdf = Pdf::loadView('pdf.laporan-neraca', [
             'logoBase64' => $this->getLogoBase64(),
@@ -668,6 +692,8 @@ class FinancePdfController extends Controller
 
     public function downloadNeraca(Request $request, FinancialReportService $service)
     {
+        $this->prepareHeavyPdfRuntime();
+
         $data = $service->getBalanceSheet($request->query('as_of_date'));
         $pdf = Pdf::loadView('pdf.laporan-neraca', [
             'logoBase64' => $this->getLogoBase64(),
@@ -685,8 +711,7 @@ class FinancePdfController extends Controller
 
     public function previewHutangPiutang(Request $request, FinancialReportService $service)
     {
-        @set_time_limit(300);
-        @ini_set('memory_limit', '512M');
+        $this->prepareHeavyPdfRuntime();
 
         $data = $service->getDebtReceivableReport($request->query('as_of_date'));
 
@@ -700,8 +725,7 @@ class FinancePdfController extends Controller
 
     public function downloadHutangPiutang(Request $request, FinancialReportService $service)
     {
-        @set_time_limit(300);
-        @ini_set('memory_limit', '512M');
+        $this->prepareHeavyPdfRuntime();
 
         $data = $service->getDebtReceivableReport($request->query('as_of_date'));
 
@@ -783,8 +807,7 @@ class FinancePdfController extends Controller
 
     public function previewGeneralLedger(Request $request, FinancialReportService $service)
     {
-        @set_time_limit(300);
-        @ini_set('memory_limit', '512M');
+        $this->prepareHeavyPdfRuntime(300, '1024M');
 
         $data = $service->getGeneralLedgerReport(
             $request->query('start_date'),
@@ -804,8 +827,7 @@ class FinancePdfController extends Controller
 
     public function downloadGeneralLedger(Request $request, FinancialReportService $service)
     {
-        @set_time_limit(300);
-        @ini_set('memory_limit', '512M');
+        $this->prepareHeavyPdfRuntime(300, '1024M');
 
         $data = $service->getGeneralLedgerReport(
             $request->query('start_date'),
@@ -831,8 +853,7 @@ class FinancePdfController extends Controller
 
     public function previewTrialBalance(Request $request, FinancialReportService $service)
     {
-        @set_time_limit(300);
-        @ini_set('memory_limit', '512M');
+        $this->prepareHeavyPdfRuntime(300, '1024M');
 
         $group = $request->query('group');
         $onlyActive = (bool) $request->query('only_active', true);
@@ -848,8 +869,7 @@ class FinancePdfController extends Controller
 
     public function downloadTrialBalance(Request $request, FinancialReportService $service)
     {
-        @set_time_limit(300);
-        @ini_set('memory_limit', '512M');
+        $this->prepareHeavyPdfRuntime(300, '1024M');
 
         $group = $request->query('group');
         $onlyActive = (bool) $request->query('only_active', true);

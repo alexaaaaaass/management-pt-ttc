@@ -68,6 +68,7 @@ class StatsOverview extends BaseWidget
         try {
             if (Schema::hasTable('master_coas')) {
                 $cashCoaIds = MasterCOA::query()
+                    ->where('kode_akun', 'like', '1%')
                     ->where(function ($q) {
                         $q->where('kode_akun', 'like', '101.00%')
                             ->orWhere('kode_akun', 'like', '101.10%')

@@ -45,7 +45,11 @@ class NpbSettlementResource extends Resource
 
     protected static function getAllCoaOptions(): array
     {
-        return MasterCOA::orderBy('kode_akun')
+        return MasterCOA::where('status', 'aktif')
+            ->where(function ($p) {
+                $p->where('posting', 'Yes')->orWhereNull('posting')->orWhere('posting', '');
+            })
+            ->orderBy('kode_akun')
             ->get()
             ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
             ->toArray();
@@ -53,12 +57,19 @@ class NpbSettlementResource extends Resource
 
     protected static function getPaymentSourceCoaOptions(): array
     {
-        return MasterCOA::where(function ($q) {
-            $q->where('kode_akun', 'like', '111%')
-                ->orWhere('kode_akun', 'like', '214%')
-                ->orWhere('account_class', 'like', '%Bank%')
-                ->orWhere('account_class', 'like', '%Cash%');
-        })
+        return MasterCOA::where('status', 'aktif')
+            ->where(function ($p) {
+                $p->where('posting', 'Yes')->orWhereNull('posting')->orWhere('posting', '');
+            })
+            ->where(function ($q) {
+                $q->where('kode_akun', 'like', '101.0%')
+                    ->orWhere('kode_akun', 'like', '101.1%')
+                    ->orWhere('kode_akun', '201.105')
+                    ->orWhere('kode_akun', 'like', '111%')
+                    ->orWhere('kode_akun', 'like', '214%')
+                    ->orWhere('account_class', 'like', '%Bank%')
+                    ->orWhere('account_class', 'like', '%Cash%');
+            })
             ->orderBy('kode_akun')
             ->get()
             ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
@@ -182,7 +193,7 @@ class NpbSettlementResource extends Resource
                                     ->options(NpbSettlement::POSTING_MODE_OPTIONS)
                                     ->default('MANUAL_LINK_ONLY')
                                     ->required()
-                                    ->helperText('Pilih "Dokumen LPJ Saja" jika mutasi BRI/BCA sudah/akan diinput manual di Transaksi Bank agar saldo bank tidak terhitung dobel. Pilih "Auto-Posting" untuk membuat jurnal otomatis (termasuk 2144 Pinjaman PT Indigama).'),
+                                    ->helperText('Pilih "Dokumen LPJ Saja" jika mutasi BRI/BCA sudah/akan diinput manual di Transaksi Bank agar saldo bank tidak terhitung dobel. Pilih "Auto-Posting" untuk membuat jurnal otomatis (termasuk 201.105 Pinjaman PT Indigama).'),
 
                                 Select::make('tindak_lanjut_sisa')
                                     ->label('Tindak Lanjut Sisa / Kekurangan Dana')
@@ -369,11 +380,11 @@ class NpbSettlementResource extends Resource
                                             ->live()
                                             ->afterStateUpdated(function ($state, Set $set) {
                                                 if ($state === 'TALANGAN_INDIGAMA') {
-                                                    $set('coa_sumber_id', MasterCOA::where('kode_akun', '2144')->value('id'));
+                                                    $set('coa_sumber_id', MasterCOA::whereIn('kode_akun', ['201.105', '2144'])->orderByRaw("FIELD(kode_akun, '201.105', '2144')")->value('id'));
                                                 } elseif ($state === 'KAS_TTC') {
-                                                    $set('coa_sumber_id', MasterCOA::where('kode_akun', '1116')->value('id'));
+                                                    $set('coa_sumber_id', MasterCOA::whereIn('kode_akun', ['101.001', '1116'])->orderByRaw("FIELD(kode_akun, '101.001', '1116')")->value('id'));
                                                 } elseif ($state === 'BANK_TTC') {
-                                                    $set('coa_sumber_id', MasterCOA::where('kode_akun', '1111')->value('id'));
+                                                    $set('coa_sumber_id', MasterCOA::whereIn('kode_akun', ['101.102', '101.101', '1111'])->orderByRaw("FIELD(kode_akun, '101.102', '101.101', '1111')")->value('id'));
                                                 }
                                             }),
                                     ]),
@@ -384,11 +395,11 @@ class NpbSettlementResource extends Resource
                                             ->label('Akun COA Beban / Aset (Debit)')
                                             ->options($allCoa)
                                             ->searchable()
-                                            ->optionsLimit(50)
+                                            ->optionsLimit(500)
                                             ->nullable(),
 
                                         Select::make('coa_sumber_id')
-                                            ->label('Akun Pembayar / 2144 Indigama (Kredit)')
+                                            ->label('Akun Pembayar / 201.105 Indigama (Kredit)')
                                             ->options($sourceCoa)
                                             ->searchable()
                                             ->optionsLimit(40)
@@ -546,7 +557,7 @@ class NpbSettlementResource extends Resource
                         ->visible(fn (NpbSettlement $r) => $r->status !== 'APPROVED')
                         ->requiresConfirmation()
                         ->modalDescription(fn (NpbSettlement $r) => $r->posting_mode === 'AUTO_JOURNAL'
-                            ? 'LPJ akan disetujui, status NPB diperbarui, dan seluruh pos terealisasi otomatis diposting ke Buku Besar (termasuk 2144 Pinjaman Indigama untuk item Talangan Indigama).'
+                            ? 'LPJ akan disetujui, status NPB diperbarui, dan seluruh pos terealisasi otomatis diposting ke Buku Besar (termasuk 201.105 Pinjaman Indigama untuk item Talangan Indigama).'
                             : 'LPJ akan disetujui dan status NPB diperbarui tanpa memposting jurnal ulang ke Buku Besar (mode Anti-Dobel).')
                         ->action(function (NpbSettlement $record) {
                             $record->update([
