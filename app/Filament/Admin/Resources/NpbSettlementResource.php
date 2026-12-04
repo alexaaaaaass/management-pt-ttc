@@ -365,16 +365,20 @@ class NpbSettlementResource extends Resource
                                                         ->live()
                                                         ->afterStateUpdated(function ($state, Set $set) {
                                                             if ($state === 'TALANGAN_INDIGAMA') {
-                                                                $coaId = MasterCOA::where('kode_akun', '2144')->value('id')
+                                                                $coaId = MasterCOA::whereIn('kode_akun', ['201.105', '2144'])
+                                                                    ->orderByRaw("FIELD(kode_akun, '201.105', '2144')")
+                                                                    ->value('id')
                                                                     ?? MasterCOA::where('nama_akun', 'like', '%INDIGAMA%')->orderBy('kode_akun')->value('id');
                                                                 $set('coa_sumber_id', $coaId);
                                                             } elseif ($state === 'KAS_TTC') {
-                                                                $coaId = MasterCOA::where('kode_akun', '1116')->value('id')
-                                                                    ?? MasterCOA::where('kode_akun', '101.001')->value('id');
+                                                                $coaId = MasterCOA::whereIn('kode_akun', ['101.001', '1116'])
+                                                                    ->orderByRaw("FIELD(kode_akun, '101.001', '1116')")
+                                                                    ->value('id');
                                                                 $set('coa_sumber_id', $coaId);
                                                             } elseif ($state === 'BANK_TTC') {
-                                                                $coaId = MasterCOA::where('kode_akun', '1111')->value('id')
-                                                                    ?? MasterCOA::whereIn('kode_akun', ['101.003', '101.002'])->orderBy('kode_akun')->value('id');
+                                                                $coaId = MasterCOA::whereIn('kode_akun', ['101.102', '101.101', '101.003', '101.002', '1111'])
+                                                                    ->orderByRaw("FIELD(kode_akun, '101.102', '101.101', '101.003', '101.002', '1111')")
+                                                                    ->value('id');
                                                                 $set('coa_sumber_id', $coaId);
                                                             }
                                                         }),
@@ -386,11 +390,11 @@ class NpbSettlementResource extends Resource
                                                         ->label('Akun COA Beban / Aset (Debit)')
                                                         ->options($allCoa)
                                                         ->searchable()
-                                                        ->optionsLimit(50)
+                                                        ->optionsLimit(500)
                                                         ->nullable(),
 
                                                     Select::make('coa_sumber_id')
-                                                        ->label('Akun Pembayar / Talangan Indigama (Kredit)')
+                                                        ->label('Akun Pembayar / 201.105 Indigama (Kredit)')
                                                         ->options($sourceCoa)
                                                         ->searchable()
                                                         ->optionsLimit(40)

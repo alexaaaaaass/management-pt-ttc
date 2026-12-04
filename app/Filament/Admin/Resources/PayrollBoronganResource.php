@@ -380,7 +380,7 @@ class PayrollBoronganResource extends Resource
                         ->visible(fn (PayrollBorongan $r) => $r->status !== 'Paid')
                         ->form([
                             Select::make('account_kas_id')
-                                ->label('Akun Kas / Bank Pembayar (111x)')
+                                ->label('Akun Kas / Bank Pembayar (101.xxx)')
                                 ->options(fn () => self::getCashBankOptions())
                                 ->searchable()
                                 ->required(),
@@ -390,7 +390,7 @@ class PayrollBoronganResource extends Resource
                                 ->default('Tunai')
                                 ->required(),
                             Toggle::make('post_to_ledger')
-                                ->label('Auto-Posting ke Buku Besar (COA 5201)')
+                                ->label('Auto-Posting ke Buku Besar (COA 502.201)')
                                 ->default(false),
                         ])
                         ->action(function (PayrollBorongan $record, array $data) {

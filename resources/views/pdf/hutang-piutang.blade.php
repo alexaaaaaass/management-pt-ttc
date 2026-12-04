@@ -126,7 +126,7 @@
         </tfoot>
     </table>
 
-    <div class="sec-title">2. Utang Usaha &amp; Kewajiban Operasional (211x, 212x, 213x, 215x)</div>
+    <div class="sec-title">2. Utang Usaha &amp; Kewajiban Operasional (201.xxx)</div>
     <table class="hp-table">
         <thead>
             <tr>
@@ -156,7 +156,7 @@
         </tbody>
     </table>
 
-    <div class="sec-title">3. Rincian Piutang Usaha &amp; Piutang Karyawan / Kasbon (112x &amp; 113x)</div>
+    <div class="sec-title">3. Rincian Piutang Usaha &amp; Piutang Karyawan / Kasbon (101.2xx &amp; 602.101)</div>
     <table class="hp-table">
         <thead>
             <tr>
@@ -195,6 +195,9 @@
             </tr>
         </tfoot>
     </table>
+
+    {{-- Posisi Sisa Saldo Setiap Rekening Kas & Bank (Di Paling Bawah Laporan) --}}
+    @include('pdf.partials.bank-balances-summary', ['bankSummary' => $data['cash_bank_summary'] ?? null])
 
     <table class="footer-note">
         <tr>

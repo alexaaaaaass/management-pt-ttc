@@ -5,6 +5,13 @@ use Illuminate\Http\Request;
 
 define('LARAVEL_START', microtime(true));
 
+if (function_exists('set_time_limit')) {
+    $currentMaxExec = (int) ini_get('max_execution_time');
+    if ($currentMaxExec > 0 && $currentMaxExec < 300) {
+        @set_time_limit(300);
+    }
+}
+
 /*
 |--------------------------------------------------------------------------
 | Check If The Application Is Under Maintenance

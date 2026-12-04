@@ -127,8 +127,10 @@ class PembPinjamanResource extends Resource
 
                 Forms\Components\Select::make('account_kas_id')
                     ->label('Akun Kas / Bank Penerima (Pelunasan Manual)')
-                    ->options(fn () => MasterCOA::where(function ($q) {
-                        $q->where('kode_akun', 'like', '111%')
+                    ->options(fn () => MasterCOA::where('status', 'aktif')->where(function ($q) {
+                        $q->where('kode_akun', 'like', '101.0%')
+                            ->orWhere('kode_akun', 'like', '101.1%')
+                            ->orWhere('kode_akun', 'like', '111%')
                             ->orWhere('account_class', 'like', '%Bank%')
                             ->orWhere('account_class', 'like', '%Cash%');
                     })->orderBy('kode_akun')->get()->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])->toArray())
@@ -138,7 +140,7 @@ class PembPinjamanResource extends Resource
                     ->helperText('Diisi jika karyawan menyetor cicilan manual (tunai/transfer langsung di luar potong gaji).'),
 
                 Forms\Components\Toggle::make('post_to_ledger')
-                    ->label('Auto-Posting ke Buku Besar (DEBIT Kas/Bank, KREDIT 1131 Piutang Karyawan)')
+                    ->label('Auto-Posting ke Buku Besar (DEBIT Kas/Bank, KREDIT 602.101 Kasbon Karyawan)')
                     ->hidden(fn (?PembPinjaman $record) => ! empty($record?->gaji_id))
                     ->default(false),
 

@@ -227,7 +227,10 @@
         </tbody>
     </table>
 
-    <table style="width: 100%; margin-top: 20px; text-align: center;">
+    {{-- Posisi Sisa Saldo Setiap Rekening Kas & Bank (Di Paling Bawah Laporan) --}}
+    @include('pdf.partials.bank-balances-summary', ['bankSummary' => $data['cash_bank_summary'] ?? null])
+
+    <table style="width: 100%; margin-top: 14px; text-align: center;">
         <tr>
             <td style="width: 33%;">
                 Dibuat Oleh,<br><br><br><br>

@@ -35,7 +35,7 @@ class NpbSettlement extends Model
 
     public const POSTING_MODE_OPTIONS = [
         'MANUAL_LINK_ONLY' => 'Dokumen LPJ / Tracking Saja (Mutasi Bank Diinput Terpisah — Anti Dobel)',
-        'AUTO_JOURNAL'     => 'Auto-Posting ke Buku Besar saat Disetujui (Bank/Kas & 2144 Indigama)',
+        'AUTO_JOURNAL'     => 'Auto-Posting ke Buku Besar saat Disetujui (Bank/Kas & 201.105 Indigama)',
     ];
 
     protected $fillable = [

@@ -84,23 +84,55 @@ class MasterCOAResource extends Resource
 
                     Forms\Components\TextInput::make('account_class')
                         ->label('Account Class')
+                        ->datalist([
+                            'Current - Bank',
+                            'Current - Cash',
+                            'Current - Receivable',
+                            'Current - Inventory',
+                            'Fixed Asset',
+                            'Current Liability',
+                            'Current - Related Party',
+                            'Equity',
+                            'Revenue - Sales',
+                            'Other Income',
+                            'Cost of Goods Sold',
+                            'Operating Expense - Selling',
+                            'Operating Expense - General Admin',
+                            'Operating Expense - Payroll',
+                            'Operating Expense - Utilities',
+                            'Operating Expense - Bank Fee',
+                        ])
+                        ->placeholder('Pilih / ketik (misal: Current - Bank untuk Rekening Bank)')
+                        ->helperText('Untuk rekening bank gunakan "Current - Bank", untuk kas tunai gunakan "Current - Cash".')
                         ->maxLength(255),
 
                     Forms\Components\TextInput::make('financial_statement')
                         ->label('Financial Statement')
+                        ->datalist(['Balance Sheet', 'Income Statement'])
                         ->maxLength(255),
 
                     Forms\Components\TextInput::make('cash_flow_type')
                         ->label('Cash Flow Type')
+                        ->datalist(['Operating', 'Investing', 'Financing', 'Cash & Bank'])
                         ->maxLength(255),
 
-                    Forms\Components\TextInput::make('posting')
-                        ->label('Posting')
-                        ->maxLength(255),
+                    Forms\Components\Select::make('posting')
+                        ->label('Posting (Tampil di Transaksi)')
+                        ->options([
+                            'Yes' => 'Yes — Akun Transaksi (Tampil di Kas / Bank / Jurnal)',
+                            'No'  => 'No — Header / Grup (Tidak untuk Transaksi)',
+                        ])
+                        ->default('Yes')
+                        ->required()
+                        ->helperText('Pilih "Yes" agar akun COA ini muncul pada pilihan transaksi Kas, Bank, Operasional & Jurnal.'),
 
-                    Forms\Components\TextInput::make('normal_balance')
+                    Forms\Components\Select::make('normal_balance')
                         ->label('Normal Balance')
-                        ->maxLength(255),
+                        ->options([
+                            'Debit'  => 'Debit (Aset / HPP / Beban)',
+                            'Credit' => 'Credit (Kewajiban / Modal / Pendapatan)',
+                        ])
+                        ->default('Debit'),
                 ]),
 
             Forms\Components\Section::make('Saldo dan Pengaturan')

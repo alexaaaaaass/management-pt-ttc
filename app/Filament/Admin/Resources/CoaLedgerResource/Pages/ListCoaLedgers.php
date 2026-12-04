@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Resources\CoaLedgerResource\Pages;
 use App\Filament\Admin\Resources\CoaLedgerResource;
 use App\Models\CoaMovement;
 use App\Models\MasterCOA;
+use App\Services\Finance\FinancialReportService;
 use Carbon\Carbon;
 use Filament\Actions;
 use Filament\Resources\Pages\Page;
@@ -287,21 +288,29 @@ class ListCoaLedgers extends Page
         }
         usort($accountSummaries, fn ($a, $b) => strcmp($a['kode_akun'], $b['kode_akun']));
 
+        // Preload tipe transaksi aktual Bank/Kas (BANK_MASUK / BANK_KELUAR / KAS_MASUK / KAS_KELUAR)
+        $reportService = app(FinancialReportService::class);
+        $cbTypes = $reportService->loadCashBankTypes($allMovementsInPeriod);
+        $bankTypes = $cbTypes['bank'];
+        $kasTypes = $cbTypes['kas'];
+
         // Filter baris sesuai pilihan user
-        $filtered = $allMovementsInPeriod->filter(function (CoaMovement $m) {
+        $filtered = $allMovementsInPeriod->filter(function (CoaMovement $m) use ($reportService, $bankTypes, $kasTypes) {
             if ($this->selectedCoaId !== '' && (int) $m->coa_id !== (int) $this->selectedCoaId) {
                 return false;
             }
-            if ($this->selectedRefType !== '' && (string) $m->reference_type !== $this->selectedRefType) {
+            if (! $reportService->matchesRefTypeFilter($m, $this->selectedRefType, $bankTypes, $kasTypes)) {
                 return false;
             }
             if (trim($this->searchQuery) !== '') {
                 $q = mb_strtolower(trim($this->searchQuery));
+                $meta = $reportService->resolveMovementRefMeta($m, $bankTypes, $kasTypes);
                 $haystack = mb_strtolower(
                     ($m->reference_no ?? '') . ' ' .
                     ($m->remarks ?? '') . ' ' .
                     ($m->coa?->kode_akun ?? '') . ' ' .
-                    ($m->coa?->nama_akun ?? '')
+                    ($m->coa?->nama_akun ?? '') . ' ' .
+                    $meta['label']
                 );
                 if (! str_contains($haystack, $q)) {
                     return false;
@@ -310,39 +319,10 @@ class ListCoaLedgers extends Page
             return true;
         })->values();
 
-        $refLabelMap = [
-            'INVOICE'          => 'Invoice Penjualan',
-            'INV_PAYMENT'      => 'Pembayaran Bon/Invoice',
-            'OPERASIONAL_PAY'  => 'Operasional / Komisi',
-            'JOURNAL_MEMORIAL' => 'Jurnal Memorial / HPP',
-            'TRANS_KAS'        => 'Kas Masuk/Keluar',
-            'TRANS_BANK'       => 'Bank Masuk/Keluar',
-            'PO_BILLING'       => 'Tagihan PO',
-            'PO_BILL_PAY'      => 'Pembayaran PO',
-            'NPB_DISBURSEMENT' => 'Pencairan NPB',
-            'NPB_SETTLEMENT'   => 'Penyelesaian NPB (LPJ)',
-            'PAYROLL'          => 'Penggajian (Payroll)',
-            'PAYROLL_BORONGAN' => 'Payroll Borongan',
-        ];
-
         $rows = [];
         foreach ($filtered as $m) {
             $code = trim((string) ($m->coa?->kode_akun ?? '-'));
-            $refMeta = match ($m->reference_type) {
-                'INVOICE'          => ['label' => 'Invoice Penjualan',      'bg' => '#dbeafe', 'fg' => '#1e40af'],
-                'INV_PAYMENT'      => ['label' => 'Pembayaran Bon/Invoice', 'bg' => '#dcfce7', 'fg' => '#15803d'],
-                'OPERASIONAL_PAY'  => ['label' => 'Operasional / Komisi',   'bg' => '#fef3c7', 'fg' => '#b45309'],
-                'JOURNAL_MEMORIAL' => ['label' => 'Jurnal Memorial / HPP',  'bg' => '#f3e8ff', 'fg' => '#6b21a8'],
-                'TRANS_KAS'        => ['label' => 'Kas Masuk/Keluar',       'bg' => '#e0f2fe', 'fg' => '#0369a1'],
-                'TRANS_BANK'       => ['label' => 'Bank Masuk/Keluar',      'bg' => '#e0e7ff', 'fg' => '#3730a3'],
-                'PO_BILLING'       => ['label' => 'Tagihan PO',             'bg' => '#fee2e2', 'fg' => '#b91c1c'],
-                'PO_BILL_PAY'      => ['label' => 'Pembayaran PO',          'bg' => '#ffedd5', 'fg' => '#c2410c'],
-                'NPB_DISBURSEMENT' => ['label' => 'Pencairan NPB',          'bg' => '#fce7f3', 'fg' => '#be185d'],
-                'NPB_SETTLEMENT'   => ['label' => 'Penyelesaian NPB (LPJ)', 'bg' => '#ccfbf1', 'fg' => '#0f766e'],
-                'PAYROLL'          => ['label' => 'Penggajian (Payroll)',   'bg' => '#e0e7ff', 'fg' => '#3730a3'],
-                'PAYROLL_BORONGAN' => ['label' => 'Payroll Borongan',       'bg' => '#fef3c7', 'fg' => '#b45309'],
-                default            => ['label' => $m->reference_type ?: '-', 'bg' => '#f1f5f9', 'fg' => '#475569'],
-            };
+            $refMeta = $reportService->resolveMovementRefMeta($m, $bankTypes, $kasTypes);
 
             $rows[] = [
                 'id'              => $m->id,
@@ -350,7 +330,7 @@ class ListCoaLedgers extends Page
                 'coa_id'          => $m->coa_id,
                 'kode_akun'       => $code,
                 'nama_akun'       => $m->coa?->nama_akun ?? '-',
-                'ref_type'        => $m->reference_type,
+                'ref_type'        => $refMeta['key'],
                 'ref_label'       => $refMeta['label'],
                 'ref_bg'          => $refMeta['bg'],
                 'ref_fg'          => $refMeta['fg'],
@@ -387,10 +367,14 @@ class ListCoaLedgers extends Page
                 $hiddenK = (float) $hiddenMovs->sum('kredit');
                 $hiddenNet = $selCreditNormal ? round($hiddenK - $hiddenD, 2) : round($hiddenD - $hiddenK, 2);
 
+                $hiddenRefCounts = [];
+                foreach ($hiddenMovs as $hm) {
+                    $lbl = $reportService->resolveMovementRefMeta($hm, $bankTypes, $kasTypes)['label'];
+                    $hiddenRefCounts[$lbl] = ($hiddenRefCounts[$lbl] ?? 0) + 1;
+                }
                 $hiddenRefParts = [];
-                foreach ($hiddenMovs->groupBy('reference_type') as $rt => $grp) {
-                    $lbl = $refLabelMap[$rt] ?? ($rt ?: 'Lainnya');
-                    $hiddenRefParts[] = $lbl . ' (' . $grp->count() . 'x)';
+                foreach ($hiddenRefCounts as $lbl => $cnt) {
+                    $hiddenRefParts[] = $lbl . ' (' . $cnt . 'x)';
                 }
 
                 $accountFilterMeta = [

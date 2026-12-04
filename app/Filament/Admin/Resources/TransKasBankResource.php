@@ -114,13 +114,13 @@ class TransKasBankResource extends Resource
                             ->schema([
                                 Select::make('account_bank_id')
                                     ->label(fn (Get $get) => $get('tipe_transaksi') === 'BANK_KELUAR'
-                                        ? 'Rekening Bank Asal'
-                                        : 'Rekening Bank Penerima'
+                                        ? 'Rekening Bank Asal (COA Bank)'
+                                        : 'Rekening Bank Penerima (COA Bank)'
                                     )
-                                    ->placeholder('Pilih rekening bank (BCA / BRI / dll)...')
+                                    ->placeholder('Pilih rekening bank (BCA / BRI / Giro / dll)...')
                                     ->helperText(fn (Get $get) => $get('tipe_transaksi') === 'BANK_KELUAR'
-                                        ? 'Khusus rekening bank pengirim/pembayar (Kredit).'
-                                        : 'Khusus rekening bank penerima dana masuk (Debit).'
+                                        ? 'COA rekening bank pengirim/pembayar (Kredit).'
+                                        : 'COA rekening bank penerima dana masuk (Debit).'
                                     )
                                     ->relationship(
                                         name: 'accountBank',
@@ -128,8 +128,14 @@ class TransKasBankResource extends Resource
                                         modifyQueryUsing: fn (Builder $query, ?TransKasBank $record) => $query
                                             ->where(function (Builder $q) use ($record) {
                                                 $q->where(function (Builder $sub) {
-                                                    $sub->where('account_class', 'Current - Bank')
-                                                        ->where('posting', 'Yes');
+                                                    $sub->where('status', 'aktif')
+                                                        ->where('kode_akun', 'like', '1%')
+                                                        ->where('account_class', 'like', '%Bank%')
+                                                        ->where(function (Builder $p) {
+                                                            $p->where('posting', 'Yes')
+                                                                ->orWhereNull('posting')
+                                                                ->orWhere('posting', '');
+                                                        });
                                                 });
 
                                                 if ($record?->account_bank_id) {
@@ -141,6 +147,7 @@ class TransKasBankResource extends Resource
                                     ->getOptionLabelFromRecordUsing(fn ($record) => trim($record->kode_akun) . ' - ' . $record->nama_akun)
                                     ->searchable(['kode_akun', 'nama_akun'])
                                     ->preload()
+                                    ->optionsLimit(100)
                                     ->live()
                                     ->afterStateUpdated(function ($state, Set $set) {
                                         if (! $state) {
@@ -156,23 +163,30 @@ class TransKasBankResource extends Resource
 
                                 Select::make('account_lawan_id')
                                     ->label(fn (Get $get) => $get('tipe_transaksi') === 'BANK_KELUAR'
-                                        ? 'Tujuan Pembayaran (Untuk Apa?)'
-                                        : 'Diterima Dari (Sumber Dana)'
+                                        ? 'Akun COA Tujuan / Pengeluaran (Untuk Apa?)'
+                                        : 'Akun COA Sumber Dana (Dari Mana?)'
                                     )
                                     ->placeholder(fn (Get $get) => $get('tipe_transaksi') === 'BANK_KELUAR'
-                                        ? 'Cari utang supplier, beban operasional, atau transfer ke Kas Kecil...'
-                                        : 'Cari pendapatan, pelunasan piutang/invoice, atau modal...'
+                                        ? 'Pilih / ketik kode atau nama Master COA (misal: 602.301 Listrik, 103.302 Partisi, 201.105 Indigama)...'
+                                        : 'Pilih / ketik kode atau nama Master COA (misal: 401.001 Penjualan, 301.001 Modal, 101.201 Piutang)...'
                                     )
                                     ->helperText(fn (Get $get) => $get('tipe_transaksi') === 'BANK_KELUAR'
-                                        ? 'Akun lawan tujuan pembayaran/transfer (Debit).'
-                                        : 'Akun lawan sumber penerimaan dana (Kredit).'
+                                        ? 'Pilih dari seluruh Master COA aktif untuk pos pengeluaran/aset/transfer ini (Debit).'
+                                        : 'Pilih dari seluruh Master COA aktif untuk pos sumber pemasukan ini (Kredit).'
                                     )
                                     ->relationship(
                                         name: 'accountLawan',
                                         titleAttribute: 'nama_akun',
                                         modifyQueryUsing: fn (Builder $query, ?TransKasBank $record) => $query
                                             ->where(function (Builder $q) use ($record) {
-                                                $q->where('posting', 'Yes');
+                                                $q->where(function (Builder $sub) {
+                                                    $sub->where('status', 'aktif')
+                                                        ->where(function (Builder $p) {
+                                                            $p->where('posting', 'Yes')
+                                                                ->orWhereNull('posting')
+                                                                ->orWhere('posting', '');
+                                                        });
+                                                });
                                                 if ($record?->account_lawan_id) {
                                                     $q->orWhere('id', $record->account_lawan_id);
                                                 }
@@ -182,7 +196,7 @@ class TransKasBankResource extends Resource
                                     ->getOptionLabelFromRecordUsing(fn ($record) => trim($record->kode_akun) . ' - ' . $record->nama_akun)
                                     ->searchable(['kode_akun', 'nama_akun'])
                                     ->preload()
-                                    ->optionsLimit(50)
+                                    ->optionsLimit(500)
                                     ->different('account_bank_id')
                                     ->validationMessages([
                                         'different' => 'Akun lawan tidak boleh sama dengan rekening bank.',
@@ -317,8 +331,12 @@ class TransKasBankResource extends Resource
                 Tables\Filters\SelectFilter::make('account_bank_id')
                     ->label('Rekening Bank')
                     ->options(fn () => MasterCOA::query()
-                        ->where('account_class', 'Current - Bank')
-                        ->where('posting', 'Yes')
+                        ->where('status', 'aktif')
+                        ->where('kode_akun', 'like', '1%')
+                        ->where('account_class', 'like', '%Bank%')
+                        ->where(function (Builder $p) {
+                            $p->where('posting', 'Yes')->orWhereNull('posting')->orWhere('posting', '');
+                        })
                         ->orderBy('kode_akun')
                         ->get()
                         ->mapWithKeys(fn ($coa) => [$coa->id => trim($coa->kode_akun) . ' - ' . $coa->nama_akun])

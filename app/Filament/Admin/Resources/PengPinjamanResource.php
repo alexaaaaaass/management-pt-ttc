@@ -178,12 +178,14 @@ class PengPinjamanResource extends Resource
                     ->color('success')
                     ->visible(fn (PengPinjaman $r) => $r->status !== 'Rejected' && ! $r->is_disbursed)
                     ->modalHeading(fn (PengPinjaman $r) => "Cairkan Pinjaman / Kasbon — {$r->karyawan?->nama}")
-                    ->modalDescription('Mencatat pencairan dana dari Kas/Bank Finance ke karyawan (DEBIT 1131 Piutang Karyawan / KREDIT 111x Kas/Bank).')
+                    ->modalDescription('Mencatat pencairan dana dari Kas/Bank Finance ke karyawan (DEBIT 602.101 Kasbon Karyawan / KREDIT 101.xxx Kas/Bank).')
                     ->form([
                         Forms\Components\Select::make('account_kas_id')
-                            ->label('Rekening Kas / Bank Pembayar (111x)')
-                            ->options(fn () => MasterCOA::where(function ($q) {
-                                $q->where('kode_akun', 'like', '111%')
+                            ->label('Rekening Kas / Bank Pembayar (101.xxx)')
+                            ->options(fn () => MasterCOA::where('status', 'aktif')->where(function ($q) {
+                                $q->where('kode_akun', 'like', '101.0%')
+                                    ->orWhere('kode_akun', 'like', '101.1%')
+                                    ->orWhere('kode_akun', 'like', '111%')
                                     ->orWhere('account_class', 'like', '%Bank%')
                                     ->orWhere('account_class', 'like', '%Cash%');
                             })->orderBy('kode_akun')->get()->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])->toArray())
@@ -195,7 +197,7 @@ class PengPinjamanResource extends Resource
                             ->default(now())
                             ->required(),
                         Forms\Components\Toggle::make('post_to_ledger')
-                            ->label('Auto-Posting ke Buku Besar (DEBIT 1131 Piutang Karyawan / KREDIT Kas/Bank)')
+                            ->label('Auto-Posting ke Buku Besar (DEBIT 602.101 Kasbon Karyawan / KREDIT Kas/Bank)')
                             ->helperText('Matikan jika mutasi transfer kasbon sudah/akan dicatat di Transaksi Bank agar tidak dobel.')
                             ->default(true),
                     ])
@@ -208,7 +210,7 @@ class PengPinjamanResource extends Resource
                         );
                         Notification::make()
                             ->title('Pinjaman Berhasil Dicairkan!')
-                            ->body("Kasbon {$record->karyawan?->nama} sebesar Rp " . number_format((float) $record->nilai_pinjaman, 0, ',', '.') . (! empty($data['post_to_ledger']) ? ' tercatat di COA 1131 Piutang Karyawan.' : '.'))
+                            ->body("Kasbon {$record->karyawan?->nama} sebesar Rp " . number_format((float) $record->nilai_pinjaman, 0, ',', '.') . (! empty($data['post_to_ledger']) ? ' tercatat di COA 602.101 Kasbon Karyawan.' : '.'))
                             ->success()
                             ->send();
                     }),

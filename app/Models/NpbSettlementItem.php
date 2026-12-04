@@ -14,7 +14,7 @@ class NpbSettlementItem extends Model
     public const METODE_OPTIONS = [
         'BANK_TTC'          => 'Transfer Bank PT TTC (BRI / BCA)',
         'KAS_TTC'           => 'Kas / Petty Cash PT TTC',
-        'TALANGAN_INDIGAMA' => 'Talangan PT Indigama (Non-Kas → 2144)',
+        'TALANGAN_INDIGAMA' => 'Talangan PT Indigama (Non-Kas → 201.105)',
         'BELUM_DIBAYAR'     => 'Belum Dibayar / Ditunda',
     ];
 

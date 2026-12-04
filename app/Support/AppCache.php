@@ -175,6 +175,10 @@ class AppCache
             self::KEY_MASTER_COA_ALL,
             self::TTL_MASTER,
             fn () => MasterCOA::query()
+                ->where('status', 'aktif')
+                ->where(function ($p) {
+                    $p->where('posting', 'Yes')->orWhereNull('posting')->orWhere('posting', '');
+                })
                 ->orderBy('kode_akun')
                 ->get(['id', 'kode_akun', 'nama_akun'])
                 ->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
@@ -191,8 +195,13 @@ class AppCache
             self::KEY_MASTER_COA_CASH_BANK,
             self::TTL_MASTER,
             fn () => MasterCOA::query()
+                ->where('status', 'aktif')
+                ->where(function ($p) {
+                    $p->where('posting', 'Yes')->orWhereNull('posting')->orWhere('posting', '');
+                })
                 ->where(function ($q) {
-                    $q->where('kode_akun', 'like', '101%')
+                    $q->where('kode_akun', 'like', '101.0%')
+                        ->orWhere('kode_akun', 'like', '101.1%')
                         ->orWhere('kode_akun', 'like', '111%')
                         ->orWhere('nama_akun', 'like', '%KAS%')
                         ->orWhere('nama_akun', 'like', '%BANK%')
@@ -215,10 +224,16 @@ class AppCache
             self::KEY_MASTER_COA_PAYMENT_SOURCE,
             self::TTL_MASTER,
             fn () => MasterCOA::query()
+                ->where('status', 'aktif')
+                ->where(function ($p) {
+                    $p->where('posting', 'Yes')->orWhereNull('posting')->orWhere('posting', '');
+                })
                 ->where(function ($q) {
-                    $q->where('kode_akun', 'like', '101%')
-                        ->orWhere('kode_akun', 'like', '111%')
+                    $q->where('kode_akun', 'like', '101.0%')
+                        ->orWhere('kode_akun', 'like', '101.1%')
+                        ->orWhere('kode_akun', '201.105')
                         ->orWhere('kode_akun', 'like', '201%')
+                        ->orWhere('kode_akun', 'like', '111%')
                         ->orWhere('kode_akun', 'like', '214%')
                         ->orWhere('nama_akun', 'like', '%KAS%')
                         ->orWhere('nama_akun', 'like', '%BANK%')

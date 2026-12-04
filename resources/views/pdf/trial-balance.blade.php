@@ -229,6 +229,9 @@
         </tfoot>
     </table>
 
+    {{-- Posisi Sisa Saldo Setiap Rekening Kas & Bank (Di Paling Bawah Laporan) --}}
+    @include('pdf.partials.bank-balances-summary', ['bankSummary' => $data['cash_bank_summary'] ?? null])
+
     <table class="footer-note">
         <tr>
             <td style="text-align: left;">

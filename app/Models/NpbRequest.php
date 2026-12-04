@@ -34,9 +34,9 @@ class NpbRequest extends Model
     ];
 
     public const SUMBER_DANA_OPTIONS = [
-        'MODAL_PEMILIK'     => 'Setoran Modal Pemilik (COA 3100)',
-        'HUTANG_PEMILIK'    => 'Hutang / Pinjaman Pemilik (COA 2142)',
-        'PINJAMAN_INDIGAMA' => 'Pinjaman / Talangan PT Indigama (COA 2144)',
+        'MODAL_PEMILIK'     => 'Setoran Modal Pemilik (COA 301.001)',
+        'HUTANG_PEMILIK'    => 'Hutang / Pinjaman Pemilik (COA 202.201)',
+        'PINJAMAN_INDIGAMA' => 'Pinjaman / Talangan PT Indigama (COA 201.105)',
         'DANA_INTERNAL'     => 'Dana Internal / Saldo Rekening TTC (Tanpa Tambah Modal)',
     ];
 

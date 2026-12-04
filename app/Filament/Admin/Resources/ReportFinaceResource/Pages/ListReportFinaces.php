@@ -76,11 +76,7 @@ class ListReportFinaces extends Page
 
     public function getTrialBalanceDataProperty(): array
     {
-        $movementsByCoa = CoaMovement::query()
-            ->selectRaw('coa_id, COALESCE(SUM(debit),0) as total_debit, COALESCE(SUM(kredit),0) as total_kredit, COUNT(*) as tx_count')
-            ->groupBy('coa_id')
-            ->get()
-            ->keyBy('coa_id');
+        $movementsByCoa = app(\App\Services\Finance\CoaMonthlyBalanceService::class)->getAllTimeAggregates();
 
         $coas = MasterCOA::orderBy('kode_akun')->get();
         $rows = [];
@@ -112,7 +108,14 @@ class ListReportFinaces extends Page
                 continue;
             }
 
-            if ($this->selectedGroup !== '' && ! str_starts_with($code, $this->selectedGroup)) {
+            $isSpecialAsset = $code === '602.101'
+                || (
+                    strcasecmp((string) $coa->account_type, 'Asset') === 0
+                    && strcasecmp((string) $coa->financial_statement, 'Balance Sheet') === 0
+                );
+            $effectiveGroup = $isSpecialAsset ? '1' : substr($code, 0, 1);
+
+            if ($this->selectedGroup !== '' && $effectiveGroup !== $this->selectedGroup) {
                 continue;
             }
 
@@ -128,8 +131,7 @@ class ListReportFinaces extends Page
             $endDebit = $net > 0 ? $net : 0.0;
             $endKredit = $net < 0 ? abs($net) : 0.0;
 
-            $firstDigit = substr($code, 0, 1);
-            $groupMeta = match ($firstDigit) {
+            $groupMeta = match ($effectiveGroup) {
                 '1' => ['label' => '1 · Aset',        'pill' => 'fr-p-blue'],
                 '2' => ['label' => '2 · Kewajiban',   'pill' => 'fr-p-rose'],
                 '3' => ['label' => '3 · Ekuitas',     'pill' => 'fr-p-violet'],

@@ -109,7 +109,11 @@ class FinanceHrdSyncService
             ? 0.0
             : round((float) CoaMovement::where('reference_type', 'PAYROLL')
                 ->whereIn('reference_id', $slipIds)
-                ->whereHas('coa', fn ($q) => $q->where('kode_akun', 'like', '111%'))
+                ->whereHas('coa', fn ($q) => $q->where('kode_akun', 'like', '101.0%')
+                    ->orWhere('kode_akun', 'like', '101.1%')
+                    ->orWhere('kode_akun', 'like', '111%')
+                    ->orWhere('account_class', 'like', '%Bank%')
+                    ->orWhere('account_class', 'like', '%Cash%'))
                 ->sum('kredit'), 2);
 
         // 2. Data Payroll Borongan / Part-Time
@@ -143,8 +147,8 @@ class FinanceHrdSyncService
 
         foreach ($slips as $slip) {
             $coa = $this->treasuryService->resolveBebanGajiCoa($slip);
-            $coaKey = $coa ? ($coa->kode_akun . ' - ' . $coa->nama_akun) : '6301 - Gaji Karyawan Umum';
-            $coaCode = $coa?->kode_akun ?? '6301';
+            $coaKey = $coa ? ($coa->kode_akun . ' - ' . $coa->nama_akun) : '602.001 - GAJI KARYAWAN KONTRAK';
+            $coaCode = $coa?->kode_akun ?? '602.001';
 
             $thp = round((float) $slip->gaji_bersih, 2);
             $potPinj = round((float) $slip->potongan_pinjaman, 2);
@@ -178,17 +182,17 @@ class FinanceHrdSyncService
             $costCenters[$coaKey]['thp'] = round($costCenters[$coaKey]['thp'] + $thp, 2);
         }
 
-        // Masukkan Payroll Borongan ke Cost Center Produksi (5201)
+        // Masukkan Payroll Borongan ke Cost Center Produksi (502.201 / 602.002)
         if ($borongans->isNotEmpty()) {
-            $borCoa = $this->treasuryService->resolveCoa(['5201', '5200', '6301'], ['Gaji Produksi']);
-            $borKey = $borCoa ? ($borCoa->kode_akun . ' - ' . $borCoa->nama_akun) : '5201 - Gaji Produksi';
+            $borCoa = $this->treasuryService->resolveCoa(['502.201', '602.002', '602.001', '5201', '5200', '6301'], ['BIAYA TENAGA KERJA LANGSUNG', 'GAJI KARYAWAN BORONGAN', 'Gaji Produksi']);
+            $borKey = $borCoa ? ($borCoa->kode_akun . ' - ' . $borCoa->nama_akun) : '502.201 - BIAYA TENAGA KERJA LANGSUNG';
             $borTotal = round((float) $borongans->sum('grand_total'), 2);
             $borWorkers = (int) $borongans->sum('items_count');
 
             if (! isset($costCenters[$borKey])) {
                 $costCenters[$borKey] = [
-                    'kode_akun'   => $borCoa?->kode_akun ?? '5201',
-                    'nama_akun'   => $borCoa?->nama_akun ?? 'Gaji Produksi',
+                    'kode_akun'   => $borCoa?->kode_akun ?? '502.201',
+                    'nama_akun'   => $borCoa?->nama_akun ?? 'BIAYA TENAGA KERJA LANGSUNG',
                     'kelompok'    => 'HPP / COGS (Produksi & Borongan)',
                     'headcount'   => 0,
                     'beban_gaji'  => 0.0,
@@ -387,7 +391,7 @@ class FinanceHrdSyncService
         $summary = $this->getPeriodSummary($periode);
         $coaGaji = $this->treasuryService->resolveBebanGajiCoa(null);
         $coaBpjs = $this->treasuryService->resolveBebanBpjsCoa();
-        $coaProd = $this->treasuryService->resolveCoa(['5201', '5200', '6301'], ['Gaji Produksi']);
+        $coaProd = $this->treasuryService->resolveCoa(['502.201', '602.002', '602.001', '5201', '5200', '6301'], ['BIAYA TENAGA KERJA LANGSUNG', 'GAJI KARYAWAN BORONGAN', 'Gaji Produksi']);
 
         $items = [];
 

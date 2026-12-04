@@ -39,7 +39,7 @@
                 <div class="fr-kpi-val" style="color: {{ (float) $data['total_pinjaman'] > 0 ? 'var(--fr-rose)' : 'var(--fr-text)' }};">
                     {{ $fmt($data['total_pinjaman']) }}
                 </div>
-                <div class="fr-kpi-sub">Pinjaman PT Indigama / relasi non-kas</div>
+                <div class="fr-kpi-sub">Pinjaman PT Indigama / relasi non-kas (Akun 201.105 / 202.xxx)</div>
             </div>
 
             <div class="fr-kpi">
@@ -63,7 +63,7 @@
                     <span class="fr-pill fr-p-emerald">{{ count($data['piutang_items']) }} akun</span>
                 </div>
                 <div class="fr-kpi-val" style="color: var(--fr-emerald);">{{ $fmt($data['total_piutang_ledger']) }}</div>
-                <div class="fr-kpi-sub">Piutang usaha &amp; piutang/kasbon karyawan</div>
+                <div class="fr-kpi-sub">Piutang usaha (101.2xx) &amp; kasbon karyawan (602.101)</div>
             </div>
 
             <div class="fr-kpi">
@@ -324,7 +324,7 @@
             @else
                 <div style="padding: 14px 18px 0;">
                     <div class="fr-alert fr-alert-blue">
-                        <strong>Alur pencatatan pinjaman relasi:</strong> Talangan non-kas dicatat di <em>Jurnal Memorial</em> (Debit Aset/Biaya ↔ Kredit Hutang Relasi), sedangkan pelunasan cicilan dicatat di <em>Transaksi Bank (Bank Keluar)</em>.
+                        <strong>Alur pencatatan pinjaman relasi:</strong> Talangan non-kas dicatat di <em>Jurnal Memorial</em> (Debit Aset/Biaya ↔ Kredit <em>201.105 Pinjaman / Hutang ke PT Indigama</em>), sedangkan pelunasan cicilan dicatat di <em>Transaksi Bank (Bank Keluar)</em> dengan akun lawan <em>201.105</em>.
                     </div>
                 </div>
 
@@ -382,11 +382,19 @@
                             </thead>
                             <tbody>
                                 @foreach ($data['pinjaman_ledger_rows'] as $i => $row)
+                                    @php
+                                        $loanSrcPill = match ($row['ref_type'] ?? '') {
+                                            'TRANS_BANK_MASUK', 'TRANS_KAS_MASUK', 'INV_PAYMENT' => 'fr-p-emerald',
+                                            'TRANS_BANK_KELUAR', 'PO_BILLING', 'PO_BILL_PAY'     => 'fr-p-rose',
+                                            'TRANS_KAS_KELUAR', 'OPERASIONAL_PAY'                => 'fr-p-amber',
+                                            default                                              => 'fr-p-violet',
+                                        };
+                                    @endphp
                                     <tr>
                                         <td style="text-align: center;" class="fr-t-muted">{{ $i + 1 }}</td>
                                         <td style="text-align: center;" class="fr-t-muted">{{ $row['tanggal'] }}</td>
                                         <td class="fr-t-blue">{{ $row['reference_no'] }}</td>
-                                        <td style="text-align: center;"><span class="fr-pill fr-p-violet">{{ $row['ref_label'] }}</span></td>
+                                        <td style="text-align: center;"><span class="fr-pill {{ $loanSrcPill }}">{{ $row['ref_label'] }}</span></td>
                                         <td style="color: var(--fr-text-secondary);">{{ $row['remarks'] }}</td>
                                         <td style="text-align: right;" class="{{ $row['tambah_hutang'] > 0 ? 'fr-t-rose' : 'fr-t-muted' }}">{{ $row['tambah_hutang'] > 0 ? $fmt($row['tambah_hutang']) : '—' }}</td>
                                         <td style="text-align: right;" class="{{ $row['bayar_hutang'] > 0 ? 'fr-t-emerald' : 'fr-t-muted' }}">{{ $row['bayar_hutang'] > 0 ? $fmt($row['bayar_hutang']) : '—' }}</td>

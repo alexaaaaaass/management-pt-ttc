@@ -417,7 +417,7 @@ class NpbRequestResource extends Resource
                                                         ->label('Akun COA Target')
                                                         ->options($coaOptions)
                                                         ->searchable()
-                                                        ->optionsLimit(50)
+                                                        ->optionsLimit(500)
                                                         ->nullable()
                                                         ->columnSpan(1),
                                                 ]),

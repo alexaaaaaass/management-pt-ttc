@@ -25,20 +25,27 @@ class AuthServiceProvider extends ServiceProvider
             if (! $user) {
                 return null;
             }
+
+            static $bypassCache = [];
+            $cacheKey = method_exists($user, 'getAuthIdentifier') ? (string) $user->getAuthIdentifier() : spl_object_hash($user);
+            if (array_key_exists($cacheKey, $bypassCache)) {
+                return $bypassCache[$cacheKey];
+            }
+
             try {
                 if (method_exists($user, 'hasRole')) {
                     if ($user->hasRole('super_admin')) {
-                        return true;
+                        return $bypassCache[$cacheKey] = true;
                     }
                     if ($user->roles()->count() === 0 || \Spatie\Permission\Models\Permission::count() === 0) {
-                        return true;
+                        return $bypassCache[$cacheKey] = true;
                     }
                 }
             } catch (\Throwable $e) {
-                return true;
+                return $bypassCache[$cacheKey] = true;
             }
 
-            return null;
+            return $bypassCache[$cacheKey] = null;
         });
     }
 }

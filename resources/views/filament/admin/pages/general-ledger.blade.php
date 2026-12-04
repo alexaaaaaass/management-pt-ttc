@@ -9,18 +9,22 @@
             || trim($this->searchQuery) !== '';
 
         $refLabels = [
-            'INVOICE'          => 'Invoice Penjualan',
-            'INV_PAYMENT'      => 'Pembayaran Invoice',
-            'OPERASIONAL_PAY'  => 'Operasional / Komisi',
-            'JOURNAL_MEMORIAL' => 'Jurnal Memorial / HPP',
-            'TRANS_KAS'        => 'Kas Masuk / Keluar',
-            'TRANS_BANK'       => 'Bank Masuk / Keluar',
-            'PO_BILLING'       => 'Tagihan PO',
-            'PO_BILL_PAY'      => 'Pembayaran PO',
-            'NPB_DISBURSEMENT' => 'Pencairan NPB',
-            'NPB_SETTLEMENT'   => 'Penyelesaian NPB (LPJ)',
-            'PAYROLL'          => 'Penggajian (Payroll)',
-            'PAYROLL_BORONGAN' => 'Payroll Borongan',
+            'TRANS_BANK_MASUK'  => 'Bank Masuk',
+            'TRANS_BANK_KELUAR' => 'Bank Keluar',
+            'TRANS_BANK'        => 'Semua Bank (Masuk & Keluar)',
+            'TRANS_KAS_MASUK'   => 'Kas Masuk',
+            'TRANS_KAS_KELUAR'  => 'Kas Keluar',
+            'TRANS_KAS'         => 'Semua Kas (Masuk & Keluar)',
+            'INVOICE'           => 'Invoice Penjualan',
+            'INV_PAYMENT'       => 'Pembayaran Bon/Invoice',
+            'PO_BILLING'        => 'Tagihan PO',
+            'PO_BILL_PAY'       => 'Pembayaran PO',
+            'OPERASIONAL_PAY'   => 'Operasional / Komisi Sales',
+            'JOURNAL_MEMORIAL'  => 'Jurnal Memorial / HPP',
+            'NPB_DISBURSEMENT'  => 'Pencairan NPB',
+            'NPB_SETTLEMENT'    => 'Penyelesaian NPB (LPJ)',
+            'PAYROLL'           => 'Penggajian (Payroll)',
+            'PAYROLL_BORONGAN'  => 'Payroll Borongan',
         ];
 
         $periodCompact = \Carbon\Carbon::parse($this->startDate ?: '2026-01-01')->format('d/m/y')
@@ -925,10 +929,10 @@
                                 @php
                                     $srcPill = match ($row['ref_type']) {
                                         'INVOICE', 'TRANS_KAS', 'TRANS_BANK' => 'gl-p-blue',
-                                        'INV_PAYMENT', 'NPB_SETTLEMENT'      => 'gl-p-emerald',
-                                        'OPERASIONAL_PAY', 'PAYROLL_BORONGAN'=> 'gl-p-amber',
-                                        'JOURNAL_MEMORIAL', 'PAYROLL'        => 'gl-p-violet',
-                                        'PO_BILLING', 'PO_BILL_PAY', 'NPB_DISBURSEMENT' => 'gl-p-rose',
+                                        'TRANS_BANK_MASUK', 'TRANS_KAS_MASUK', 'INV_PAYMENT', 'NPB_SETTLEMENT', 'PINJAMAN_BAYAR' => 'gl-p-emerald',
+                                        'TRANS_KAS_KELUAR', 'OPERASIONAL_PAY', 'PAYROLL_BORONGAN', 'BPJS_REMITTANCE', 'PINJAMAN_CAIR' => 'gl-p-amber',
+                                        'JOURNAL_MEMORIAL', 'PAYROLL' => 'gl-p-violet',
+                                        'TRANS_BANK_KELUAR', 'PO_BILLING', 'PO_BILL_PAY', 'NPB_DISBURSEMENT' => 'gl-p-rose',
                                         default => 'gl-p-gray',
                                     };
                                 @endphp
