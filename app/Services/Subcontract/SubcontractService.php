@@ -90,9 +90,11 @@ class SubcontractService
         } elseif ($spkId) {
             $inQuery->where('spk_id', $spkId);
         }
-        $totalReceived = (float) $inQuery->sum('qty_diterima');
+        $totalConsumed = (float) $inQuery
+            ->selectRaw('COALESCE(SUM(COALESCE(NULLIF(qty_asal_dipakai, 0), qty_diterima)), 0) as total')
+            ->value('total');
 
-        return max(0.0, round($totalSent - $totalReceived, 2));
+        return max(0.0, round($totalSent - $totalConsumed, 2));
     }
 
     /**
@@ -209,22 +211,40 @@ class SubcontractService
                 ]);
             }
 
-            // Validasi over-receiving untuk setiap item
+            // Validasi setiap item (validasi sisa pakai qty_asal_dipakai dalam satuan asal,
+            // sehingga qty_diterima bebas memakai satuan/konversi berbeda seperti Lembar -> Pcs atau menyertakan waste)
+            $consumedAccumulator = [];
+
             foreach ($itemsData as $index => $item) {
-                $qtyDiterima = (float) (MoneyHelper::clean($item['qty_diterima'] ?? 0) ?? 0);
+                $qtyDiterima = round((float) (MoneyHelper::clean($item['qty_diterima'] ?? 0) ?? 0), 2);
+                $qtyWaste = max(0.0, round((float) (MoneyHelper::clean($item['qty_waste'] ?? 0) ?? 0), 2));
+                $rawAsalDipakai = $item['qty_asal_dipakai'] ?? null;
+                $qtyAsalDipakai = ($rawAsalDipakai !== null && $rawAsalDipakai !== '')
+                    ? round((float) (MoneyHelper::clean($rawAsalDipakai) ?? 0), 2)
+                    : round($qtyDiterima + $qtyWaste, 2);
+
                 if ($qtyDiterima <= 0) {
                     throw ValidationException::withMessages([
-                        "items.{$index}.qty_diterima" => 'Quantity diterima harus lebih besar dari 0.',
+                        "items.{$index}.qty_diterima" => 'Quantity hasil bagus diterima harus lebih besar dari 0.',
+                    ]);
+                }
+
+                if ($qtyAsalDipakai <= 0) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.qty_asal_dipakai" => 'Quantity bahan asal terpakai harus lebih besar dari 0.',
                     ]);
                 }
 
                 $subcountOutId = $item['subcount_out_id'] ?? $data['subcount_out_id'] ?? null;
-                $itemAsalId = !empty($item['item_asal_id']) ? (int) $item['item_asal_id'] : null;
-                $spkId = !empty($item['spk_id']) ? (int) $item['spk_id'] : null;
+                $itemAsalId = ! empty($item['item_asal_id']) ? (int) $item['item_asal_id'] : null;
+                $spkId = ! empty($item['spk_id']) ? (int) $item['spk_id'] : null;
 
                 if ($subcountOutId && ($itemAsalId || $spkId)) {
+                    $accKey = "{$subcountOutId}:{$itemAsalId}:{$spkId}";
+                    $consumedAccumulator[$accKey] = round(($consumedAccumulator[$accKey] ?? 0.0) + $qtyAsalDipakai, 2);
+
                     $outstanding = $this->calculateOutstandingQty((int) $subcountOutId, $itemAsalId, $spkId);
-                    if ($qtyDiterima > $outstanding) {
+                    if ($consumedAccumulator[$accKey] > $outstanding + 0.001) {
                         $namaAsal = $item['nama_item_asal'] ?? null;
                         if (! $namaAsal && $itemAsalId) {
                             $materialAsal = MasterItem::find($itemAsalId);
@@ -232,7 +252,7 @@ class SubcontractService
                         }
                         $namaAsal = $namaAsal ?: 'Item Subcount';
                         throw ValidationException::withMessages([
-                            "items.{$index}.qty_diterima" => "Qty diterima ({$qtyDiterima}) melebihi sisa yang belum diterima ({$outstanding}) untuk '{$namaAsal}'.",
+                            "items.{$index}.qty_asal_dipakai" => "Qty bahan asal terpakai ({$consumedAccumulator[$accKey]}) melebihi sisa di vendor ({$outstanding}) untuk '{$namaAsal}'.",
                         ]);
                     }
                 }
@@ -263,23 +283,58 @@ class SubcontractService
                     $item['subcount_out_id'] = $headerOutId;
                 }
 
-                $qtyDiterima = (float) (MoneyHelper::clean($item['qty_diterima'] ?? 0) ?? 0);
-                $item['qty_diterima'] = $qtyDiterima;
-                $item['qty_dikirim'] = (float) (MoneyHelper::clean($item['qty_dikirim'] ?? 0) ?? 0);
+                $qtyDiterima = round((float) (MoneyHelper::clean($item['qty_diterima'] ?? 0) ?? 0), 2);
+                $qtyWaste = max(0.0, round((float) (MoneyHelper::clean($item['qty_waste'] ?? 0) ?? 0), 2));
+                $rawAsalDipakai = $item['qty_asal_dipakai'] ?? null;
+                $qtyAsalDipakai = ($rawAsalDipakai !== null && $rawAsalDipakai !== '')
+                    ? round((float) (MoneyHelper::clean($rawAsalDipakai) ?? 0), 2)
+                    : round($qtyDiterima + $qtyWaste, 2);
+
                 $tipeHasil = $item['tipe_hasil'] ?? 'material';
-                $itemHasilId = !empty($item['item_hasil_id']) ? (int) $item['item_hasil_id'] : null;
-                $finishGoodItemId = !empty($item['finish_good_item_id']) ? (int) $item['finish_good_item_id'] : null;
-                $spkId = !empty($item['spk_id']) ? (int) $item['spk_id'] : null;
-                $itemAsalId = !empty($item['item_asal_id']) ? (int) $item['item_asal_id'] : null;
+                $itemHasilId = ! empty($item['item_hasil_id']) ? (int) $item['item_hasil_id'] : null;
+                $finishGoodItemId = ! empty($item['finish_good_item_id']) ? (int) $item['finish_good_item_id'] : null;
+                $spkId = ! empty($item['spk_id']) ? (int) $item['spk_id'] : null;
+                $itemAsalId = ! empty($item['item_asal_id']) ? (int) $item['item_asal_id'] : null;
 
-                $item['tipe_hasil'] = $tipeHasil;
-                $item['item_hasil_id'] = $tipeHasil === 'material' ? $itemHasilId : null;
-                $item['finish_good_item_id'] = $tipeHasil === 'finish_good' ? $finishGoodItemId : null;
+                // Resolve satuan asal & satuan hasil secara otomatis bila belum terisi eksplisit
+                $satuanAsalId = ! empty($item['satuan_asal_id']) ? (int) $item['satuan_asal_id'] : null;
+                if (! $satuanAsalId && ! empty($item['subcount_out_id']) && $itemAsalId) {
+                    $satuanAsalId = SubcountOutItem::where('subcount_out_id', (int) $item['subcount_out_id'])
+                        ->where('item_id', $itemAsalId)
+                        ->value('satuan_id')
+                        ?: MasterItem::where('id', $itemAsalId)->value('satuan_id');
+                } elseif (! $satuanAsalId && $itemAsalId) {
+                    $satuanAsalId = MasterItem::where('id', $itemAsalId)->value('satuan_id');
+                }
 
-                $createdItem = $subcountIn->items()->create($item);
+                $satuanHasilId = ! empty($item['satuan_hasil_id']) ? (int) $item['satuan_hasil_id'] : null;
+                if (! $satuanHasilId && $tipeHasil === 'material' && $itemHasilId) {
+                    $satuanHasilId = MasterItem::where('id', $itemHasilId)->value('satuan_id');
+                }
+                if (! $satuanHasilId) {
+                    $satuanHasilId = $satuanAsalId;
+                }
 
+                $payload = [
+                    'subcount_out_id'     => $item['subcount_out_id'] ?? null,
+                    'tipe_hasil'          => $tipeHasil,
+                    'spk_id'              => $spkId,
+                    'item_asal_id'        => $itemAsalId,
+                    'item_hasil_id'       => $tipeHasil === 'material' ? $itemHasilId : null,
+                    'finish_good_item_id' => $tipeHasil === 'finish_good' ? $finishGoodItemId : null,
+                    'qty_dikirim'         => round((float) (MoneyHelper::clean($item['qty_dikirim'] ?? 0) ?? 0), 2),
+                    'qty_asal_dipakai'    => $qtyAsalDipakai,
+                    'satuan_asal_id'      => $satuanAsalId,
+                    'qty_diterima'        => $qtyDiterima,
+                    'qty_waste'           => $qtyWaste,
+                    'satuan_hasil_id'     => $satuanHasilId,
+                    'keterangan'          => $item['keterangan'] ?? null,
+                ];
+
+                $subcountIn->items()->create($payload);
+
+                // 1. Tambah stok barang hasil HANYA sejumlah qty hasil bagus (dalam satuan hasil)
                 if ($tipeHasil === 'finish_good' && $finishGoodItemId && $qtyDiterima > 0) {
-                    // Tambah stok Barang Jadi (Finish Good Stock)
                     $this->finishGoodStockService->increaseStock(
                         finishGoodItemId: $finishGoodItemId,
                         qty: $qtyDiterima,
@@ -289,7 +344,6 @@ class SubcontractService
                         remarks: 'Penerimaan Subcount In (Barang Jadi) - ' . $subcountIn->no_subcount
                     );
                 } elseif ($tipeHasil === 'material' && $itemHasilId && $qtyDiterima > 0) {
-                    // Tambah stok Material Produksi (Material Stock)
                     $this->stockService->increaseStock(
                         itemId: $itemHasilId,
                         qty: $qtyDiterima,
@@ -298,11 +352,11 @@ class SubcontractService
                     );
                 }
 
-                // Lepas alokasi dari item asal
-                if ($itemAsalId && $qtyDiterima > 0) {
+                // 2. Lepas alokasi material asal sejumlah qty_asal_dipakai (dalam satuan asal — termasuk waste!)
+                if ($itemAsalId && $qtyAsalDipakai > 0) {
                     $this->stockService->releaseAllocation(
                         itemId: $itemAsalId,
-                        qty: $qtyDiterima,
+                        qty: $qtyAsalDipakai,
                         reference: $subcountIn,
                         remarks: 'Pelepasan Alokasi Subcount In - ' . $subcountIn->no_subcount
                     );
@@ -350,11 +404,12 @@ class SubcontractService
                     );
                 }
 
-                // Kembalikan alokasi vendor untuk item asal
-                if ($item->item_asal_id && $qtyDiterima > 0) {
+                // Kembalikan alokasi vendor untuk item asal sebesar qty_asal_dipakai (simetris)
+                $qtyAsalDipakai = $item->effective_qty_asal_dipakai;
+                if ($item->item_asal_id && $qtyAsalDipakai > 0) {
                     $this->stockService->restoreAllocation(
                         itemId: (int) $item->item_asal_id,
-                        qty: $qtyDiterima
+                        qty: $qtyAsalDipakai
                     );
                 }
             }

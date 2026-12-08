@@ -35,6 +35,7 @@ class DatabaseSeeder extends Seeder
 
         $this->call([
             KaryawanSeeder::class,
+            KaryawanRoleAccountSeeder::class,
             IndigamaCoaSeeder::class,
             MasterSupplierSeeder::class,
             MasterNoteWasteSeeder::class,

@@ -15,9 +15,31 @@ class SubcountInItem extends Model
         'item_hasil_id',
         'finish_good_item_id',
         'qty_dikirim',
+        'qty_asal_dipakai',
+        'satuan_asal_id',
         'qty_diterima',
+        'qty_waste',
+        'satuan_hasil_id',
         'keterangan',
     ];
+
+    protected $casts = [
+        'qty_dikirim'      => 'float',
+        'qty_asal_dipakai' => 'float',
+        'qty_diterima'     => 'float',
+        'qty_waste'        => 'float',
+    ];
+
+    /**
+     * Qty bahan asal (dalam satuan asal) yang dianggap terpakai/selesai dari Subcount Out.
+     * Fallback ke qty_diterima untuk data historis lama agar 100% backward-compatible.
+     */
+    public function getEffectiveQtyAsalDipakaiAttribute(): float
+    {
+        $consumed = (float) ($this->qty_asal_dipakai ?? 0);
+
+        return $consumed > 0 ? $consumed : (float) ($this->qty_diterima ?? 0);
+    }
 
     public function subcountIn()
     {
@@ -53,5 +75,15 @@ class SubcountInItem extends Model
             MasterItem::class,
             'item_hasil_id'
         );
+    }
+
+    public function satuanAsal()
+    {
+        return $this->belongsTo(MasterSatuan::class, 'satuan_asal_id');
+    }
+
+    public function satuanHasil()
+    {
+        return $this->belongsTo(MasterSatuan::class, 'satuan_hasil_id');
     }
 }

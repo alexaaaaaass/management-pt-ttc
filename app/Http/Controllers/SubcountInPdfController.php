@@ -14,8 +14,10 @@ class SubcountInPdfController extends Controller
             'supplier',
             'items.subcountOut.supplier',
             'items.spk.salesOrder.itemable',
-            'items.itemAsal',
-            'items.itemHasil',
+            'items.itemAsal.satuan',
+            'items.itemHasil.satuan',
+            'items.satuanAsal',
+            'items.satuanHasil',
             'items.finishGoodItem',
         ]);
     }

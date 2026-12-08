@@ -2,6 +2,7 @@
 
 namespace App\Services\Dashboard;
 
+use App\Models\Absensi;
 use App\Models\Customer;
 use App\Models\Cuti;
 use App\Models\DieMaking;
@@ -167,18 +168,28 @@ class RoleDashboardService
         $pendingPinjam = $this->safe(fn () => PengPinjaman::where('status', 'Pending')->count(), 0);
         $totalPending = $pendingCuti + $pendingIzin + $pendingLembur + $pendingPinjam;
 
+        $today = now()->toDateString();
         $aktif = $this->safe(fn () => Karyawan::where('status_pegawai', 'Aktif')->count(), 0);
-        $expiringSoon = $this->safe(fn () => Karyawan::where('status_pegawai', 'Aktif')
-            ->whereNotNull('tangal_akhir_kontrak')
-            ->whereDate('tangal_akhir_kontrak', '<=', now()->addDays(30)->toDateString())
-            ->count(), 0);
+        $hadirHariIni = $this->safe(fn () => Absensi::whereDate('tanggal_scan', $today)
+            ->whereNotNull('karyawan_id')
+            ->distinct('karyawan_id')
+            ->count('karyawan_id'), 0);
+        $cutiHariIni = $this->safe(fn () => Cuti::where('status', 'Approved')
+            ->whereDate('tanggal_mulai', '<=', $today)
+            ->whereDate('tanggal_selesai', '>=', $today)
+            ->distinct('karyawan_id')
+            ->count('karyawan_id'), 0);
+        $izinHariIni = $this->safe(fn () => Izin::where('status', 'Approved')
+            ->whereDate('tanggal_izin', $today)
+            ->distinct('karyawan_id')
+            ->count('karyawan_id'), 0);
         $draftGaji = $this->safe(fn () => Gaji::where('periode', now()->format('Y-m'))->where('status', 'Draft')->count(), 0);
 
         return [
             'kpis' => [
                 ['label' => 'Antrean Approval HRD', 'value' => "{$totalPending} pending", 'sub' => "Cuti {$pendingCuti} · Izin {$pendingIzin} · Lembur {$pendingLembur} · Kasbon {$pendingPinjam}", 'accent' => $totalPending > 0 ? 'amber' : 'emerald', 'url' => url('/admin/hrd-approval-page')],
                 ['label' => 'Karyawan Aktif', 'value' => "{$aktif} orang", 'sub' => 'Seluruh departemen PT TTC', 'accent' => 'blue', 'url' => url('/admin/karyawans')],
-                ['label' => 'Kontrak Berakhir ≤ 30 Hr', 'value' => "{$expiringSoon} orang", 'sub' => 'Perlu review perpanjangan kontrak', 'accent' => $expiringSoon > 0 ? 'rose' : 'emerald', 'url' => url('/admin/hrd-dashboard-page')],
+                ['label' => 'Kehadiran Hari Ini', 'value' => "{$hadirHariIni} / {$aktif} hadir", 'sub' => "Cuti {$cutiHariIni} · Sakit/Izin {$izinHariIni} hari ini", 'accent' => $hadirHariIni > 0 ? 'emerald' : 'blue', 'url' => url('/admin/absensis')],
                 ['label' => 'Slip Gaji Draft Bulan Ini', 'value' => "{$draftGaji} slip", 'sub' => 'Periode ' . now()->format('Y-m'), 'accent' => 'violet', 'url' => url('/admin/gajis')],
             ],
             'shortcuts' => [

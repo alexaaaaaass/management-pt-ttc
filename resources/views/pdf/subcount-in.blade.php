@@ -133,13 +133,13 @@ th {
     <table>
         <thead>
             <tr>
-                <th width="5%">No</th>
-                <th width="16%">No. Subcount Out</th>
-                <th width="21%">Item / SPK Asal</th>
-                <th width="10%">Qty Kirim</th>
-                <th width="22%">Barang Diterima (Hasil)</th>
-                <th width="10%">Qty Terima</th>
-                <th width="16%">Keterangan</th>
+                <th width="4%">No</th>
+                <th width="15%">No. Subcount Out</th>
+                <th width="20%">Item / SPK Asal</th>
+                <th width="13%">Asal Terpakai</th>
+                <th width="20%">Barang Diterima (Hasil)</th>
+                <th width="14%">Hasil Bagus / Waste</th>
+                <th width="14%">Keterangan</th>
             </tr>
         </thead>
         <tbody>
@@ -155,14 +155,29 @@ th {
                     } else {
                         $resultLabel = ($item->itemHasil?->nama_master_item ?? '-') . ' (Material)';
                     }
+
+                    $unitAsal = $item->satuanAsal?->nama_satuan ?? $item->itemAsal?->satuan?->nama_satuan ?? '';
+                    $unitHasil = $item->satuanHasil?->nama_satuan ?? $item->itemHasil?->satuan?->nama_satuan ?? $unitAsal;
+                    $asalDipakai = $item->effective_qty_asal_dipakai;
+                    $waste = (float) ($item->qty_waste ?? 0);
                 @endphp
                 <tr>
                     <td align="center">{{ $loop->iteration }}</td>
                     <td>{{ $item->subcountOut?->surat_jalan_subcount ?? $resolvedOut?->surat_jalan_subcount ?? '-' }}</td>
                     <td>{{ $originLabel }}</td>
-                    <td align="right">{{ number_format((float) $item->qty_dikirim, 0, ',', '.') }}</td>
+                    <td align="right">
+                        {{ number_format($asalDipakai, 0, ',', '.') }}{{ $unitAsal ? ' ' . $unitAsal : '' }}
+                        @if((float) $item->qty_dikirim > 0 && abs($asalDipakai - (float) $item->qty_dikirim) >= 0.01)
+                            <br><span style="font-size:10px;color:#64748b;">(Kirim: {{ number_format((float) $item->qty_dikirim, 0, ',', '.') }})</span>
+                        @endif
+                    </td>
                     <td>{{ $resultLabel }}</td>
-                    <td align="right"><b>{{ number_format((float) $item->qty_diterima, 0, ',', '.') }}</b></td>
+                    <td align="right">
+                        <b>{{ number_format((float) $item->qty_diterima, 0, ',', '.') }}{{ $unitHasil ? ' ' . $unitHasil : '' }}</b>
+                        @if($waste > 0)
+                            <br><span style="font-size:10px;color:#b91c1c;">Waste: {{ number_format($waste, 0, ',', '.') }}{{ $unitHasil ? ' ' . $unitHasil : '' }}</span>
+                        @endif
+                    </td>
                     <td>{{ $item->keterangan ?: '-' }}</td>
                 </tr>
             @endforeach

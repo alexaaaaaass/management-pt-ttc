@@ -3,13 +3,18 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\SubcountInResource\Pages;
+use App\Models\CategoryItem;
 use App\Models\FinishGoodItem;
 use App\Models\Karyawan;
 use App\Models\MasterItem;
+use App\Models\MasterSatuan;
 use App\Models\MasterSupplier;
 use App\Models\SubcountIn;
 use App\Models\SubcountOut;
+use App\Models\TypeItem;
 use App\Services\Subcontract\SubcontractService;
+use App\Support\MoneyHelper;
+use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Hidden;
@@ -37,19 +42,39 @@ class SubcountInResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-arrow-down-tray';
 
+    protected static function generateQuickMasterItemCode(): string
+    {
+        $prefix = 'SUB-ITM-';
+        $seq = MasterItem::where('kode_master_item', 'like', "{$prefix}%")->count() + 1;
+        while (MasterItem::where('kode_master_item', $prefix . str_pad((string) $seq, 4, '0', STR_PAD_LEFT))->exists()) {
+            $seq++;
+        }
+
+        return $prefix . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+    }
+
+    protected static function materialOptionsWithUnit(): array
+    {
+        return MasterItem::with('satuan')
+            ->latest('id')
+            ->get()
+            ->mapWithKeys(function (MasterItem $item): array {
+                $unit = $item->satuan?->nama_satuan;
+                $label = $unit ? "{$item->nama_master_item} ({$unit})" : $item->nama_master_item;
+
+                return [$item->id => $label];
+            })
+            ->all();
+    }
+
     public static function form(Form $form): Form
     {
         return $form
             ->schema([
                 Grid::make(['default' => 1, 'lg' => 3])
                     ->schema([
-                        Section::make('Informasi Penerimaan Subcount')
-                            ->description('Pilih surat jalan Subcount Out yang diterima kembali dari vendor, lalu lengkapi surat jalan vendor.')
-                            ->icon('heroicon-o-inbox-arrow-down')
-                            ->iconColor('primary')
-                            ->extraAttributes([
-                                'style' => 'border-left: 5px solid #3b82f6 !important;',
-                            ])
+                        Section::make('Informasi Penerimaan')
+                            ->description('Pilih surat jalan Subcount Out yang diterima kembali dari vendor.')
                             ->columnSpan([
                                 'default' => 1,
                                 'lg' => fn (Get $get): int => filled($get('subcount_out_id')) ? 2 : 3,
@@ -93,8 +118,12 @@ class SubcountInResource extends Resource
                                             return;
                                         }
 
-                                        $subcountOut = SubcountOut::with(['supplier', 'items.item', 'items.spk.salesOrder.itemable'])
-                                            ->find($state);
+                                        $subcountOut = SubcountOut::with([
+                                            'supplier',
+                                            'items.item.satuan',
+                                            'items.satuan',
+                                            'items.spk.salesOrder.itemable',
+                                        ])->find($state);
 
                                         if (! $subcountOut) {
                                             return;
@@ -117,18 +146,27 @@ class SubcountInResource extends Resource
 
                                             $isSpk = $item->sumber_item === 'spk' || ! empty($item->spk_id);
                                             $fgId = $isSpk ? ($item->spk?->salesOrder?->itemable_id ?? null) : null;
+                                            $satuanAsal = $item->satuan ?? $item->item?->satuan;
+                                            $satuanLabel = $satuanAsal?->nama_satuan ?? 'Unit';
 
                                             $items[(string) Str::uuid()] = [
-                                                'subcount_out_id' => $subcountOut->id,
-                                                'spk_id' => $item->spk_id,
-                                                'item_asal_id' => $item->item_id,
-                                                'nama_item_asal' => $item->item?->nama_master_item ?? $item->nama_produk ?? ($item->spk?->no_spk ?? '-'),
-                                                'qty_dikirim' => $item->qty,
-                                                'qty_diterima' => $sisa,
-                                                'tipe_hasil' => $isSpk ? 'finish_good' : 'material',
-                                                'item_hasil_id' => null,
+                                                'subcount_out_id'     => $subcountOut->id,
+                                                'spk_id'              => $item->spk_id,
+                                                'item_asal_id'        => $item->item_id,
+                                                'nama_item_asal'      => $item->item?->nama_master_item ?? $item->nama_produk ?? ($item->spk?->no_spk ?? '-'),
+                                                'satuan_asal_id'      => $satuanAsal?->id,
+                                                'satuan_asal_label'   => $satuanLabel,
+                                                'qty_dikirim'         => $item->qty,
+                                                'qty_sisa_out'        => $sisa,
+                                                'qty_asal_dipakai'    => $sisa,
+                                                'qty_diterima'        => $sisa,
+                                                'qty_waste'           => 0,
+                                                'tipe_hasil'          => $isSpk ? 'finish_good' : 'material',
+                                                'item_hasil_id'       => null,
                                                 'finish_good_item_id' => $fgId,
-                                                'keterangan' => null,
+                                                'satuan_hasil_id'     => $satuanAsal?->id,
+                                                'satuan_hasil_label'  => $satuanLabel,
+                                                'keterangan'          => null,
                                             ];
                                         }
 
@@ -141,7 +179,7 @@ class SubcountInResource extends Resource
                                 TextInput::make('no_subcount')
                                     ->label('No. Subcount In')
                                     ->disabled()
-                                    ->placeholder('Terisi otomatis setelah disimpan')
+                                    ->placeholder('Otomatis setelah disimpan')
                                     ->hiddenOn('create'),
 
                                 DatePicker::make('tanggal_subcount')
@@ -151,37 +189,32 @@ class SubcountInResource extends Resource
 
                                 TextInput::make('surat_jalan_pengiriman')
                                     ->label('No. Surat Jalan Vendor')
-                                    ->placeholder('Nomor surat jalan pengiriman dari vendor')
+                                    ->placeholder('Nomor surat jalan dari vendor')
                                     ->unique(ignoreRecord: true)
                                     ->required(),
 
                                 TextInput::make('admin_produksi')
-                                    ->label('PIC Penerima / Admin Produksi')
+                                    ->label('PIC Penerima')
                                     ->default(fn () => auth()->user()?->name)
                                     ->datalist(fn () => Karyawan::latest('id')->pluck('nama')->all())
-                                    ->placeholder('Nama PIC penerima barang')
+                                    ->placeholder('Nama PIC penerima')
                                     ->required(),
 
                                 Textarea::make('keterangan')
-                                    ->label('Keterangan Penerimaan')
+                                    ->label('Catatan Penerimaan')
                                     ->rows(2)
-                                    ->placeholder('Catatan kondisi barang atau penerimaan (opsional)...')
+                                    ->placeholder('Catatan kondisi barang (opsional)...')
                                     ->columnSpanFull(),
                             ]),
 
                         Section::make('Ringkasan Subcount Out')
-                            ->description('Detail vendor & sisa kiriman aktif.')
-                            ->icon('heroicon-o-building-storefront')
-                            ->iconColor('success')
-                            ->extraAttributes([
-                                'style' => 'border-left: 5px solid #10b981 !important;',
-                            ])
+                            ->description('Referensi kiriman aktif di vendor.')
                             ->columnSpan(['default' => 1, 'lg' => 1])
                             ->visible(fn (Get $get) => filled($get('subcount_out_id')))
                             ->schema([
                                 Placeholder::make('summary_vendor')
-                                    ->label('Vendor Subcount')
-                                    ->extraAttributes(['class' => 'text-base font-semibold'])
+                                    ->label('Vendor')
+                                    ->extraAttributes(['class' => 'text-sm font-medium'])
                                     ->content(function (Get $get): string {
                                         $out = SubcountOut::with('supplier')->find($get('subcount_out_id'));
 
@@ -189,8 +222,8 @@ class SubcountInResource extends Resource
                                     }),
 
                                 Placeholder::make('summary_proses')
-                                    ->label('Jenis Proses')
-                                    ->extraAttributes(['class' => 'text-sm font-medium'])
+                                    ->label('Proses Pengerjaan')
+                                    ->extraAttributes(['class' => 'text-sm'])
                                     ->content(function (Get $get): string {
                                         $out = SubcountOut::find($get('subcount_out_id'));
 
@@ -198,7 +231,7 @@ class SubcountInResource extends Resource
                                     }),
 
                                 Placeholder::make('summary_schedule')
-                                    ->label('Tgl Kirim / Target Kembali')
+                                    ->label('Jadwal Kirim → Target')
                                     ->extraAttributes(['class' => 'text-sm tabular-nums'])
                                     ->content(function (Get $get): string {
                                         $out = SubcountOut::find($get('subcount_out_id'));
@@ -209,50 +242,56 @@ class SubcountInResource extends Resource
                                         $kirim = $out->tanggal_subcount?->format('d/m/Y') ?? '-';
                                         $target = $out->tanggal_target_selesai?->format('d/m/Y') ?? '-';
 
-                                        return "{$kirim}  →  Target: {$target}";
+                                        return "{$kirim} → {$target}";
                                     }),
 
-                                Placeholder::make('summary_sent')
-                                    ->label('Total Dikirim')
-                                    ->extraAttributes(['class' => 'text-base font-bold tabular-nums'])
-                                    ->content(function (Get $get): string {
-                                        $out = SubcountOut::with('items')->find($get('subcount_out_id'));
+                                Grid::make(2)
+                                    ->schema([
+                                        Placeholder::make('summary_sent')
+                                            ->label('Total Dikirim')
+                                            ->extraAttributes(['class' => 'text-base font-medium tabular-nums'])
+                                            ->content(function (Get $get): string {
+                                                $out = SubcountOut::with(['items.satuan', 'items.item.satuan'])->find($get('subcount_out_id'));
+                                                $units = $out?->items->map(fn ($i) => $i->satuan?->nama_satuan ?? $i->item?->satuan?->nama_satuan)->filter()->unique()->values();
+                                                $unitSuffix = $units && $units->count() === 1 ? ' ' . $units->first() : '';
 
-                                        return number_format($out?->total_sent_qty ?? 0, 0, ',', '.');
-                                    }),
+                                                return number_format($out?->total_sent_qty ?? 0, 0, ',', '.') . $unitSuffix;
+                                            }),
 
-                                Placeholder::make('summary_outstanding')
-                                    ->label('Sisa Belum Diterima')
-                                    ->extraAttributes([
-                                        'class' => 'text-base font-bold tabular-nums',
-                                        'style' => 'color: #10b981;',
-                                    ])
-                                    ->content(function (Get $get): string {
-                                        $out = SubcountOut::with(['items', 'subcountInItems'])->find($get('subcount_out_id'));
+                                        Placeholder::make('summary_outstanding')
+                                            ->label('Sisa di Vendor')
+                                            ->extraAttributes([
+                                                'class' => 'text-base font-medium tabular-nums text-emerald-600 dark:text-emerald-400',
+                                            ])
+                                            ->content(function (Get $get): string {
+                                                $out = SubcountOut::with(['items.satuan', 'items.item.satuan', 'subcountInItems'])->find($get('subcount_out_id'));
+                                                $units = $out?->items->map(fn ($i) => $i->satuan?->nama_satuan ?? $i->item?->satuan?->nama_satuan)->filter()->unique()->values();
+                                                $unitSuffix = $units && $units->count() === 1 ? ' ' . $units->first() : '';
 
-                                        return number_format($out?->outstanding_qty ?? 0, 0, ',', '.');
-                                    }),
+                                                return number_format($out?->outstanding_qty ?? 0, 0, ',', '.') . $unitSuffix;
+                                            }),
+                                    ]),
                             ]),
                     ]),
 
-                Section::make('Item Subcount In')
-                    ->description('Verifikasi tipe barang hasil (Material / Finish Good) dan quantity yang diterima.')
-                    ->icon('heroicon-o-clipboard-document-check')
-                    ->iconColor('warning')
-                    ->extraAttributes([
-                        'style' => 'border-left: 5px solid #f59e0b !important;',
-                    ])
+                Section::make('Item Penerimaan & Konversi')
+                    ->description('Pisahkan qty bahan asal terpakai dari qty hasil bagus diterima. Mendukung susut/waste maupun perubahan satuan (mis. Lembar → Pcs).')
                     ->schema([
                         Repeater::make('items')
-                            ->label('Daftar Item Diterima')
+                            ->label('Daftar Item')
                             ->defaultItems(0)
                             ->minItems(1)
-                            ->addActionLabel('+ Tambah Item Penerimaan')
+                            ->addActionLabel('+ Tambah Baris Item')
                             ->schema([
                                 Hidden::make('subcount_out_id'),
                                 Hidden::make('spk_id'),
                                 Hidden::make('item_asal_id'),
+                                Hidden::make('satuan_asal_id'),
+                                Hidden::make('satuan_asal_label')->dehydrated(false),
+                                Hidden::make('satuan_hasil_label')->dehydrated(false),
+                                Hidden::make('qty_sisa_out')->dehydrated(false),
 
+                                // BARIS 1: Item Asal, Qty Kirim & Tipe Hasil
                                 TextInput::make('nama_item_asal')
                                     ->label('Item / SPK Asal')
                                     ->disabled()
@@ -261,13 +300,14 @@ class SubcountInResource extends Resource
                                 TextInput::make('qty_dikirim')
                                     ->label('Qty Dikirim')
                                     ->quantityMask(0)
+                                    ->suffix(fn (Get $get): string => (string) ($get('satuan_asal_label') ?: 'Unit'))
                                     ->disabled()
                                     ->dehydrated(),
 
                                 Radio::make('tipe_hasil')
-                                    ->label('Tipe Barang Diterima')
+                                    ->label('Tipe Barang Hasil')
                                     ->options([
-                                        'material' => 'Material Produksi (Master Item)',
+                                        'material'    => 'Material (Master Item)',
                                         'finish_good' => 'Barang Jadi (Finish Good)',
                                     ])
                                     ->default('material')
@@ -282,13 +322,106 @@ class SubcountInResource extends Resource
                                         }
                                     }),
 
+                                // BARIS 2: Material Hasil (dengan tombol + inline) / Finish Good, Satuan Hasil, Catatan
                                 Select::make('item_hasil_id')
                                     ->label('Material Hasil (Master Item)')
-                                    ->options(fn () => MasterItem::latest('id')->pluck('nama_master_item', 'id'))
+                                    ->options(fn () => static::materialOptionsWithUnit())
                                     ->searchable()
                                     ->preload()
+                                    ->live()
                                     ->visible(fn (Get $get) => ($get('tipe_hasil') ?: 'material') === 'material')
-                                    ->required(fn (Get $get) => ($get('tipe_hasil') ?: 'material') === 'material'),
+                                    ->required(fn (Get $get) => ($get('tipe_hasil') ?: 'material') === 'material')
+                                    ->afterStateUpdated(function ($state, Set $set) {
+                                        if (! $state) {
+                                            return;
+                                        }
+                                        $item = MasterItem::with('satuan')->find($state);
+                                        if ($item?->satuan) {
+                                            $set('satuan_hasil_id', $item->satuan->id);
+                                            $set('satuan_hasil_label', $item->satuan->nama_satuan);
+                                        }
+                                    })
+                                    ->createOptionAction(fn (FormAction $action) => $action
+                                        ->modalHeading('Tambah Material Hasil ke Master Item')
+                                        ->modalDescription('Material baru akan langsung tersimpan di Master Item dan otomatis dipilih.')
+                                        ->modalSubmitActionLabel('Simpan Material')
+                                        ->modalWidth('lg'))
+                                    ->createOptionForm([
+                                        TextInput::make('kode_master_item')
+                                            ->label('Kode Item')
+                                            ->default(fn () => static::generateQuickMasterItemCode())
+                                            ->unique('master_items', 'kode_master_item')
+                                            ->required()
+                                            ->maxLength(50),
+
+                                        TextInput::make('nama_master_item')
+                                            ->label('Nama Material Hasil')
+                                            ->placeholder('Contoh: Kertas Ivory 310gr - Laminasi Doff')
+                                            ->required()
+                                            ->maxLength(255),
+
+                                        Select::make('satuan_id')
+                                            ->label('Satuan')
+                                            ->options(fn () => MasterSatuan::orderBy('nama_satuan')->pluck('nama_satuan', 'id'))
+                                            ->default(fn () => MasterSatuan::value('id'))
+                                            ->searchable()
+                                            ->preload()
+                                            ->required(),
+
+                                        Select::make('category_item_id')
+                                            ->label('Kategori')
+                                            ->options(fn () => CategoryItem::orderBy('nama_category')->pluck('nama_category', 'id'))
+                                            ->default(fn () => CategoryItem::value('id'))
+                                            ->searchable()
+                                            ->preload()
+                                            ->live()
+                                            ->afterStateUpdated(fn (Set $set) => $set('type_item_id', null))
+                                            ->required(),
+
+                                        Select::make('type_item_id')
+                                            ->label('Tipe Item')
+                                            ->options(function (Get $get) {
+                                                $catId = null;
+                                                try {
+                                                    $catId = $get('category_item_id');
+                                                } catch (\Throwable) {
+                                                    $catId = null;
+                                                }
+
+                                                return TypeItem::query()
+                                                    ->when($catId, fn ($q) => $q->where('category_item_id', $catId))
+                                                    ->orderBy('nama_type_item')
+                                                    ->pluck('nama_type_item', 'id')
+                                                    ->all();
+                                            })
+                                            ->default(function () {
+                                                $catId = CategoryItem::value('id');
+
+                                                return $catId ? TypeItem::where('category_item_id', $catId)->value('id') : null;
+                                            })
+                                            ->searchable()
+                                            ->required(),
+                                    ])
+                                    ->createOptionUsing(function (array $data, Set $set): int {
+                                        $created = MasterItem::create([
+                                            'kode_master_item' => trim((string) $data['kode_master_item']),
+                                            'nama_master_item' => trim((string) $data['nama_master_item']),
+                                            'satuan_id'        => (int) $data['satuan_id'],
+                                            'category_item_id' => (int) $data['category_item_id'],
+                                            'type_item_id'     => (int) $data['type_item_id'],
+                                            'min_stock'        => 0,
+                                            'min_order'        => 0,
+                                            'qty'              => 0,
+                                        ]);
+
+                                        $created->load('satuan');
+                                        if ($created->satuan) {
+                                            $set('satuan_hasil_id', $created->satuan->id);
+                                            $set('satuan_hasil_label', $created->satuan->nama_satuan);
+                                        }
+
+                                        return $created->id;
+                                    }),
 
                                 Select::make('finish_good_item_id')
                                     ->label('Barang Jadi (Finish Good)')
@@ -296,34 +429,104 @@ class SubcountInResource extends Resource
                                     ->searchable()
                                     ->preload()
                                     ->visible(fn (Get $get) => $get('tipe_hasil') === 'finish_good')
-                                    ->required(fn (Get $get) => $get('tipe_hasil') === 'finish_good')
-                                    ->helperText('Otomatis menambah stok di Finish Good Stocks'),
+                                    ->required(fn (Get $get) => $get('tipe_hasil') === 'finish_good'),
 
-                                TextInput::make('qty_diterima')
-                                    ->label('Qty Diterima')
-                                    ->quantityMask(0)
-                                    ->required(),
+                                Select::make('satuan_hasil_id')
+                                    ->label('Satuan Hasil')
+                                    ->options(fn () => MasterSatuan::orderBy('nama_satuan')->pluck('nama_satuan', 'id'))
+                                    ->searchable()
+                                    ->preload()
+                                    ->live()
+                                    ->afterStateUpdated(function ($state, Set $set) {
+                                        $nama = $state ? MasterSatuan::where('id', $state)->value('nama_satuan') : null;
+                                        $set('satuan_hasil_label', $nama ?: 'Unit');
+                                    })
+                                    ->helperText('Otomatis mengikuti satuan Master Item hasil, bisa disesuaikan jika berubah satuan.'),
 
                                 TextInput::make('keterangan')
                                     ->label('Catatan Item')
                                     ->placeholder('Catatan hasil pengerjaan (opsional)'),
+
+                                // BARIS 3: Dual-Quantity (Konsumsi Bahan Asal vs Hasil Bagus vs Waste)
+                                TextInput::make('qty_asal_dipakai')
+                                    ->label('Bahan Asal Terpakai')
+                                    ->quantityMask(0)
+                                    ->suffix(fn (Get $get): string => (string) ($get('satuan_asal_label') ?: 'Unit'))
+                                    ->live(onBlur: true)
+                                    ->required()
+                                    ->helperText(function (Get $get): string {
+                                        $sisa = $get('qty_sisa_out');
+                                        $unit = (string) ($get('satuan_asal_label') ?: 'Unit');
+
+                                        return $sisa !== null && $sisa !== ''
+                                            ? 'Sisa di vendor: ' . number_format((float) $sisa, 0, ',', '.') . " {$unit} (lepas alokasi asal)"
+                                            : 'Mengurangi sisa & alokasi stok bahan asal';
+                                    }),
+
+                                TextInput::make('qty_diterima')
+                                    ->label('Hasil Bagus Diterima')
+                                    ->quantityMask(0)
+                                    ->suffix(fn (Get $get): string => (string) ($get('satuan_hasil_label') ?: $get('satuan_asal_label') ?: 'Unit'))
+                                    ->live(onBlur: true)
+                                    ->required()
+                                    ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                                        $sameUnit = (string) ($get('satuan_asal_id') ?? '') === (string) ($get('satuan_hasil_id') ?? '');
+                                        if (! $sameUnit) {
+                                            return;
+                                        }
+
+                                        $asal = (float) (MoneyHelper::clean($get('qty_asal_dipakai') ?? 0) ?? 0);
+                                        $bagus = (float) (MoneyHelper::clean($state ?? 0) ?? 0);
+                                        if ($asal > 0 && $bagus > 0 && $bagus <= $asal) {
+                                            $set('qty_waste', round($asal - $bagus, 2));
+                                        }
+                                    })
+                                    ->helperText(function (Get $get): string {
+                                        $asal = (float) (MoneyHelper::clean($get('qty_asal_dipakai') ?? 0) ?? 0);
+                                        $bagus = (float) (MoneyHelper::clean($get('qty_diterima') ?? 0) ?? 0);
+                                        $uAsal = (string) ($get('satuan_asal_label') ?: 'Unit');
+                                        $uHasil = (string) ($get('satuan_hasil_label') ?: $uAsal);
+                                        $diffUnit = (string) ($get('satuan_asal_id') ?? '') !== (string) ($get('satuan_hasil_id') ?? '')
+                                            && strtolower($uAsal) !== strtolower($uHasil);
+
+                                        if ($diffUnit && $asal > 0 && $bagus > 0) {
+                                            $ratio = number_format($bagus / $asal, 2, ',', '.');
+
+                                            return "Konversi ≈ {$ratio} {$uHasil} / {$uAsal} · Masuk stok barang bagus";
+                                        }
+
+                                        if (! $diffUnit && $asal > 0 && $bagus > 0 && $bagus < $asal) {
+                                            $selisih = number_format($asal - $bagus, 0, ',', '.');
+
+                                            return "Susut {$selisih} {$uHasil} dari bahan asal · Masuk stok barang bagus";
+                                        }
+
+                                        return 'Jumlah barang bagus yang masuk ke stok gudang';
+                                    }),
+
+                                TextInput::make('qty_waste')
+                                    ->label('Waste / Rusak Vendor')
+                                    ->quantityMask(0)
+                                    ->default(0)
+                                    ->suffix(fn (Get $get): string => (string) ($get('satuan_hasil_label') ?: $get('satuan_asal_label') ?: 'Unit'))
+                                    ->helperText('Tercatat untuk evaluasi vendor (tidak masuk stok)'),
                             ])
                             ->columns(3),
                     ]),
 
                 Section::make('Penandatangan PDF (Opsional)')
-                    ->description('Isi jika ingin mencantumkan nama Supervisor / Admin Mainstore di kolom tanda tangan bukti penerimaan.')
+                    ->description('Nama Supervisor / Admin Mainstore untuk kolom tanda tangan bukti penerimaan.')
                     ->collapsed()
                     ->schema([
                         TextInput::make('supervisor')
                             ->label('Supervisor')
                             ->datalist(fn () => Karyawan::latest('id')->pluck('nama')->all())
-                            ->placeholder('Opsional untuk tanda tangan PDF'),
+                            ->placeholder('Opsional'),
 
                         TextInput::make('admin_mainstore')
                             ->label('Admin Mainstore')
                             ->datalist(fn () => Karyawan::latest('id')->pluck('nama')->all())
-                            ->placeholder('Opsional untuk tanda tangan PDF'),
+                            ->placeholder('Opsional'),
                     ])
                     ->columns(2),
             ]);
@@ -364,7 +567,7 @@ class SubcountInResource extends Resource
 
                 Tables\Columns\TextColumn::make('vendor_name')
                     ->label('Vendor Subcount')
-                    ->weight('bold')
+                    ->weight('medium')
                     ->getStateUsing(fn (SubcountIn $record): string => $record->resolved_supplier?->nama_supplier ?? '-')
                     ->searchable(query: function (Builder $query, string $search): Builder {
                         return $query->whereHas('supplier', fn (Builder $q) => $q->where('nama_supplier', 'like', "%{$search}%"))
@@ -383,8 +586,19 @@ class SubcountInResource extends Resource
                     ->alignCenter(),
 
                 Tables\Columns\TextColumn::make('total_qty')
-                    ->label('Total Diterima')
-                    ->getStateUsing(fn (SubcountIn $record): string => number_format((float) $record->items->sum('qty_diterima'), 0, ',', '.'))
+                    ->label('Hasil Diterima')
+                    ->getStateUsing(function (SubcountIn $record): string {
+                        $qty = (float) $record->items->sum('qty_diterima');
+                        $units = $record->items->map(fn ($i) => $i->satuanHasil?->nama_satuan ?? $i->itemHasil?->satuan?->nama_satuan)->filter()->unique()->values();
+                        $unitSuffix = $units->count() === 1 ? ' ' . $units->first() : '';
+
+                        return number_format($qty, 0, ',', '.') . $unitSuffix;
+                    })
+                    ->description(function (SubcountIn $record): ?string {
+                        $waste = (float) $record->items->sum('qty_waste');
+
+                        return $waste > 0 ? 'Waste: ' . number_format($waste, 0, ',', '.') : null;
+                    })
                     ->badge()
                     ->color('success')
                     ->alignRight(),
@@ -486,15 +700,22 @@ class SubcountInResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['subcountOut.supplier', 'supplier', 'items.subcountOut.supplier', 'poBilling.payments']);
+        return parent::getEloquentQuery()->with([
+            'subcountOut.supplier',
+            'supplier',
+            'items.subcountOut.supplier',
+            'items.satuanHasil',
+            'items.itemHasil.satuan',
+            'poBilling.payments',
+        ]);
     }
 
     public static function getPages(): array
     {
         return [
-            'index' => Pages\ListSubcountIns::route('/'),
+            'index'  => Pages\ListSubcountIns::route('/'),
             'create' => Pages\CreateSubcountIn::route('/create'),
-            'edit' => Pages\EditSubcountIn::route('/{record}/edit'),
+            'edit'   => Pages\EditSubcountIn::route('/{record}/edit'),
         ];
     }
 }

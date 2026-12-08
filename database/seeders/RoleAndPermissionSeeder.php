@@ -10,34 +10,56 @@ use Spatie\Permission\PermissionRegistrar;
 class RoleAndPermissionSeeder extends Seeder
 {
     /**
-     * Daftar lengkap 13 Role ERP PT TTC beserta hak akses resource & custom pages.
-     * Menggunakan pola Multi-Role: setiap pegawai mendapat base role `karyawan` (ESS)
-     * ditambah role divisi masing-masing jika memiliki akses operasional ERP.
+     * Seeder mandiri (self-contained) untuk seluruh Permission & 13 Role ERP PT TTC.
+     * Aman dijalankan pada database baru (`migrate:fresh --seed`) maupun existing
+     * tanpa wajib menjalankan `shield:generate` terlebih dahulu.
      */
     public function run(): void
     {
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         $allRead = ['view', 'view_any'];
-        $crud = ['view', 'view_any', 'create', 'update', 'delete', 'delete_any'];
         $cru = ['view', 'view_any', 'create', 'update'];
+        $crud = ['view', 'view_any', 'create', 'update', 'delete', 'delete_any'];
 
-        // 1. Pastikan role super_admin & karyawan selalu ada
-        Role::firstOrCreate(['name' => 'super_admin', 'guard_name' => 'web']);
-
-        // Pastikan permission page ESS tersedia meskipun sebelum shield:generate ulang
-        $essPages = [
+        // 1. Pastikan seluruh permission halaman & widget selalu tersedia
+        $allPagePermissions = [
             'page_PortalKaryawanPage',
+            'page_HrdDashboardPage',
+            'page_HrdApprovalPage',
+            'page_HrPayrollSettingPage',
+            'page_RekapAbsensiBulanan',
+            'page_RekapCutiTahunan',
+            'page_FinanceHrdSyncPage',
+            'page_LaporanLabaRugi',
+            'page_LaporanLabaRugiMesin',
+            'page_LaporanNeraca',
+            'page_LaporanHutangPiutang',
+            'page_SalesCommissionPage',
         ];
-        foreach ($essPages as $pagePerm) {
-            Permission::firstOrCreate(['name' => $pagePerm, 'guard_name' => 'web']);
+
+        $allWidgetPermissions = [
+            'widget_OrderOperationsOverview',
+            'widget_ProductionMonitoringWidget',
+            'widget_StatistikPembelianChart',
+            'widget_StatistikPenjualanChart',
+        ];
+
+        foreach (array_merge($allPagePermissions, $allWidgetPermissions) as $permName) {
+            Permission::firstOrCreate(['name' => $permName, 'guard_name' => 'web']);
         }
 
-        // Definisi Resource Permissions per Role
+        // Permission manajemen akses (untuk super_admin)
+        foreach (['user', 'role'] as $sysEntity) {
+            foreach ($crud as $action) {
+                Permission::firstOrCreate(['name' => "{$action}_{$sysEntity}", 'guard_name' => 'web']);
+            }
+        }
+
+        // 2. Definisi Resource Permissions per Role
         $roleResourceMap = [
-            'karyawan' => [
-                // Strict Employee Self-Service: semua transaksi pribadi dilakukan melalui PortalKaryawanPage
-            ],
+            // Base role untuk SEMUA pegawai (Employee Self-Service, strict own data via PortalKaryawanPage)
+            'karyawan' => [],
 
             'marketing' => [
                 'customer'            => $cru,
@@ -182,7 +204,7 @@ class RoleAndPermissionSeeder extends Seeder
             ],
         ];
 
-        // Definisi Page Permissions per Role
+        // 3. Definisi Page Permissions per Role
         $rolePageMap = [
             'karyawan'   => ['page_PortalKaryawanPage'],
             'marketing'  => ['page_PortalKaryawanPage', 'page_SalesCommissionPage'],
@@ -215,28 +237,30 @@ class RoleAndPermissionSeeder extends Seeder
 
         foreach ($roleResourceMap as $roleName => $entities) {
             $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
-            $granted = [];
+            $grantedIds = [];
 
             foreach ($entities as $entity => $actions) {
                 foreach ($actions as $action) {
-                    $perm = Permission::where('name', "{$action}_{$entity}")
-                        ->where('guard_name', 'web')
-                        ->first();
-                    if ($perm) {
-                        $granted[] = $perm->id;
-                    }
+                    $perm = Permission::firstOrCreate([
+                        'name'       => "{$action}_{$entity}",
+                        'guard_name' => 'web',
+                    ]);
+                    $grantedIds[] = $perm->id;
                 }
             }
 
             foreach ($rolePageMap[$roleName] ?? [] as $pagePermName) {
-                $perm = Permission::firstOrCreate(['name' => $pagePermName, 'guard_name' => 'web']);
-                $granted[] = $perm->id;
+                $perm = Permission::firstOrCreate([
+                    'name'       => $pagePermName,
+                    'guard_name' => 'web',
+                ]);
+                $grantedIds[] = $perm->id;
             }
 
-            $role->syncPermissions(array_values(array_unique($granted)));
+            $role->syncPermissions(array_values(array_unique($grantedIds)));
         }
 
-        // Role `direktur`: Read-Only semua resource + semua halaman laporan & monitoring + ESS
+        // 4. Role `direktur`: Read-Only semua resource + semua halaman & widget monitoring + ESS
         $direktur = Role::firstOrCreate(['name' => 'direktur', 'guard_name' => 'web']);
         $direkturPermIds = Permission::where('guard_name', 'web')
             ->where(function ($q) {
@@ -248,6 +272,10 @@ class RoleAndPermissionSeeder extends Seeder
             ->pluck('id')
             ->all();
         $direktur->syncPermissions($direkturPermIds);
+
+        // 5. Role `super_admin`: Pastikan memiliki seluruh permission yang terdaftar
+        $superAdmin = Role::firstOrCreate(['name' => 'super_admin', 'guard_name' => 'web']);
+        $superAdmin->syncPermissions(Permission::where('guard_name', 'web')->pluck('id')->all());
 
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }

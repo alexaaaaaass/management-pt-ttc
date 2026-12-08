@@ -70,10 +70,14 @@ class SubcountOut extends Model
     public function getTotalReceivedQtyAttribute(): float
     {
         if ($this->relationLoaded('subcountInItems')) {
-            return (float) $this->subcountInItems->sum('qty_diterima');
+            return (float) $this->subcountInItems->sum(
+                fn (SubcountInItem $item): float => $item->effective_qty_asal_dipakai
+            );
         }
 
-        return (float) $this->subcountInItems()->sum('qty_diterima');
+        return (float) $this->subcountInItems()
+            ->selectRaw('COALESCE(SUM(COALESCE(NULLIF(qty_asal_dipakai, 0), qty_diterima)), 0) as total')
+            ->value('total');
     }
 
     public function getOutstandingQtyAttribute(): float

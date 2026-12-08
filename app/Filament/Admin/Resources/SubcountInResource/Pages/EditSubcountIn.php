@@ -22,7 +22,10 @@ class EditSubcountIn extends EditRecord
         $this->record->loadMissing([
             'subcountOut.supplier',
             'supplier',
-            'items.itemAsal',
+            'items.itemAsal.satuan',
+            'items.itemHasil.satuan',
+            'items.satuanAsal',
+            'items.satuanHasil',
             'items.spk.salesOrder.itemable',
             'items.subcountOut',
         ]);
@@ -39,6 +42,12 @@ class EditSubcountIn extends EditRecord
                     ?? $item->spk?->salesOrder?->product_name
                     ?? $item->spk?->no_spk
                     ?? '-');
+            $arr['qty_asal_dipakai'] = $item->effective_qty_asal_dipakai;
+            $arr['qty_waste'] = (float) ($item->qty_waste ?? 0);
+            $arr['satuan_asal_id'] = $item->satuan_asal_id ?? $item->itemAsal?->satuan_id;
+            $arr['satuan_asal_label'] = $item->satuanAsal?->nama_satuan ?? $item->itemAsal?->satuan?->nama_satuan ?? 'Unit';
+            $arr['satuan_hasil_id'] = $item->satuan_hasil_id ?? $item->itemHasil?->satuan_id ?? $arr['satuan_asal_id'];
+            $arr['satuan_hasil_label'] = $item->satuanHasil?->nama_satuan ?? $item->itemHasil?->satuan?->nama_satuan ?? $arr['satuan_asal_label'];
             $keyedItems[(string) Str::uuid()] = $arr;
         }
         $data['items'] = $keyedItems;
