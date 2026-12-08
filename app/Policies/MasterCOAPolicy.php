@@ -15,7 +15,7 @@ class MasterCOAPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->can('view_any_report::finace');
+        return $user->can('view_any_master::c::o::a') || $user->can('view_any_report::finace');
     }
 
     /**
@@ -23,7 +23,7 @@ class MasterCOAPolicy
      */
     public function view(User $user, MasterCOA $masterCOA): bool
     {
-        return $user->can('view_report::finace');
+        return $user->can('view_master::c::o::a') || $user->can('view_report::finace');
     }
 
     /**
@@ -31,7 +31,7 @@ class MasterCOAPolicy
      */
     public function create(User $user): bool
     {
-        return $user->can('create_report::finace');
+        return $user->can('create_master::c::o::a') || $user->can('create_report::finace');
     }
 
     /**
@@ -39,7 +39,7 @@ class MasterCOAPolicy
      */
     public function update(User $user, MasterCOA $masterCOA): bool
     {
-        return $user->can('update_report::finace');
+        return $user->can('update_master::c::o::a') || $user->can('update_report::finace');
     }
 
     /**
@@ -47,7 +47,7 @@ class MasterCOAPolicy
      */
     public function delete(User $user, MasterCOA $masterCOA): bool
     {
-        return $user->can('delete_report::finace');
+        return $user->can('delete_master::c::o::a') || $user->can('delete_report::finace');
     }
 
     /**
@@ -55,7 +55,7 @@ class MasterCOAPolicy
      */
     public function deleteAny(User $user): bool
     {
-        return $user->can('delete_any_report::finace');
+        return $user->can('delete_any_master::c::o::a') || $user->can('delete_any_report::finace');
     }
 
     /**

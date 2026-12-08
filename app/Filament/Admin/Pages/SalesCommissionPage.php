@@ -5,12 +5,14 @@ namespace App\Filament\Admin\Pages;
 use App\Filament\Admin\Resources\OperasionalPayResource;
 use App\Models\Invoice;
 use App\Models\OperasionalPay;
+use App\Support\Filament\ShieldProtectedPage;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Support\Enums\MaxWidth;
 
 class SalesCommissionPage extends Page
 {
+    use ShieldProtectedPage;
     protected static ?string $navigationIcon = 'heroicon-o-currency-dollar';
     protected static ?string $navigationGroup = 'Finance';
     protected static ?int $navigationSort = 6;

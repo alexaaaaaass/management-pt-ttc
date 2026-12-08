@@ -7,7 +7,12 @@ use App\Filament\Admin\Resources\KaryawanResource\RelationManagers;
 use App\Models\HrPayrollSetting;
 use App\Models\HrShift;
 use App\Models\Karyawan;
+use App\Models\User;
+use App\Services\Dashboard\RoleDashboardService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Spatie\Permission\Models\Role;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
@@ -85,6 +90,24 @@ class KaryawanResource extends Resource
                             ->label('Nomor Telepon / WhatsApp')
                             ->tel()
                             ->maxLength(50),
+
+                        Select::make('user_id')
+                            ->label('Akun Login ERP (Opsional)')
+                            ->relationship(
+                                name: 'user',
+                                titleAttribute: 'email',
+                                modifyQueryUsing: fn ($query, ?Karyawan $record) => $query->where(function ($q) use ($record) {
+                                    $q->whereDoesntHave('karyawan');
+                                    if ($record?->user_id) {
+                                        $q->orWhere('id', $record->user_id);
+                                    }
+                                })
+                            )
+                            ->getOptionLabelFromRecordUsing(fn (User $u) => "{$u->name} ({$u->email})")
+                            ->searchable(['name', 'email'])
+                            ->preload()
+                            ->nullable()
+                            ->helperText('Tautkan ke akun login agar karyawan ini bisa mengakses Portal ESS & Dashboard pribadinya.'),
                     ])
                     ->columns(2),
 
@@ -379,6 +402,13 @@ class KaryawanResource extends Resource
                     ->label('Status')
                     ->badge()
                     ->color(fn (?string $state) => $state === 'Aktif' ? 'success' : 'danger'),
+
+                TextColumn::make('user.email')
+                    ->label('Akun Login')
+                    ->badge()
+                    ->color(fn (?string $state): string => filled($state) ? 'success' : 'gray')
+                    ->placeholder('Belum Ada')
+                    ->searchable(),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('departemen_id')
@@ -398,6 +428,67 @@ class KaryawanResource extends Resource
                     ->options(['Aktif' => 'Aktif', 'Nonaktif' => 'Nonaktif']),
             ])
             ->actions([
+                Tables\Actions\Action::make('buatAkunLogin')
+                    ->label('Buat Akun')
+                    ->icon('heroicon-o-key')
+                    ->color('success')
+                    ->visible(fn (Karyawan $record): bool => empty($record->user_id))
+                    ->modalHeading(fn (Karyawan $r) => "Buat Akun Login ERP — {$r->nama}")
+                    ->modalDescription('Otomatis membuat akun login dengan base role Karyawan (ESS) + opsional role divisi, lalu menautkannya ke profil karyawan ini.')
+                    ->form([
+                        TextInput::make('email')
+                            ->label('Email Login')
+                            ->email()
+                            ->required()
+                            ->unique('users', 'email')
+                            ->default(function (Karyawan $r): string {
+                                $slug = Str::slug($r->nip ?: $r->nama, '.');
+
+                                return ($slug !== '' ? $slug : 'karyawan.' . $r->id) . '@ttcgroup.io';
+                            }),
+
+                        TextInput::make('password')
+                            ->label('Password Awal')
+                            ->password()
+                            ->revealable()
+                            ->default('ttc12345')
+                            ->minLength(6)
+                            ->required(),
+
+                        Select::make('division_role')
+                            ->label('Role Divisi Tambahan (Opsional)')
+                            ->options(collect(RoleDashboardService::ROLE_LABELS)
+                                ->except(['super_admin', 'karyawan'])
+                                ->all())
+                            ->placeholder('Kosongkan jika hanya akses Portal Karyawan (ESS)')
+                            ->searchable()
+                            ->nullable(),
+                    ])
+                    ->action(function (Karyawan $record, array $data): void {
+                        $user = User::create([
+                            'name'     => $record->nama,
+                            'email'    => strtolower(trim((string) $data['email'])),
+                            'password' => Hash::make((string) $data['password']),
+                        ]);
+
+                        $rolesToAssign = ['karyawan'];
+                        if (! empty($data['division_role'])) {
+                            $rolesToAssign[] = (string) $data['division_role'];
+                        }
+
+                        foreach ($rolesToAssign as $roleName) {
+                            Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
+                        }
+                        $user->syncRoles($rolesToAssign);
+
+                        $record->update(['user_id' => $user->id]);
+
+                        Notification::make()
+                            ->title("Akun login {$record->nama} berhasil dibuat")
+                            ->body("Email: {$user->email} · Role: " . implode(', ', $rolesToAssign))
+                            ->success()
+                            ->send();
+                    }),
                 Tables\Actions\Action::make('aturKontrak')
                     ->label('Kontrak')
                     ->icon('heroicon-o-document-check')

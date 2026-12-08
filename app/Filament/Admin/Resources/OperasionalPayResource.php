@@ -6,6 +6,7 @@ use App\Filament\Admin\Resources\OperasionalPayResource\Pages;
 use App\Models\OperasionalPay;
 use App\Services\Finance\TreasuryService;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
@@ -16,6 +17,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Storage;
 
 class OperasionalPayResource extends Resource
 {
@@ -206,6 +208,18 @@ class OperasionalPayResource extends Resource
                             ->label('Keterangan / Keperluan')
                             ->rows(3)
                             ->placeholder('Contoh: Beli bensin operasional pengiriman, ATK kantor, dll...'),
+
+                        FileUpload::make('bukti_struk')
+                            ->label('Foto Struk / Nota / Kwitansi')
+                            ->disk('public')
+                            ->directory('operasional-bukti')
+                            ->visibility('public')
+                            ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+                            ->maxSize(5120)
+                            ->imagePreviewHeight('180')
+                            ->openable()
+                            ->downloadable()
+                            ->helperText('Opsional — unggah foto struk/nota/kwitansi belanja (JPG, PNG, WEBP, atau PDF, maks. 5 MB).'),
                     ])
             ]);
     }
@@ -279,6 +293,17 @@ class OperasionalPayResource extends Resource
                             ->money('IDR')
                     ),
 
+                Tables\Columns\TextColumn::make('bukti_struk')
+                    ->label('Struk / Nota')
+                    ->formatStateUsing(fn (?string $state): string => filled($state) ? 'Lihat Struk' : '-')
+                    ->placeholder('-')
+                    ->badge()
+                    ->color(fn (?string $state): string => filled($state) ? 'success' : 'gray')
+                    ->icon(fn (?string $state): ?string => filled($state) ? 'heroicon-o-photo' : null)
+                    ->url(fn (OperasionalPay $record): ?string => filled($record->bukti_struk) ? Storage::disk('public')->url($record->bukti_struk) : null)
+                    ->openUrlInNewTab()
+                    ->alignCenter(),
+
                 Tables\Columns\BadgeColumn::make('status')
                     ->colors([
                         'success' => 'ACTIVE',
@@ -295,6 +320,15 @@ class OperasionalPayResource extends Resource
                         'Kendaraan / Armada'   => 'Kendaraan / Armada',
                         'Umum / Gedung Kantor' => 'Umum / Gedung Kantor',
                     ]),
+                Tables\Filters\TernaryFilter::make('bukti_struk')
+                    ->label('Kelengkapan Struk / Nota')
+                    ->placeholder('Semua Transaksi')
+                    ->trueLabel('Sudah Ada Struk')
+                    ->falseLabel('Belum Ada Struk')
+                    ->queries(
+                        true: fn (Builder $query) => $query->whereNotNull('bukti_struk')->where('bukti_struk', '!=', ''),
+                        false: fn (Builder $query) => $query->where(fn (Builder $q) => $q->whereNull('bukti_struk')->orWhere('bukti_struk', '')),
+                    ),
                 Tables\Filters\SelectFilter::make('status')
                     ->options([
                         'ACTIVE'   => 'ACTIVE',
@@ -315,6 +349,13 @@ class OperasionalPayResource extends Resource
             ])
             ->actions([
                 Tables\Actions\ActionGroup::make([
+                    Tables\Actions\Action::make('lihat_struk')
+                        ->label('Lihat Foto Struk')
+                        ->icon('heroicon-o-photo')
+                        ->color('success')
+                        ->visible(fn (OperasionalPay $record): bool => filled($record->bukti_struk))
+                        ->url(fn (OperasionalPay $record): string => Storage::disk('public')->url($record->bukti_struk))
+                        ->openUrlInNewTab(),
                     Tables\Actions\Action::make('preview_pdf')
                         ->label(fn (OperasionalPay $record) => (str_starts_with((string) $record->kode_transaksi, 'COM-') || str_contains((string) $record->jenis, 'KOMISI')) ? 'Form Komisi PDF' : 'Voucher PDF')
                         ->icon('heroicon-o-printer')

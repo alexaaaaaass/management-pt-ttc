@@ -27,6 +27,7 @@ class OperasionalPay extends Model
         'jenis',
         'kode',
         'keterangan',
+        'bukti_struk',
         'status',
     ];
 

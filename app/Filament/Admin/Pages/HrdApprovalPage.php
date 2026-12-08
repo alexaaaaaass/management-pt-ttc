@@ -9,6 +9,7 @@ use App\Models\Cuti;
 use App\Models\Izin;
 use App\Models\Lembur;
 use App\Models\PengPinjaman;
+use App\Support\Filament\ShieldProtectedPage;
 use Filament\Actions;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -16,6 +17,7 @@ use Filament\Support\Enums\MaxWidth;
 
 class HrdApprovalPage extends Page
 {
+    use ShieldProtectedPage;
     protected static ?string $navigationIcon = 'heroicon-o-check-badge';
     protected static string $view = 'filament.admin.pages.hrd-approval-page';
     protected static ?string $navigationLabel = 'Izin, Cuti & Lembur';
@@ -88,6 +90,8 @@ class HrdApprovalPage extends Page
 
     public function approveItem(string $type, int $id): void
     {
+        abort_unless(static::canAccess(), 403);
+
         $model = $this->resolveModel($type, $id);
         if (! $model) {
             return;
@@ -99,11 +103,15 @@ class HrdApprovalPage extends Page
             'approved_at' => now(),
         ]);
 
+        $this->notifyEmployeeDecision($model, $type, 'Approved');
+
         Notification::make()->title('Pengajuan disetujui (Approved)')->success()->send();
     }
 
     public function rejectItem(string $type, int $id): void
     {
+        abort_unless(static::canAccess(), 403);
+
         $model = $this->resolveModel($type, $id);
         if (! $model) {
             return;
@@ -115,7 +123,47 @@ class HrdApprovalPage extends Page
             'approved_at' => now(),
         ]);
 
+        $this->notifyEmployeeDecision($model, $type, 'Rejected');
+
         Notification::make()->title('Pengajuan ditolak (Rejected)')->danger()->send();
+    }
+
+    protected function notifyEmployeeDecision($model, string $type, string $status): void
+    {
+        try {
+            $employeeUser = $model->karyawan?->user;
+            if (! $employeeUser) {
+                return;
+            }
+
+            $typeLabel = match ($type) {
+                'cuti'     => 'Pengajuan Cuti',
+                'izin'     => 'Pengajuan Izin / Sakit',
+                'lembur'   => 'Pengajuan Lembur',
+                'pinjaman' => 'Pengajuan Kasbon / Pinjaman',
+                default    => 'Pengajuan HRD',
+            };
+
+            $isApproved = $status === 'Approved';
+            $notif = Notification::make()
+                ->title("{$typeLabel} " . ($isApproved ? 'Disetujui' : 'Ditolak'))
+                ->body(
+                    ($isApproved
+                        ? "{$typeLabel} Anda telah disetujui oleh "
+                        : "{$typeLabel} Anda ditolak oleh ")
+                    . (auth()->user()?->name ?? 'HRD') . '.'
+                );
+
+            if ($isApproved) {
+                $notif->success();
+            } else {
+                $notif->danger();
+            }
+
+            $notif->sendToDatabase($employeeUser);
+        } catch (\Throwable) {
+            // Jangan gagalkan approval jika notifikasi database bermasalah
+        }
     }
 
     protected function resolveModel(string $type, int $id)

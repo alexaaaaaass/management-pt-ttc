@@ -9,6 +9,7 @@ use App\Models\Karyawan;
 use App\Models\MasterCOA;
 use App\Services\HR\AttendanceService;
 use App\Services\HR\PayrollService;
+use App\Support\Filament\PeriodDatePicker;
 use App\Support\MoneyHelper;
 use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Components\DatePicker;
@@ -152,7 +153,7 @@ class GajiResource extends Resource
                                             if (! $state) {
                                                 return;
                                             }
-                                            $periode = $get('periode') ?: now()->format('Y-m');
+                                            $periode = PeriodDatePicker::toPeriod($get('periode')) ?: now()->format('Y-m');
                                             $calc = app(PayrollService::class)->calculateEmployeePayroll(
                                                 (int) $state,
                                                 $periode,
@@ -182,19 +183,26 @@ class GajiResource extends Resource
 
                             Grid::make(4)
                                 ->schema([
-                                    TextInput::make('periode')
-                                        ->label('Periode (YYYY-MM)')
-                                        ->default(now()->format('Y-m'))
-                                        ->placeholder('2026-11')
+                                    PeriodDatePicker::make('periode', 'Periode')
                                         ->required()
-                                        ->live(onBlur: true)
+                                        ->live()
                                         ->afterStateUpdated(function ($state, callable $set, callable $get) {
-                                            $kid = $get('karyawan_id');
-                                            if (! $kid || ! $state) {
+                                            $periode = PeriodDatePicker::toPeriod($state);
+                                            if (! $periode) {
                                                 return;
                                             }
-                                            $calc = app(PayrollService::class)->calculateEmployeePayroll((int) $kid, $state);
-                                            self::applyCalculatedPayroll($calc, $set);
+                                            $kid = $get('karyawan_id');
+                                            if ($kid) {
+                                                $calc = app(PayrollService::class)->calculateEmployeePayroll((int) $kid, $periode);
+                                                self::applyCalculatedPayroll($calc, $set);
+
+                                                return;
+                                            }
+                                            if (preg_match('/^(\d{4})-(\d{2})$/', $periode, $m)) {
+                                                $range = app(AttendanceService::class)->getPeriodDateRange((int) $m[1], (int) $m[2]);
+                                                $set('tanggal_mulai', $range['start']->toDateString());
+                                                $set('tanggal_selesai', $range['end']->toDateString());
+                                            }
                                         }),
 
                                     DatePicker::make('tanggal_mulai')

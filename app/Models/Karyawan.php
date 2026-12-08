@@ -60,6 +60,7 @@ class Karyawan extends Model
     }
 
     protected $fillable = [
+        'user_id',
         'nama',
         'nip',
         'pin_finger',
@@ -126,6 +127,11 @@ class Karyawan extends Model
         'bpjs_ketenagakerjaan_nominal' => 'float',
         'is_borongan'                  => 'boolean',
     ];
+
+    public function user()
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
 
     public function departemen()
     {

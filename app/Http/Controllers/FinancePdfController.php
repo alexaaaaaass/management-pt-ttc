@@ -18,6 +18,34 @@ class FinancePdfController extends Controller
 {
     protected static ?string $cachedLogoBase64 = null;
 
+    public function __construct()
+    {
+        $this->middleware(function ($request, $next) {
+            $user = auth()->user();
+            if (! $user) {
+                abort(403);
+            }
+
+            if ($user->hasAnyRole(['super_admin', 'direktur', 'finance'])) {
+                return $next($request);
+            }
+
+            $action = $request->route()?->getActionMethod();
+
+            if (in_array($action, ['previewCommissionRequest', 'downloadCommissionRequest'], true) && $user->hasRole('marketing')) {
+                return $next($request);
+            }
+
+            if (in_array($action, ['previewNpb', 'downloadNpb', 'previewNpbSettlement', 'downloadNpbSettlement'], true)
+                && ($user->hasRole('hrd') || $user->can('view_npb::request') || $user->can('view_npb::settlement'))
+            ) {
+                return $next($request);
+            }
+
+            abort(403, 'Anda tidak memiliki hak akses untuk membuka dokumen keuangan ini.');
+        });
+    }
+
     protected function prepareHeavyPdfRuntime(int $seconds = 300, string $memory = '1024M'): void
     {
         if (function_exists('set_time_limit')) {

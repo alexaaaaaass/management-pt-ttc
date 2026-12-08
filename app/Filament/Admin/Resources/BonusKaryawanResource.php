@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\BonusKaryawanResource\Pages;
 use App\Models\BonusKaryawan;
+use App\Support\Filament\PeriodDatePicker;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -48,10 +49,7 @@ class BonusKaryawanResource extends Resource
                     ->default(now())
                     ->required(),
 
-                TextInput::make('periode')
-                    ->label('Periode (YYYY-MM)')
-                    ->default(now()->format('Y-m'))
-                    ->placeholder('2026-10')
+                PeriodDatePicker::make('periode', 'Periode')
                     ->required(),
 
                 TextInput::make('nilai_bonus')

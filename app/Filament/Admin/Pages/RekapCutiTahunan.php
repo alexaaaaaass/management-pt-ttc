@@ -5,10 +5,12 @@ namespace App\Filament\Admin\Pages;
 use App\Models\Cuti;
 use App\Models\HrPayrollSetting;
 use App\Models\Karyawan;
+use App\Support\Filament\ShieldProtectedPage;
 use Filament\Pages\Page;
 
 class RekapCutiTahunan extends Page
 {
+    use ShieldProtectedPage;
     protected static ?string $navigationIcon = 'heroicon-o-calendar-days';
     protected static string $view = 'filament.rekap-cuti-tahunan';
     protected static ?string $navigationLabel = 'Rekap Cuti Tahunan';

@@ -90,11 +90,22 @@ class UserResource extends Resource
                     ->sortable()
                     ->copyable(),
 
+                Tables\Columns\TextColumn::make('karyawan.nama')
+                    ->label('Karyawan Terhubung')
+                    ->formatStateUsing(fn ($state, User $record) => $record->karyawan ? "{$record->karyawan->nama} ({$record->karyawan->nip})" : null)
+                    ->placeholder('Belum ditautkan')
+                    ->badge()
+                    ->color(fn ($state) => filled($state) ? 'info' : 'gray')
+                    ->searchable(),
+
                 Tables\Columns\TextColumn::make('roles.name')
                     ->label('Role')
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
                         'super_admin' => 'danger',
+                        'direktur'    => 'warning',
+                        'hrd', 'finance' => 'success',
+                        'karyawan'    => 'info',
                         'panel_user'  => 'gray',
                         default       => 'primary',
                     }),

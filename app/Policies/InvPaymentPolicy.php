@@ -15,7 +15,7 @@ class InvPaymentPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->can('view_any_payment::entry::good');
+        return $user->can('view_any_inv::payment') || $user->can('view_any_payment::entry::good');
     }
 
     /**
@@ -23,7 +23,7 @@ class InvPaymentPolicy
      */
     public function view(User $user, InvPayment $invPayment): bool
     {
-        return $user->can('view_payment::entry::good');
+        return $user->can('view_inv::payment') || $user->can('view_payment::entry::good');
     }
 
     /**
@@ -31,7 +31,7 @@ class InvPaymentPolicy
      */
     public function create(User $user): bool
     {
-        return $user->can('create_payment::entry::good');
+        return $user->can('create_inv::payment') || $user->can('create_payment::entry::good');
     }
 
     /**
@@ -39,7 +39,7 @@ class InvPaymentPolicy
      */
     public function update(User $user, InvPayment $invPayment): bool
     {
-        return $user->can('update_payment::entry::good');
+        return $user->can('update_inv::payment') || $user->can('update_payment::entry::good');
     }
 
     /**
@@ -47,7 +47,7 @@ class InvPaymentPolicy
      */
     public function delete(User $user, InvPayment $invPayment): bool
     {
-        return $user->can('delete_payment::entry::good');
+        return $user->can('delete_inv::payment') || $user->can('delete_payment::entry::good');
     }
 
     /**
@@ -55,7 +55,7 @@ class InvPaymentPolicy
      */
     public function deleteAny(User $user): bool
     {
-        return $user->can('delete_any_payment::entry::good');
+        return $user->can('delete_any_inv::payment') || $user->can('delete_any_payment::entry::good');
     }
 
     /**

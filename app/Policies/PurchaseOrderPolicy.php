@@ -15,7 +15,7 @@ class PurchaseOrderPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->can('view_any_report::po::vs::pb');
+        return $user->can('view_any_purchase::order') || $user->can('view_any_report::po::vs::pb');
     }
 
     /**
@@ -23,7 +23,7 @@ class PurchaseOrderPolicy
      */
     public function view(User $user, PurchaseOrder $purchaseOrder): bool
     {
-        return $user->can('view_report::po::vs::pb');
+        return $user->can('view_purchase::order') || $user->can('view_report::po::vs::pb');
     }
 
     /**
@@ -31,7 +31,7 @@ class PurchaseOrderPolicy
      */
     public function create(User $user): bool
     {
-        return $user->can('create_report::po::vs::pb');
+        return $user->can('create_purchase::order') || $user->can('create_report::po::vs::pb');
     }
 
     /**
@@ -39,7 +39,7 @@ class PurchaseOrderPolicy
      */
     public function update(User $user, PurchaseOrder $purchaseOrder): bool
     {
-        return $user->can('update_report::po::vs::pb');
+        return $user->can('update_purchase::order') || $user->can('update_report::po::vs::pb');
     }
 
     /**
@@ -47,7 +47,7 @@ class PurchaseOrderPolicy
      */
     public function delete(User $user, PurchaseOrder $purchaseOrder): bool
     {
-        return $user->can('delete_report::po::vs::pb');
+        return $user->can('delete_purchase::order') || $user->can('delete_report::po::vs::pb');
     }
 
     /**
@@ -55,7 +55,7 @@ class PurchaseOrderPolicy
      */
     public function deleteAny(User $user): bool
     {
-        return $user->can('delete_any_report::po::vs::pb');
+        return $user->can('delete_any_purchase::order') || $user->can('delete_any_report::po::vs::pb');
     }
 
     /**

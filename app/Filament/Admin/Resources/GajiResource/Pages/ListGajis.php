@@ -13,6 +13,7 @@ use App\Services\Finance\FinanceHrdSyncService;
 use App\Services\HR\AttendanceService;
 use App\Services\HR\PayrollExcelImportService;
 use App\Services\HR\PayrollService;
+use App\Support\Filament\PeriodDatePicker;
 use Filament\Actions;
 use Filament\Forms;
 use Filament\Notifications\Notification;
@@ -57,9 +58,7 @@ class ListGajis extends ListRecords
 
                     Forms\Components\Grid::make(2)
                         ->schema([
-                            Forms\Components\TextInput::make('periode')
-                                ->label('Periode Payroll (YYYY-MM)')
-                                ->placeholder('Contoh: 2026-11 (Kosongkan jika auto-deteksi)')
+                            PeriodDatePicker::make('periode', 'Periode Payroll', defaultToCurrentMonth: false)
                                 ->helperText('Kosongkan agar sistem mendeteksi otomatis dari teks judul/laporan di Excel.'),
 
                             Forms\Components\Select::make('status')
@@ -160,9 +159,7 @@ class ListGajis extends ListRecords
                     ->icon('heroicon-o-printer')
                     ->color('info')
                     ->form([
-                        Forms\Components\TextInput::make('periode')
-                            ->label('Periode (YYYY-MM)')
-                            ->default(now()->format('Y-m'))
+                        PeriodDatePicker::make('periode', 'Periode')
                             ->required(),
                         Forms\Components\Select::make('tipe')
                             ->label('Skema Gaji')
@@ -187,9 +184,7 @@ class ListGajis extends ListRecords
                     ->icon('heroicon-o-document-duplicate')
                     ->color('gray')
                     ->form([
-                        Forms\Components\TextInput::make('periode')
-                            ->label('Periode (YYYY-MM)')
-                            ->default(now()->format('Y-m'))
+                        PeriodDatePicker::make('periode', 'Periode')
                             ->required(),
                     ])
                     ->action(function (array $data) {
@@ -225,12 +220,11 @@ class ListGajis extends ListRecords
                         ->default('Bulanan')
                         ->required(),
 
-                    Forms\Components\TextInput::make('periode')
-                        ->label('Periode Payroll (YYYY-MM)')
-                        ->default(now()->format('Y-m'))
-                        ->live(onBlur: true)
+                    PeriodDatePicker::make('periode', 'Periode Payroll')
+                        ->live()
                         ->afterStateUpdated(function ($state, callable $set) {
-                            if (is_string($state) && preg_match('/^(\d{4})-(\d{2})$/', $state, $m)) {
+                            $periode = PeriodDatePicker::toPeriod($state);
+                            if (is_string($periode) && preg_match('/^(\d{4})-(\d{2})$/', $periode, $m)) {
                                 $range = app(AttendanceService::class)->getPeriodDateRange((int) $m[1], (int) $m[2]);
                                 $set('tanggal_mulai', $range['start']->toDateString());
                                 $set('tanggal_selesai', $range['end']->toDateString());

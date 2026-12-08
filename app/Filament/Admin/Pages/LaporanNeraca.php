@@ -3,12 +3,14 @@
 namespace App\Filament\Admin\Pages;
 
 use App\Services\Finance\FinancialReportService;
+use App\Support\Filament\ShieldProtectedPage;
 use Filament\Actions;
 use Filament\Pages\Page;
 use Filament\Support\Enums\MaxWidth;
 
 class LaporanNeraca extends Page
 {
+    use ShieldProtectedPage;
     protected static ?string $navigationIcon = 'heroicon-o-scale';
     protected static ?string $navigationGroup = 'Report';
     protected static ?string $navigationLabel = 'Neraca';

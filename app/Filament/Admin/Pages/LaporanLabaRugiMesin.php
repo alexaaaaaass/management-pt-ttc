@@ -4,12 +4,14 @@ namespace App\Filament\Admin\Pages;
 
 use App\Models\MasterPrinting;
 use App\Services\Finance\FinancialReportService;
+use App\Support\Filament\ShieldProtectedPage;
 use Filament\Actions;
 use Filament\Pages\Page;
 use Filament\Support\Enums\MaxWidth;
 
 class LaporanLabaRugiMesin extends Page
 {
+    use ShieldProtectedPage;
     protected static ?string $navigationIcon = 'heroicon-o-cpu-chip';
     protected static ?string $navigationGroup = 'Report';
     protected static ?string $navigationLabel = 'Laba Rugi (Mesin)';

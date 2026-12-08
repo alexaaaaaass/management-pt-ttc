@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Admin\Pages\AdaptiveDashboard;
 use App\Filament\Admin\Resources\AdminResource\Widgets\ProductionMonitoringWidget;
 use App\Filament\Admin\Widgets\OrderOperationsOverview;
 use App\Filament\Admin\Widgets\StatistikPembelianChart;
@@ -43,6 +44,8 @@ class AdminPanelProvider extends PanelProvider
             // ukuran logo
             ->brandLogoHeight('40px')
             ->sidebarCollapsibleOnDesktop()
+            ->databaseNotifications()
+            ->databaseNotificationsPolling('30s')
             ->spa()
             ->spaUrlExceptions([
                 '*/pdf/*',
@@ -64,6 +67,8 @@ class AdminPanelProvider extends PanelProvider
 
             // ✅ TAMBAHKAN INI
             ->navigationGroups([
+                NavigationGroup::make()
+                    ->label('Portal Karyawan'),
                 NavigationGroup::make()
                     ->label('Marketing')
                     ->collapsed(),
@@ -111,7 +116,7 @@ class AdminPanelProvider extends PanelProvider
             ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\\Filament\\Admin\\Resources')
             ->discoverPages(in: app_path('Filament/Admin/Pages'), for: 'App\\Filament\\Admin\\Pages')
             ->pages([
-                Pages\Dashboard::class,
+                AdaptiveDashboard::class,
             ])
             ->plugins([
                 \BezhanSalleh\FilamentShield\FilamentShieldPlugin::make(),

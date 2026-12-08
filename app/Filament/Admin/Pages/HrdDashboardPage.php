@@ -11,6 +11,7 @@ use App\Models\KaryawanDisiplin;
 use App\Models\Lembur;
 use App\Models\PengPinjaman;
 use App\Services\HR\AttendanceService;
+use App\Support\Filament\ShieldProtectedPage;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
@@ -18,6 +19,7 @@ use Filament\Support\Enums\MaxWidth;
 
 class HrdDashboardPage extends Page
 {
+    use ShieldProtectedPage;
     protected static ?string $navigationIcon = 'heroicon-o-presentation-chart-bar';
     protected static ?string $navigationGroup = 'HRD';
     protected static ?int $navigationSort = 1;

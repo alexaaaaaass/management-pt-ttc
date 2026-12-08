@@ -26,26 +26,32 @@ class AuthServiceProvider extends ServiceProvider
                 return null;
             }
 
+            $useStaticCache = ! app()->runningUnitTests();
             static $bypassCache = [];
             $cacheKey = method_exists($user, 'getAuthIdentifier') ? (string) $user->getAuthIdentifier() : spl_object_hash($user);
-            if (array_key_exists($cacheKey, $bypassCache)) {
+            if ($useStaticCache && array_key_exists($cacheKey, $bypassCache)) {
                 return $bypassCache[$cacheKey];
             }
 
+            $result = null;
             try {
                 if (method_exists($user, 'hasRole')) {
                     if ($user->hasRole('super_admin')) {
-                        return $bypassCache[$cacheKey] = true;
-                    }
-                    if ($user->roles()->count() === 0 || \Spatie\Permission\Models\Permission::count() === 0) {
-                        return $bypassCache[$cacheKey] = true;
+                        $result = true;
+                    } elseif (\Spatie\Permission\Models\Permission::count() === 0) {
+                        // Bootstrap fallback ONLY when RBAC permissions have not been seeded yet
+                        $result = true;
                     }
                 }
             } catch (\Throwable $e) {
-                return $bypassCache[$cacheKey] = true;
+                $result = null;
             }
 
-            return $bypassCache[$cacheKey] = null;
+            if ($useStaticCache) {
+                $bypassCache[$cacheKey] = $result;
+            }
+
+            return $result;
         });
     }
 }

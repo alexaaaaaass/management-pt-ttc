@@ -6,12 +6,14 @@ use App\Filament\Admin\Resources\AbsensiResource;
 use App\Models\Karyawan;
 use App\Models\MasterDepartemen;
 use App\Services\HR\AttendanceService;
+use App\Support\Filament\ShieldProtectedPage;
 use Filament\Actions;
 use Filament\Pages\Page;
 use Filament\Support\Enums\MaxWidth;
 
 class RekapAbsensiBulanan extends Page
 {
+    use ShieldProtectedPage;
     protected static ?string $navigationIcon = 'heroicon-o-table-cells';
     protected static string $view = 'filament.admin.pages.rekap-absensi-bulanan';
     protected static ?string $navigationLabel = 'Rekap Absensi';

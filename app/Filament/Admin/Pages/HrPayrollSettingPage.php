@@ -7,6 +7,7 @@ use App\Filament\Admin\Resources\HrShiftResource;
 use App\Filament\Admin\Resources\MasterDepartemenResource;
 use App\Models\HrPayrollSetting;
 use App\Models\MasterCOA;
+use App\Support\Filament\ShieldProtectedPage;
 use Filament\Actions;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Section;
@@ -25,6 +26,7 @@ use Filament\Support\Enums\MaxWidth;
 class HrPayrollSettingPage extends Page implements HasForms
 {
     use InteractsWithForms;
+    use ShieldProtectedPage;
 
     protected static ?string $navigationIcon = 'heroicon-o-cog-6-tooth';
     protected static string $view = 'filament.admin.pages.hr-payroll-setting-page';

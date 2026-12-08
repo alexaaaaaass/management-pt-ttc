@@ -27,8 +27,61 @@ class HrdPdfController extends Controller
         return '';
     }
 
+    protected function authorizeHrdOrFinance(): void
+    {
+        $user = auth()->user();
+        abort_unless(
+            $user && $user->hasAnyRole(['super_admin', 'direktur', 'hrd', 'finance']),
+            403,
+            'Anda tidak memiliki hak akses untuk melihat dokumen HRD/Payroll ini.'
+        );
+    }
+
+    protected function authorizeSlipGaji(Gaji $gaji): void
+    {
+        $user = auth()->user();
+        if (! $user) {
+            abort(403);
+        }
+
+        if ($user->hasAnyRole(['super_admin', 'direktur', 'hrd', 'finance'])) {
+            return;
+        }
+
+        // Karyawan biasa hanya boleh mengakses slip gajinya sendiri yang sudah Approved / Paid
+        $ownKaryawanId = $user->getKaryawanId();
+        $isOwner = $ownKaryawanId !== null && (int) $gaji->karyawan_id === (int) $ownKaryawanId;
+        $isPublished = in_array($gaji->status, ['Approved', 'Paid'], true);
+
+        abort_unless(
+            $isOwner && $isPublished,
+            403,
+            'Anda hanya dapat melihat slip gaji milik Anda sendiri yang sudah disetujui.'
+        );
+    }
+
+    protected function authorizePinjaman(PengPinjaman $pengPinjaman): void
+    {
+        $user = auth()->user();
+        if (! $user) {
+            abort(403);
+        }
+
+        if ($user->hasAnyRole(['super_admin', 'direktur', 'hrd', 'finance'])) {
+            return;
+        }
+
+        $ownKaryawanId = $user->getKaryawanId();
+        abort_unless(
+            $ownKaryawanId !== null && (int) $pengPinjaman->karyawan_id === (int) $ownKaryawanId,
+            403,
+            'Anda hanya dapat mengakses formulir pinjaman milik Anda sendiri.'
+        );
+    }
+
     public function previewSlipGaji(Gaji $gaji)
     {
+        $this->authorizeSlipGaji($gaji);
         $this->preparePdfRuntime();
         $gaji->load(['karyawan.departemen', 'accountKas']);
         $pdf = Pdf::loadView('pdf.slip-gaji', [
@@ -41,6 +94,7 @@ class HrdPdfController extends Controller
 
     public function downloadSlipGaji(Gaji $gaji)
     {
+        $this->authorizeSlipGaji($gaji);
         $this->preparePdfRuntime();
         $gaji->load(['karyawan.departemen', 'accountKas']);
         $pdf = Pdf::loadView('pdf.slip-gaji', [
@@ -53,6 +107,7 @@ class HrdPdfController extends Controller
 
     public function batchSlipGaji(Request $request)
     {
+        $this->authorizeHrdOrFinance();
         $this->preparePdfRuntime();
         $periode = $request->query('periode', now()->format('Y-m'));
         $slips = Gaji::with(['karyawan.departemen', 'accountKas'])
@@ -71,6 +126,7 @@ class HrdPdfController extends Controller
 
     public function previewRekapPayroll(Request $request)
     {
+        $this->authorizeHrdOrFinance();
         $this->preparePdfRuntime();
         $periode = $request->query('periode', now()->format('Y-m'));
         $tipe = $request->query('tipe', '');
@@ -93,6 +149,7 @@ class HrdPdfController extends Controller
 
     public function previewPayrollBorongan(PayrollBorongan $payrollBorongan)
     {
+        $this->authorizeHrdOrFinance();
         $this->preparePdfRuntime();
         $payrollBorongan->load(['items.karyawan', 'accountKas']);
         $pdf = Pdf::loadView('pdf.payroll-borongan', [
@@ -105,6 +162,7 @@ class HrdPdfController extends Controller
 
     public function downloadPayrollBorongan(PayrollBorongan $payrollBorongan)
     {
+        $this->authorizeHrdOrFinance();
         $this->preparePdfRuntime();
         $payrollBorongan->load(['items.karyawan', 'accountKas']);
         $pdf = Pdf::loadView('pdf.payroll-borongan', [
@@ -117,6 +175,7 @@ class HrdPdfController extends Controller
 
     public function previewPinjaman(PengPinjaman $pengPinjaman)
     {
+        $this->authorizePinjaman($pengPinjaman);
         $this->preparePdfRuntime();
         $pengPinjaman->load(['karyawan.departemen', 'pembayaran']);
         $pdf = Pdf::loadView('pdf.pinjaman-karyawan', [
@@ -130,6 +189,7 @@ class HrdPdfController extends Controller
 
     public function previewRekapPinjaman()
     {
+        $this->authorizeHrdOrFinance();
         $this->preparePdfRuntime();
         $rows = PengPinjaman::with(['karyawan.departemen', 'pembayaran'])->orderByDesc('id')->get();
         $pdf = Pdf::loadView('pdf.pinjaman-karyawan', [
@@ -143,6 +203,7 @@ class HrdPdfController extends Controller
 
     public function previewRekapAbsensi(Request $request)
     {
+        $this->authorizeHrdOrFinance();
         $this->preparePdfRuntime();
         $tahun = (int) $request->query('tahun', now()->year);
         $bulan = (int) $request->query('bulan', now()->month);
@@ -160,6 +221,7 @@ class HrdPdfController extends Controller
 
     public function downloadPayrollTemplate()
     {
+        $this->authorizeHrdOrFinance();
         $service = app(\App\Services\HR\PayrollExcelImportService::class);
         $spreadsheet = $service->generateTemplateSpreadsheet();
         $fileName = 'Template-Impor-Payroll-TTC.xlsx';
@@ -174,6 +236,7 @@ class HrdPdfController extends Controller
 
     public function downloadBoronganTemplate()
     {
+        $this->authorizeHrdOrFinance();
         $service = app(\App\Services\HR\PayrollExcelImportService::class);
         $spreadsheet = $service->generateBoronganTemplateSpreadsheet();
         $fileName = 'Template-Impor-Borongan-TTC.xlsx';
@@ -188,6 +251,7 @@ class HrdPdfController extends Controller
 
     public function exportKaryawanExcel(Request $request)
     {
+        $this->authorizeHrdOrFinance();
         $templateOnly = (bool) $request->boolean('template', false);
         $service = app(\App\Services\HR\KaryawanExcelService::class);
         $spreadsheet = $service->exportSpreadsheet($templateOnly);

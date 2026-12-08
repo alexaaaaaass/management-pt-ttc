@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources\PayrollBoronganResource\Pages;
 
 use App\Filament\Admin\Resources\PayrollBoronganResource;
 use App\Services\HR\PayrollExcelImportService;
+use App\Support\Filament\PeriodDatePicker;
 use Filament\Actions;
 use Filament\Forms;
 use Filament\Notifications\Notification;
@@ -42,9 +43,7 @@ class ListPayrollBorongans extends ListRecords
 
                     Forms\Components\Grid::make(3)
                         ->schema([
-                            Forms\Components\TextInput::make('periode')
-                                ->label('Periode (YYYY-MM)')
-                                ->default(now()->format('Y-m'))
+                            PeriodDatePicker::make('periode', 'Periode')
                                 ->required(),
                             Forms\Components\DatePicker::make('tanggal_transaksi')
                                 ->label('Tanggal Transaksi')

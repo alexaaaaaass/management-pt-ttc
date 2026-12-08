@@ -15,7 +15,7 @@ class IMRPrintingPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->can('view_any_issue::material');
+        return $user->can('view_any_i::m::r::printing') || $user->can('view_any_issue::material');
     }
 
     /**
@@ -23,7 +23,7 @@ class IMRPrintingPolicy
      */
     public function view(User $user, ImrPrinting $imrPrinting): bool
     {
-        return $user->can('view_issue::material');
+        return $user->can('view_i::m::r::printing') || $user->can('view_issue::material');
     }
 
     /**
@@ -31,7 +31,7 @@ class IMRPrintingPolicy
      */
     public function create(User $user): bool
     {
-        return $user->can('create_issue::material');
+        return $user->can('create_i::m::r::printing') || $user->can('create_issue::material');
     }
 
     /**
@@ -39,7 +39,7 @@ class IMRPrintingPolicy
      */
     public function update(User $user, ImrPrinting $imrPrinting): bool
     {
-        return $user->can('update_issue::material');
+        return $user->can('update_i::m::r::printing') || $user->can('update_issue::material');
     }
 
     /**
@@ -47,7 +47,7 @@ class IMRPrintingPolicy
      */
     public function delete(User $user, ImrPrinting $imrPrinting): bool
     {
-        return $user->can('delete_issue::material');
+        return $user->can('delete_i::m::r::printing') || $user->can('delete_issue::material');
     }
 
     /**
@@ -55,7 +55,7 @@ class IMRPrintingPolicy
      */
     public function deleteAny(User $user): bool
     {
-        return $user->can('delete_any_issue::material');
+        return $user->can('delete_any_i::m::r::printing') || $user->can('delete_any_issue::material');
     }
 
     /**

@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Schema;
 
 class PiutangJatuhTempoWidget extends TableWidget
 {
-    protected static ?string $heading = 'Piutang & Tagihan Jatuh Tempo (AR Aging)';
+    protected static ?string $heading = 'Piutang & Tagihan Jatuh Tempo';
 
     protected static ?int $sort = 7;
 

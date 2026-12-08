@@ -8,6 +8,7 @@ use App\Models\Karyawan;
 use App\Models\MasterCOA;
 use App\Models\PayrollBorongan;
 use App\Services\HR\PayrollService;
+use App\Support\Filament\PeriodDatePicker;
 use App\Support\MoneyHelper;
 use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Components\DatePicker;
@@ -131,7 +132,7 @@ class PayrollBoronganResource extends Resource
                     ->schema([
                         Grid::make(4)->schema([
                             TextInput::make('kode_bukti')->label('Kode Bukti')->default('AUTO')->disabled()->dehydrated(),
-                            TextInput::make('periode')->label('Periode (YYYY-MM)')->default(now()->format('Y-m'))->required(),
+                            PeriodDatePicker::make('periode', 'Periode')->required(),
                             DatePicker::make('tanggal_transaksi')->label('Tanggal Transaksi')->default(now())->required(),
                             Select::make('status')->label('Status')->options(PayrollBorongan::STATUS_OPTIONS)->default('Draft')->disabled()->dehydrated(),
                         ]),

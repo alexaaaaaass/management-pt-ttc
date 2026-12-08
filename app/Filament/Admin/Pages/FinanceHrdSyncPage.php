@@ -8,6 +8,7 @@ use App\Models\MasterCOA;
 use App\Models\NpbRequest;
 use App\Services\Finance\FinanceHrdSyncService;
 use App\Services\Finance\TreasuryService;
+use App\Support\Filament\ShieldProtectedPage;
 use App\Support\MoneyHelper;
 use Filament\Actions;
 use Filament\Forms;
@@ -17,6 +18,7 @@ use Filament\Support\Enums\MaxWidth;
 
 class FinanceHrdSyncPage extends Page
 {
+    use ShieldProtectedPage;
     protected static ?string $navigationIcon = 'heroicon-o-arrows-right-left';
     protected static ?string $navigationGroup = 'Finance';
     protected static ?int $navigationSort = 9;
