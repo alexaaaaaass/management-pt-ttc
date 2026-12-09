@@ -366,7 +366,8 @@
                 -webkit-overflow-scrolling: touch;
                 padding-bottom: 2px;
             }
-            .apv-tab { flex-shrink: 0; }
+            .apv-tab { flex-shrink: 0; font-size: 11.5px; }
+            table.apv-table { font-size: 12px; }
             table.apv-table thead th,
             table.apv-table tbody td { padding: 10px 12px; }
         }

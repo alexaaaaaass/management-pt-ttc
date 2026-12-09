@@ -33,7 +33,7 @@
                     <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 mb-2 shadow-inner">
                         <x-heroicon-o-banknotes class="w-6 h-6" />
                     </div>
-                    <h1 class="text-xl font-extrabold text-gray-900 dark:text-gray-100 tracking-tight uppercase">
+                    <h1 class="text-lg sm:text-xl font-extrabold text-gray-900 dark:text-gray-100 tracking-tight uppercase">
                         {{ $isKeluar ? 'Bank Keluar' : 'Bank Masuk' }}
                     </h1>
                     <p class="text-xs font-mono text-gray-400 dark:text-gray-500">
@@ -104,7 +104,7 @@
                 {{-- TOTAL --}}
                 <div class="text-center space-y-1 py-2">
                     <p class="text-xs uppercase tracking-widest text-gray-400 dark:text-gray-500 font-bold">Total Amount</p>
-                    <div class="text-3xl md:text-4xl font-black tracking-tight {{ $textAccent }} drop-shadow-sm font-mono">
+                    <div class="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight {{ $textAccent }} drop-shadow-sm font-mono">
                         Rp {{ number_format($record->nominal, 0, ',', '.') }}
                     </div>
                 </div>

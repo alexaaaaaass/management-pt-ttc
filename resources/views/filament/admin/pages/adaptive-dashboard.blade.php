@@ -146,15 +146,22 @@
         }
         .ad-list-item:last-child { border-bottom: none; }
         .ad-wrap { min-width: 0; max-width: 100%; }
+        @media (max-width: 1024px) {
+            .ad-hero-title { font-size: 18px; }
+            .ad-kpi-val { font-size: 18.5px; }
+        }
         @media (max-width: 640px) {
             .ad-hero { padding: 14px 15px; }
-            .ad-hero-title { font-size: 17px; }
+            .ad-hero-title { font-size: 15.5px; }
+            .ad-hero-meta { font-size: 11.5px; }
             .ad-grid-4 { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
             .ad-kpi { padding: 12px 14px; }
-            .ad-kpi-val { font-size: 18px; overflow-wrap: anywhere; }
-            .ad-chip { font-size: 12px; padding: 6px 10px; }
-            .ad-card-head { padding: 11px 14px; flex-wrap: wrap; }
-            .ad-list-item { padding: 10px 14px; }
+            .ad-kpi-label { font-size: 10.5px; }
+            .ad-kpi-val { font-size: 16.5px; overflow-wrap: anywhere; }
+            .ad-kpi-sub { font-size: 11px; }
+            .ad-chip { font-size: 11.5px; padding: 6px 10px; }
+            .ad-card-head { padding: 11px 14px; flex-wrap: wrap; font-size: 12.5px; }
+            .ad-list-item { padding: 10px 14px; font-size: 12px; }
         }
     </style>
 

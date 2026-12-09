@@ -140,17 +140,23 @@
         .ess-empty { padding: 36px 20px; text-align: center; color: var(--ess-muted); font-size: 13px; }
         .ess-wrap { min-width: 0; max-width: 100%; }
         .ess-table-wrap { max-width: 100%; -webkit-overflow-scrolling: touch; }
+        @media (max-width: 1024px) {
+            .ess-kpi-val { font-size: 18.5px; }
+        }
         @media (max-width: 640px) {
             .ess-kpi-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
             .ess-kpi { padding: 12px 14px; }
-            .ess-kpi-val { font-size: 18px; overflow-wrap: anywhere; }
+            .ess-kpi-label { font-size: 10.5px; }
+            .ess-kpi-val { font-size: 16.5px; overflow-wrap: anywhere; }
+            .ess-kpi-sub { font-size: 11px; }
             .ess-tabs {
                 padding: 10px 12px;
                 flex-wrap: nowrap;
                 overflow-x: auto;
                 -webkit-overflow-scrolling: touch;
             }
-            .ess-tab { flex-shrink: 0; padding: 6px 11px; font-size: 12px; }
+            .ess-tab { flex-shrink: 0; padding: 6px 11px; font-size: 11.5px; }
+            .ess-table { font-size: 12px; }
             .ess-table th, .ess-table td { padding: 10px 11px; }
         }
     </style>

@@ -316,10 +316,12 @@
             .rab-bar { padding: 12px; }
             .rab-filters { width: 100%; gap: 10px; }
             .rab-field { flex: 1 1 135px; min-width: 0; }
-            .rab-select { width: 100%; min-width: 0 !important; }
+            .rab-select { width: 100%; min-width: 0 !important; font-size: 12px; }
             .rab-kpi { padding: 12px 13px; }
-            .rab-kpi-val { font-size: 18px; }
+            .rab-kpi-val { font-size: 16px; }
             .rab-card-head { padding: 12px 14px; }
+            .rab-card-title { font-size: 13px; }
+            table.rab-table { font-size: 11.5px; }
             table.rab-table thead th,
             table.rab-table tbody td { padding: 10px 11px; }
         }

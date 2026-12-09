@@ -20,7 +20,7 @@
                         Transaksi Berhasil
                     </span>
                 </div>
-                <h1 class="text-2xl font-bold tracking-tight text-gray-950 dark:text-white">
+                <h1 class="text-lg sm:text-2xl font-bold tracking-tight text-gray-950 dark:text-white">
                     {{ $record->no_faktur }}
                 </h1>
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-500 dark:text-gray-400">
@@ -33,7 +33,7 @@
             {{-- Right Info (Grand Total) --}}
             <div class="p-4 bg-gray-50 rounded-xl border border-gray-100 dark:bg-gray-900 dark:border-gray-800 w-full md:w-auto md:min-w-[240px] md:text-right flex flex-col justify-center">
                 <span class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Grand Total</span>
-                <p class="text-2xl font-black text-primary-600 dark:text-primary-400 mt-1">
+                <p class="text-lg sm:text-2xl font-black text-primary-600 dark:text-primary-400 mt-1">
                     Rp {{ number_format($record->grand_total, 0, ',', '.') }}
                 </p>
             </div>

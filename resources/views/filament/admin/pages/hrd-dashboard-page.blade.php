@@ -561,14 +561,22 @@
         -webkit-overflow-scrolling: touch;
     }
 
+    @media (max-width: 1024px) {
+        .hrd-kpi-value { font-size: 21px; }
+    }
+
     @media (max-width: 640px) {
         .hrd-bar { padding: 10px 12px; }
         .hrd-bar-left { width: 100%; }
-        .hrd-select { flex: 1 1 120px; min-width: 0 !important; }
+        .hrd-select { flex: 1 1 120px; min-width: 0 !important; font-size: 12px; }
         .hrd-nav { width: 100%; }
         .hrd-card-head { padding: 12px 14px; flex-wrap: wrap; }
+        .hrd-card-title { font-size: 13px; }
         .hrd-card-body { padding: 14px; }
         .hrd-kpi-card { padding: 14px; }
+        .hrd-kpi-value { font-size: 18px; }
+        .hrd-kpi-unit { font-size: 11.5px; }
+        table.hrd-table { font-size: 11.5px; }
         table.hrd-table thead th,
         table.hrd-table tbody td { padding: 10px 12px; }
     }

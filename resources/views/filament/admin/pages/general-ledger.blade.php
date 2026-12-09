@@ -578,18 +578,26 @@
             color: var(--gl-text-muted);
         }
 
+        @media (max-width: 1024px) {
+            .gl-kpi-val { font-size: 18px; }
+        }
+
         @media (max-width: 640px) {
             .gl-bar { padding: 10px 12px; }
             .gl-seg { width: 100%; flex-wrap: wrap; }
-            .gl-seg-btn { flex: 1 1 auto; justify-content: center; padding: 6px 8px; font-size: 12px; }
+            .gl-seg-btn { flex: 1 1 auto; justify-content: center; padding: 6px 8px; font-size: 11.5px; }
             .gl-divider { display: none; }
             .gl-drawer { padding: 12px; align-items: stretch; }
             .gl-drawer-body { width: 100%; }
             .gl-field { flex: 1 1 135px; }
             .gl-field-wide { flex: 1 1 100%; max-width: 100%; }
             .gl-kpi { padding: 13px 14px; }
-            .gl-kpi-val { font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
+            .gl-kpi-val { font-size: 16px; white-space: normal; overflow-wrap: anywhere; }
             .gl-account-banner { padding: 11px 14px; }
+            table.gl-table { font-size: 11.5px; }
+            table.gl-table thead th,
+            table.gl-table tbody td,
+            table.gl-table tfoot td { padding: 9px 11px; }
             .gl-remarks { min-width: 180px; }
         }
 

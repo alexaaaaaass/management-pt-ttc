@@ -15,6 +15,12 @@
     @media (max-width: 420px) {
         .dmod-grid-4 { grid-template-columns: 1fr; }
     }
+    .dmod-val-lg { font-size: 20px; }
+    .dmod-val-md { font-size: 17px; }
+    @media (max-width: 640px) {
+        .dmod-val-lg { font-size: 16px; }
+        .dmod-val-md { font-size: 14.5px; }
+    }
 </style>
 
 <div style="display:flex; flex-direction:column; gap:18px; font-size:13px; font-variant-numeric:tabular-nums;">
@@ -38,22 +44,22 @@
     <div class="dmod-grid-4">
         <div style="padding:14px 16px; border-radius:12px; border:1px solid rgba(148,163,184,0.16); background:rgba(148,163,184,0.04);">
             <div style="font-size:11px; opacity:0.65;">Plate Baik</div>
-            <div style="font-size:20px; font-weight:600; letter-spacing:-0.02em; margin-top:6px;">{{ number_format($summary['hasil_baik'], 0, ',', '.') }} <span style="font-size:12px; font-weight:400; opacity:0.65;">lbr</span></div>
+            <div class="dmod-val-lg" style="font-weight:600; letter-spacing:-0.02em; margin-top:6px;">{{ number_format($summary['hasil_baik'], 0, ',', '.') }} <span style="font-size:12px; font-weight:400; opacity:0.65;">lbr</span></div>
         </div>
 
         <div style="padding:14px 16px; border-radius:12px; border:1px solid {{ $hasDamage ? 'rgba(248,113,113,0.28)' : 'rgba(148,163,184,0.16)' }}; background:rgba(148,163,184,0.04);">
             <div style="font-size:11px; opacity:0.65;">Total Rusak</div>
-            <div style="font-size:20px; font-weight:600; letter-spacing:-0.02em; color:{{ $hasDamage ? '#f87171' : 'inherit' }}; margin-top:6px;">{{ number_format($summary['total_rusak'], 0, ',', '.') }} <span style="font-size:12px; font-weight:400; opacity:0.7;">lbr</span></div>
+            <div class="dmod-val-lg" style="font-weight:600; letter-spacing:-0.02em; color:{{ $hasDamage ? '#f87171' : 'inherit' }}; margin-top:6px;">{{ number_format($summary['total_rusak'], 0, ',', '.') }} <span style="font-size:12px; font-weight:400; opacity:0.7;">lbr</span></div>
         </div>
 
         <div style="padding:14px 16px; border-radius:12px; border:1px solid rgba(148,163,184,0.16); background:rgba(148,163,184,0.04);">
             <div style="font-size:11px; opacity:0.65;">Biaya / Lembar</div>
-            <div style="font-size:17px; font-weight:600; letter-spacing:-0.02em; margin-top:7px;">{{ $fmtRp($summary['cost_per_plate']) }}</div>
+            <div class="dmod-val-md" style="font-weight:600; letter-spacing:-0.02em; margin-top:7px;">{{ $fmtRp($summary['cost_per_plate']) }}</div>
         </div>
 
         <div style="padding:14px 16px; border-radius:12px; border:1px solid {{ $hasDamage ? 'rgba(251,191,36,0.32)' : 'rgba(148,163,184,0.16)' }}; background:{{ $hasDamage ? 'rgba(251,191,36,0.06)' : 'rgba(148,163,184,0.04)' }};">
             <div style="font-size:11px; opacity:0.65;">Total Biaya Rusak</div>
-            <div style="font-size:17px; font-weight:700; letter-spacing:-0.02em; color:{{ $hasDamage ? '#fbbf24' : 'inherit' }}; margin-top:7px;">{{ $fmtRp($summary['total_damage_cost']) }}</div>
+            <div class="dmod-val-md" style="font-weight:700; letter-spacing:-0.02em; color:{{ $hasDamage ? '#fbbf24' : 'inherit' }}; margin-top:7px;">{{ $fmtRp($summary['total_damage_cost']) }}</div>
         </div>
     </div>
 

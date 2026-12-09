@@ -15,6 +15,12 @@
     @media (max-width: 420px) {
         .drmod-grid-4 { grid-template-columns: 1fr; }
     }
+    .drmod-val-lg { font-size: 20px; }
+    .drmod-val-md { font-size: 17px; }
+    @media (max-width: 640px) {
+        .drmod-val-lg { font-size: 16px; }
+        .drmod-val-md { font-size: 14.5px; }
+    }
 </style>
 
 <div style="display:flex; flex-direction:column; gap:18px; font-size:13px; font-variant-numeric:tabular-nums;">
@@ -22,25 +28,25 @@
     <div class="drmod-grid-4">
         <div style="padding:14px 16px; border-radius:12px; border:1px solid rgba(148,163,184,0.16); background:rgba(148,163,184,0.04);">
             <div style="font-size:11px; opacity:0.65;">Total Plate Baik</div>
-            <div style="font-size:20px; font-weight:600; letter-spacing:-0.02em; margin-top:6px;">{{ number_format($overall['total_baik'], 0, ',', '.') }} <span style="font-size:12px; font-weight:400; opacity:0.65;">lbr</span></div>
+            <div class="drmod-val-lg" style="font-weight:600; letter-spacing:-0.02em; margin-top:6px;">{{ number_format($overall['total_baik'], 0, ',', '.') }} <span style="font-size:12px; font-weight:400; opacity:0.65;">lbr</span></div>
             <div style="font-size:11px; opacity:0.58; margin-top:3px;">{{ $overall['total_proses'] }} proses pra cetak</div>
         </div>
 
         <div style="padding:14px 16px; border-radius:12px; border:1px solid {{ $hasDamage ? 'rgba(248,113,113,0.28)' : 'rgba(148,163,184,0.16)' }}; background:rgba(148,163,184,0.04);">
             <div style="font-size:11px; opacity:0.65;">Total Plate Rusak</div>
-            <div style="font-size:20px; font-weight:600; letter-spacing:-0.02em; color:{{ $hasDamage ? '#f87171' : 'inherit' }}; margin-top:6px;">{{ number_format($overall['total_rusak'], 0, ',', '.') }} <span style="font-size:12px; font-weight:400; opacity:0.7;">lbr</span></div>
+            <div class="drmod-val-lg" style="font-weight:600; letter-spacing:-0.02em; color:{{ $hasDamage ? '#f87171' : 'inherit' }}; margin-top:6px;">{{ number_format($overall['total_rusak'], 0, ',', '.') }} <span style="font-size:12px; font-weight:400; opacity:0.7;">lbr</span></div>
             <div style="font-size:11px; opacity:0.58; margin-top:3px;">Proses {{ $overall['total_rusak_proses'] }} &middot; Arsip {{ $overall['total_rusak_arsip'] }}</div>
         </div>
 
         <div style="padding:14px 16px; border-radius:12px; border:1px solid rgba(148,163,184,0.16); background:rgba(148,163,184,0.04);">
             <div style="font-size:11px; opacity:0.65;">Rasio Kerusakan</div>
-            <div style="font-size:20px; font-weight:600; letter-spacing:-0.02em; margin-top:6px;">{{ number_format($overall['waste_rate'], 1, ',', '.') }}%</div>
+            <div class="drmod-val-lg" style="font-weight:600; letter-spacing:-0.02em; margin-top:6px;">{{ number_format($overall['waste_rate'], 1, ',', '.') }}%</div>
             <div style="font-size:11px; opacity:0.58; margin-top:3px;">{{ $overall['proses_bermasalah'] }} proses terdampak</div>
         </div>
 
         <div style="padding:14px 16px; border-radius:12px; border:1px solid {{ $hasDamage ? 'rgba(251,191,36,0.32)' : 'rgba(148,163,184,0.16)' }}; background:{{ $hasDamage ? 'rgba(251,191,36,0.06)' : 'rgba(148,163,184,0.04)' }};">
             <div style="font-size:11px; opacity:0.65;">Total Biaya Rusak</div>
-            <div style="font-size:17px; font-weight:700; letter-spacing:-0.02em; color:{{ $hasDamage ? '#fbbf24' : 'inherit' }}; margin-top:7px;">{{ $fmtRp($overall['total_damage_cost']) }}</div>
+            <div class="drmod-val-md" style="font-weight:700; letter-spacing:-0.02em; color:{{ $hasDamage ? '#fbbf24' : 'inherit' }}; margin-top:7px;">{{ $fmtRp($overall['total_damage_cost']) }}</div>
             <div style="font-size:11px; opacity:0.58; margin-top:3px;">Akumulasi keseluruhan</div>
         </div>
     </div>

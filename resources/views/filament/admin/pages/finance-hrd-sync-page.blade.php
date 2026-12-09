@@ -377,14 +377,20 @@
         -webkit-overflow-scrolling: touch;
     }
 
+    @media (max-width: 1024px) {
+        .fhs-kpi-val { font-size: 19px; }
+    }
+
     @media (max-width: 640px) {
         .fhs-bar { padding: 10px 12px; }
         .fhs-bar-left { width: 100%; }
-        .fhs-select { min-width: 0; width: 100%; flex: 1 1 160px; }
+        .fhs-select { min-width: 0; width: 100%; flex: 1 1 160px; font-size: 12px; }
         .fhs-nav { width: 100%; }
         .fhs-kpi { padding: 14px; }
-        .fhs-kpi-val { font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
+        .fhs-kpi-val { font-size: 16.5px; white-space: normal; overflow-wrap: anywhere; }
         .fhs-card-head { padding: 12px 14px; }
+        .fhs-card-title { font-size: 13px; }
+        table.fhs-table { font-size: 11.5px; }
         table.fhs-table thead th,
         table.fhs-table tbody td { padding: 10px 12px; }
     }

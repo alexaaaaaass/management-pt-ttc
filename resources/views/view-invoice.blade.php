@@ -42,7 +42,7 @@
                 {{-- Info Utama --}}
                 <div class="space-y-3">
                     <div class="flex flex-wrap items-center gap-3">
-                        <h1 class="text-2xl md:text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+                        <h1 class="text-lg sm:text-2xl md:text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
                             Invoice {{ $invoice->kode_invoice }}
                         </h1>
                         <x-filament::badge
@@ -104,7 +104,7 @@
 
         {{-- CUSTOMER & TUJUAN --}}
         <x-filament::section>
-            <h2 class="text-xl font-bold mb-5">
+            <h2 class="text-base sm:text-xl font-bold mb-5">
                 Customer & Tujuan
             </h2>
 
@@ -123,7 +123,7 @@
 
         {{-- ITEM --}}
         <x-filament::section>
-            <h2 class="text-xl font-bold mb-5">
+            <h2 class="text-base sm:text-xl font-bold mb-5">
                 Rincian Item Barang
             </h2>
 
@@ -183,7 +183,7 @@
         <x-filament::section>
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
                 <div>
-                    <h2 class="text-xl font-bold text-gray-900 dark:text-white">
+                    <h2 class="text-base sm:text-xl font-bold text-gray-900 dark:text-white">
                         Rincian Transaksi Pembayaran (DP & Pelunasan)
                     </h2>
                     <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
@@ -311,7 +311,7 @@
         {{-- RINGKASAN BIAYA --}}
         <x-filament::section>
             <div class="mb-6">
-                <h2 class="text-xl font-bold text-gray-900 dark:text-white">
+                <h2 class="text-base sm:text-xl font-bold text-gray-900 dark:text-white">
                     Ringkasan Biaya
                 </h2>
                 <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
@@ -374,7 +374,7 @@
                         <span class="text-base font-bold text-gray-900 dark:text-white">
                             GRAND TOTAL
                         </span>
-                        <span class="text-2xl font-bold text-primary-600">
+                        <span class="text-lg sm:text-2xl font-bold text-primary-600">
                             Rp {{ number_format($invoice->grand_total,0,',','.') }}
                         </span>
                     </div>
@@ -395,7 +395,7 @@
                     <span class="text-base font-bold text-gray-900 dark:text-white">
                         Sisa Tagihan
                     </span>
-                    <span class="text-xl font-extrabold {{ $invoice->sisa_tagihan <= 0 ? 'text-success-600 dark:text-success-400' : 'text-danger-600 dark:text-danger-400' }}">
+                    <span class="text-base sm:text-xl font-extrabold {{ $invoice->sisa_tagihan <= 0 ? 'text-success-600 dark:text-success-400' : 'text-danger-600 dark:text-danger-400' }}">
                         Rp {{ number_format($invoice->sisa_tagihan,0,',','.') }}
                     </span>
                 </div>
@@ -408,7 +408,7 @@
                 <span class="text-sm font-semibold text-gray-500 uppercase tracking-wider">
                     Total DP / Terbayar
                 </span>
-                <span class="text-lg font-bold text-emerald-600 dark:text-emerald-400">
+                <span class="text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400">
                     Rp {{ number_format($totalPaid,0,',','.') }}
                 </span>
             </div>
@@ -445,7 +445,7 @@
                 </p>
 
                 <p class="
-                    text-3xl
+                    text-xl sm:text-3xl
                     font-extrabold
                     mt-2
                     {{ $invoice->sisa_tagihan <= 0 ? 'text-success-600 dark:text-success-400' : 'text-danger-600 dark:text-danger-400' }}

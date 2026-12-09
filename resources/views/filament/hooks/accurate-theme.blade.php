@@ -247,19 +247,35 @@
             padding-inline: 1.25rem !important;
         }
         .fi-header-heading {
-            font-size: 1.35rem !important;
+            font-size: 1.3rem !important;
+        }
+        .fi-wi-stats-overview-stat-value {
+            font-size: 1.5rem !important;
         }
     }
 
     /* Tablet & HP (< 1024px) */
     @media (max-width: 1023px) {
         .fi-header-heading {
+            font-size: 1.2rem !important;
+        }
+        .fi-header-subheading {
+            font-size: 0.8rem !important;
+        }
+        .fi-wi-stats-overview-stat-value {
             font-size: 1.35rem !important;
+            line-height: 1.25 !important;
+        }
+        .fi-section-header-heading {
+            font-size: 0.95rem !important;
         }
     }
 
     /* Layar HP / Mobile (< 640px) */
     @media (max-width: 639px) {
+        html {
+            font-size: 14px;
+        }
         .fi-main {
             padding-inline: 0.75rem !important;
             padding-block: 0.875rem !important;
@@ -284,7 +300,41 @@
             margin-top: 0 !important;
         }
         .fi-header-heading {
-            font-size: 1.25rem !important;
+            font-size: 1.15rem !important;
+        }
+        .fi-header-subheading {
+            font-size: 0.78rem !important;
+        }
+        .fi-wi-stats-overview-stat-value {
+            font-size: 1.2rem !important;
+        }
+        .fi-wi-stats-overview-stat-label {
+            font-size: 0.75rem !important;
+        }
+        .fi-section-header-heading {
+            font-size: 0.9rem !important;
+        }
+        .fi-modal-heading {
+            font-size: 1rem !important;
+        }
+        .fi-ta-empty-state-heading {
+            font-size: 0.9rem !important;
+        }
+        .fi-ta-empty-state-description {
+            font-size: 0.78rem !important;
+        }
+        .fi-sidebar-item-label {
+            font-size: 0.84rem !important;
+        }
+        .fi-fo-field-wrp-label,
+        .fi-in-entry-wrp-label {
+            font-size: 0.8rem !important;
+        }
+        .fi-ta-header-cell {
+            font-size: 0.68rem !important;
+        }
+        .fi-btn-label {
+            font-size: 0.8rem !important;
         }
         .fi-header .fi-ac {
             width: 100% !important;
@@ -339,6 +389,12 @@
         }
         .fi-fo-repeater-item-content {
             padding: 0.75rem !important;
+        }
+    }
+
+    @media (max-width: 380px) {
+        html {
+            font-size: 13.5px;
         }
     }
 

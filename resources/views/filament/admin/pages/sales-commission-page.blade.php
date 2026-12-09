@@ -360,10 +360,16 @@
             -webkit-overflow-scrolling: touch;
         }
 
+        @media (max-width: 1024px) {
+            .sc-kpi-value { font-size: 19px; }
+        }
+
         @media (max-width: 640px) {
             .sc-kpi-card { padding: 14px; }
-            .sc-kpi-value { font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
+            .sc-kpi-value { font-size: 16.5px; white-space: normal; overflow-wrap: anywhere; }
             .sc-table-header { padding: 12px 14px; flex-wrap: wrap; gap: 8px; }
+            .sc-table-title { font-size: 13px; }
+            table.sc-table { font-size: 11.5px; }
             table.sc-table thead th,
             table.sc-table tbody td { padding: 10px 12px; }
         }
