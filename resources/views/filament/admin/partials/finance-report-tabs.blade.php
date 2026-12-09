@@ -120,6 +120,31 @@
     .dark .ttc-tab-sub-inactive {
         color: #94a3b8;
     }
+    .ttc-finance-tabs-list {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        flex: 1;
+        min-width: 0;
+    }
+    @media (max-width: 640px) {
+        .ttc-finance-tabs-nav {
+            padding: 8px 10px;
+        }
+        .ttc-finance-tabs-list {
+            width: 100%;
+            flex-basis: 100%;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            padding-bottom: 2px;
+        }
+        .ttc-tab-item {
+            flex-shrink: 0;
+            padding: 6px 11px;
+        }
+    }
 </style>
 
 <div class="ttc-finance-tabs-nav">
@@ -128,7 +153,7 @@
             Sub-Menu Report Finance
         </span>
     </div>
-    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1;">
+    <div class="ttc-finance-tabs-list">
         @foreach($tabs as $tab)
             <a href="{{ $tab['url'] }}"
                class="ttc-tab-item {{ $tab['active'] ? '' : 'ttc-tab-item-inactive' }}"

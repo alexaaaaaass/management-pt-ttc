@@ -95,7 +95,7 @@ public static function form(Form $form): Form
                             TextInput::make('nama_barang')
                                 ->label('Nama Barang')
                                 ->placeholder('Nama lengkap produk kemasan')
-                                ->columnSpan(2)
+                                ->columnSpan(['lg' => 2])
                                 ->required(),
 
                             Select::make('satuan_id')
@@ -330,7 +330,7 @@ public static function form(Form $form): Form
                                     Textarea::make('keterangan')
                                         ->label('Keterangan / Catatan Penggunaan')
                                         ->placeholder('Contoh: Minta 1 jerigen per shift jalan cetak')
-                                        ->columnSpan(2),
+                                        ->columnSpan(['lg' => 2]),
                                 ]),
                             ])
                             ->addActionLabel('Tambah Bahan Baku (BOM)')

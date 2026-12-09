@@ -138,12 +138,24 @@
             padding: 11px 16px;
             border-bottom: 1px solid var(--ad-border);
             display: flex;
+            flex-wrap: wrap;
             align-items: center;
             justify-content: space-between;
-            gap: 12px;
+            gap: 8px 12px;
             font-size: 13px;
         }
         .ad-list-item:last-child { border-bottom: none; }
+        .ad-wrap { min-width: 0; max-width: 100%; }
+        @media (max-width: 640px) {
+            .ad-hero { padding: 14px 15px; }
+            .ad-hero-title { font-size: 17px; }
+            .ad-grid-4 { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+            .ad-kpi { padding: 12px 14px; }
+            .ad-kpi-val { font-size: 18px; overflow-wrap: anywhere; }
+            .ad-chip { font-size: 12px; padding: 6px 10px; }
+            .ad-card-head { padding: 11px 14px; flex-wrap: wrap; }
+            .ad-list-item { padding: 10px 14px; }
+        }
     </style>
 
     <div class="ad-wrap">

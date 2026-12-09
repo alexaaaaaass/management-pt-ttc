@@ -87,6 +87,9 @@
         text-transform: uppercase !important;
         color: #64748b !important;
     }
+    .dark .fi-sidebar-group-label {
+        color: #94a3b8 !important;
+    }
 
     .fi-sidebar-item-label {
         font-size: 0.865rem !important;
@@ -97,6 +100,9 @@
         font-weight: 600 !important;
         color: #2563eb !important;
     }
+    .dark .fi-sidebar-item-active > a .fi-sidebar-item-label {
+        color: #60a5fa !important;
+    }
 
     /* 5. Header Tabel & Form Label */
     .fi-ta-header-cell {
@@ -106,11 +112,17 @@
         font-weight: 600 !important;
         color: #475569 !important;
     }
+    .dark .fi-ta-header-cell {
+        color: #94a3b8 !important;
+    }
 
     .fi-fo-field-wrp-label {
         font-size: 0.84rem !important;
         font-weight: 600 !important;
         color: #334155 !important;
+    }
+    .dark .fi-fo-field-wrp-label {
+        color: #cbd5e1 !important;
     }
 
     /* 6. Accurate Card & Surface Refinement */
@@ -121,6 +133,12 @@
         border-color: #e2e8f0 !important;
         box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04) !important;
         border-radius: 0.75rem !important;
+    }
+    .dark .fi-section,
+    .dark .fi-ta-ctn,
+    .dark .fi-wi-stats-overview-stat,
+    .dark .fi-wi-chart {
+        border-color: rgba(255, 255, 255, 0.09) !important;
     }
 
     /* 7. Hover Effect pada Stat Cards */
@@ -135,27 +153,60 @@
     /* 8. Canvas Grafik Arus Kas */
     .fi-wi-chart canvas {
         filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.02));
-    }
-
-    /* 9. Full-Width Responsive Layout & Tables (otomatis melebar penuh saat sidebar collapse) */
-    .fi-layout .fi-main-ctn {
-        min-width: 0 !important;
-        width: 100% !important;
-    }
-
-    .fi-layout .fi-main {
         max-width: 100% !important;
+    }
+
+    /* 9. Full-Width Responsive Layout & Tables (Mobile, Tablet, Laptop, Desktop) */
+    html,
+    body,
+    .fi-body {
+        max-width: 100%;
+        overflow-x: clip;
+    }
+
+    .fi-layout,
+    .fi-layout .fi-main-ctn,
+    .fi-layout .fi-main,
+    .fi-page,
+    .fi-topbar {
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+
+    .fi-layout .fi-main-ctn,
+    .fi-layout .fi-main {
         width: 100% !important;
     }
 
     .fi-ta,
     .fi-ta-ctn,
-    .fi-ta-content,
     .fi-ta-table {
         width: 100% !important;
+        max-width: 100% !important;
     }
 
-    /* 10. Perapian Header Halaman & Breadcrumb (Anti-Judul Tertekuk Sempit) */
+    .fi-ta-content {
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .fi-ta-header-toolbar,
+    .fi-ta-actions,
+    .fi-pagination,
+    .fi-breadcrumbs-list {
+        flex-wrap: wrap !important;
+        gap: 0.5rem !important;
+    }
+
+    .fi-tabs {
+        max-width: 100% !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    /* 10. Perapian Header Halaman & Breadcrumb (Anti-Judul Tertekuk / Overflow) */
     .fi-header {
         flex-wrap: wrap !important;
         align-items: center !important;
@@ -163,8 +214,8 @@
     }
 
     .fi-header > div:first-child {
-        flex: 1 1 260px !important;
-        min-width: 240px !important;
+        flex: 1 1 220px !important;
+        min-width: 0 !important;
     }
 
     .fi-header-heading {
@@ -172,6 +223,7 @@
         line-height: 1.25 !important;
         letter-spacing: -0.015em !important;
         white-space: normal !important;
+        overflow-wrap: anywhere;
     }
 
     .fi-header-subheading {
@@ -183,6 +235,67 @@
         flex-wrap: wrap !important;
         justify-content: flex-end !important;
         gap: 0.5rem !important;
+    }
+
+    /* Laptop Layar Sedang (1024px - 1366px) */
+    @media (min-width: 1024px) and (max-width: 1366px) {
+        .fi-main {
+            padding-inline: 1.25rem !important;
+        }
+        .fi-header-heading {
+            font-size: 1.35rem !important;
+        }
+    }
+
+    /* Tablet & HP (< 1024px) */
+    @media (max-width: 1023px) {
+        .fi-header-heading {
+            font-size: 1.35rem !important;
+        }
+    }
+
+    /* Layar HP / Mobile (< 640px) */
+    @media (max-width: 639px) {
+        .fi-main {
+            padding-inline: 0.75rem !important;
+            padding-block: 0.875rem !important;
+        }
+        .fi-header {
+            gap: 0.625rem !important;
+        }
+        .fi-header-heading {
+            font-size: 1.2rem !important;
+        }
+        .fi-header .fi-ac {
+            width: 100% !important;
+            justify-content: flex-start !important;
+        }
+        .fi-header .fi-ac > * {
+            max-width: 100%;
+        }
+        .fi-section-header {
+            flex-wrap: wrap !important;
+            gap: 0.5rem !important;
+            padding: 0.875rem 1rem !important;
+        }
+        .fi-section-content {
+            padding: 0.875rem 1rem !important;
+        }
+        .fi-ta-header-cell,
+        .fi-ta-cell {
+            padding-inline: 0.625rem !important;
+        }
+        .fi-modal-window {
+            max-width: calc(100vw - 1rem) !important;
+            margin-inline: auto !important;
+        }
+        .fi-fo-repeater-item-header {
+            flex-wrap: wrap !important;
+            gap: 0.5rem !important;
+        }
+        .fi-fo-repeater-item-content {
+            padding: 0.75rem !important;
+        }
     }
 
     /* 11. Sembunyikan baris subtotal "This page" (dan header summary redundan di Jurnal Memorial) */

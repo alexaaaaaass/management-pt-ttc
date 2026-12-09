@@ -585,7 +585,7 @@ class SalesOrderResource extends Resource
                                     Forms\Components\TextInput::make('finishing')
                                         ->label('Finishing')
                                         ->placeholder('Contoh: Spot UV, Cutting, Emboss')
-                                        ->columnSpan(3),
+                                        ->columnSpanFull(),
                                 ]),
                             ]),
 
@@ -646,7 +646,7 @@ class SalesOrderResource extends Resource
                                         Forms\Components\TextInput::make('nama_material')
                                             ->label('Nama Bahan / Material')
                                             ->disabled()
-                                            ->columnSpan(2),
+                                            ->columnSpan(['lg' => 2]),
 
                                         Forms\Components\TextInput::make('departemen')
                                             ->label('Departemen')

@@ -165,7 +165,7 @@ class NpbSettlementResource extends Resource
                                         ->afterStateUpdated(function ($state, Set $set, Get $get) {
                                             static::hydrateFromNpb($state ? (int) $state : null, $get('periode_realisasi') ?: 'UTAMA', $set);
                                         })
-                                        ->columnSpan(2),
+                                        ->columnSpan(['lg' => 2]),
 
                                     DatePicker::make('tanggal_penyelesaian')
                                         ->label('Tanggal Penyelesaian')
@@ -314,13 +314,13 @@ class NpbSettlementResource extends Resource
                                                         ->options(NpbRequest::KATEGORI_OPTIONS)
                                                         ->default('A_KEWAJIBAN_TETAP')
                                                         ->required()
-                                                        ->columnSpan(2),
+                                                        ->columnSpan(['lg' => 2]),
 
                                                     TextInput::make('uraian')
                                                         ->label('Uraian Pos Biaya')
                                                         ->required()
                                                         ->maxLength(255)
-                                                        ->columnSpan(2),
+                                                        ->columnSpan(['lg' => 2]),
 
                                                     Select::make('karakter')
                                                         ->label('Karakter')

@@ -739,7 +739,7 @@ class PoBillingResource extends Resource
                                         TextEntry::make('item_name')
                                             ->label('Item / Pekerjaan')
                                             ->weight('medium')
-                                            ->columnSpan(2),
+                                            ->columnSpan(['lg' => 2]),
 
                                         TextEntry::make('qty')
                                             ->label('Qty')

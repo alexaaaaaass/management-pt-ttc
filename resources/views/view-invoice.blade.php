@@ -65,7 +65,7 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-2 md:grid-cols-3 gap-6 mt-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6 mt-6">
                 <div>
                     <p class="text-sm text-gray-500">No Invoice</p>
                     <p class="font-bold">{{ $invoice->kode_invoice }}</p>
@@ -108,7 +108,7 @@
                 Customer & Tujuan
             </h2>
 
-            <div class="grid grid-cols-2 gap-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
                 <div>
                     <p class="text-sm text-gray-500">Nama Customer</p>
                     <p class="font-bold">{{ $customer?->nama_customer ?? '-' }}</p>

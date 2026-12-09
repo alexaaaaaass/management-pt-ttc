@@ -263,6 +263,13 @@
             display: flex;
             flex-direction: column;
             gap: 5px;
+            min-width: 0;
+        }
+
+        .gl-field-wide {
+            flex: 1 1 220px;
+            max-width: 480px;
+            width: 100%;
         }
 
         .gl-field label {
@@ -280,7 +287,13 @@
             font-size: 12.5px;
             font-weight: 500;
             line-height: 1.35;
+            max-width: 100%;
+            box-sizing: border-box;
             transition: border-color 0.15s ease;
+        }
+
+        .gl-field-wide .gl-input {
+            width: 100%;
         }
 
         select.gl-input {
@@ -565,6 +578,21 @@
             color: var(--gl-text-muted);
         }
 
+        @media (max-width: 640px) {
+            .gl-bar { padding: 10px 12px; }
+            .gl-seg { width: 100%; flex-wrap: wrap; }
+            .gl-seg-btn { flex: 1 1 auto; justify-content: center; padding: 6px 8px; font-size: 12px; }
+            .gl-divider { display: none; }
+            .gl-drawer { padding: 12px; align-items: stretch; }
+            .gl-drawer-body { width: 100%; }
+            .gl-field { flex: 1 1 135px; }
+            .gl-field-wide { flex: 1 1 100%; max-width: 100%; }
+            .gl-kpi { padding: 13px 14px; }
+            .gl-kpi-val { font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
+            .gl-account-banner { padding: 11px 14px; }
+            .gl-remarks { min-width: 180px; }
+        }
+
         @media print {
             @page { size: A4 landscape; margin: 8mm; }
             *, .dark *, .dark {
@@ -711,7 +739,7 @@
         @elseif($this->activeFilterPanel === 'coa')
             <div class="gl-drawer">
                 <div class="gl-drawer-body">
-                    <div class="gl-field" style="min-width: 320px; flex: 1; max-width: 480px;">
+                    <div class="gl-field gl-field-wide">
                         <label>Pilih Akun Buku Besar (COA)</label>
                         <select wire:model.live="selectedCoaId" class="gl-input">
                             <option value="">Semua Akun ({{ $data['active_coa_count'] }} akun aktif)</option>
@@ -726,7 +754,7 @@
         @elseif($this->activeFilterPanel === 'sumber')
             <div class="gl-drawer">
                 <div class="gl-drawer-body">
-                    <div class="gl-field" style="min-width: 280px; flex: 1; max-width: 400px;">
+                    <div class="gl-field gl-field-wide" style="max-width: 400px;">
                         <label>Filter Sumber Transaksi</label>
                         <select wire:model.live="selectedRefType" class="gl-input">
                             <option value="">Semua Sumber Transaksi</option>
@@ -741,7 +769,7 @@
         @elseif($this->activeFilterPanel === 'search')
             <div class="gl-drawer">
                 <div class="gl-drawer-body">
-                    <div class="gl-field" style="min-width: 300px; flex: 1; max-width: 480px;">
+                    <div class="gl-field gl-field-wide">
                         <label>Cari No. Referensi, Nama Akun, atau Uraian Transaksi</label>
                         <input
                             type="text"

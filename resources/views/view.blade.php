@@ -79,12 +79,12 @@
                 <div class="border-t border-gray-100 dark:border-gray-800"></div>
 
                 {{-- DETAIL REKENING --}}
-                <div class="grid grid-cols-2 gap-4 text-xs">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                     <div class="space-y-1">
                         <p class="text-gray-400 dark:text-gray-500 font-medium">Customer</p>
                         <p class="text-gray-800 dark:text-gray-200 font-semibold truncate">{{ $record->customer?->nama_customer ?? '-' }}</p>
                     </div>
-                    <div class="space-y-1 text-right">
+                    <div class="space-y-1 sm:text-right">
                         <p class="text-gray-400 dark:text-gray-500 font-medium">Bank</p>
                         <p class="text-gray-800 dark:text-gray-200 font-semibold">{{ $record->bank ?? '-' }}</p>
                     </div>
@@ -92,7 +92,7 @@
                         <p class="text-gray-400 dark:text-gray-500 font-medium">Atas Nama</p>
                         <p class="text-gray-800 dark:text-gray-200 font-semibold truncate">{{ $record->atas_nama ?? '-' }}</p>
                     </div>
-                    <div class="space-y-1 text-right">
+                    <div class="space-y-1 sm:text-right">
                         <p class="text-gray-400 dark:text-gray-500 font-medium">No. Rekening</p>
                         <p class="text-gray-800 dark:text-gray-200 font-mono font-semibold">{{ $record->no_rekening ?? '-' }}</p>
                     </div>

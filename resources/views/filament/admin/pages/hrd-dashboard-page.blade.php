@@ -555,6 +555,23 @@
         color: var(--hrd-emerald);
         font-weight: 500;
     }
+
+    .hrd-table-wrap {
+        max-width: 100%;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    @media (max-width: 640px) {
+        .hrd-bar { padding: 10px 12px; }
+        .hrd-bar-left { width: 100%; }
+        .hrd-select { flex: 1 1 120px; min-width: 0 !important; }
+        .hrd-nav { width: 100%; }
+        .hrd-card-head { padding: 12px 14px; flex-wrap: wrap; }
+        .hrd-card-body { padding: 14px; }
+        .hrd-kpi-card { padding: 14px; }
+        table.hrd-table thead th,
+        table.hrd-table tbody td { padding: 10px 12px; }
+    }
 </style>
 
 <div class="hrd-page">

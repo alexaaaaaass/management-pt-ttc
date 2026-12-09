@@ -309,6 +309,20 @@
             font-size: 13px;
             color: var(--rab-text-muted);
         }
+
+        .rab-table-wrap { max-width: 100%; -webkit-overflow-scrolling: touch; }
+
+        @media (max-width: 640px) {
+            .rab-bar { padding: 12px; }
+            .rab-filters { width: 100%; gap: 10px; }
+            .rab-field { flex: 1 1 135px; min-width: 0; }
+            .rab-select { width: 100%; min-width: 0 !important; }
+            .rab-kpi { padding: 12px 13px; }
+            .rab-kpi-val { font-size: 18px; }
+            .rab-card-head { padding: 12px 14px; }
+            table.rab-table thead th,
+            table.rab-table tbody td { padding: 10px 11px; }
+        }
     </style>
 
     <div class="rab-page">

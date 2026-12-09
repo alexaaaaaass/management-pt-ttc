@@ -162,7 +162,7 @@ class GajiResource extends Resource
                                             );
                                             self::applyCalculatedPayroll($calc, $set);
                                         })
-                                        ->columnSpan(2),
+                                        ->columnSpan(['lg' => 2]),
 
                                     Select::make('tipe_payroll')
                                         ->label('Skema Payroll')

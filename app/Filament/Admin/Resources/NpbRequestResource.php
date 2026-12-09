@@ -394,14 +394,14 @@ class NpbRequestResource extends Resource
                                                         ->options(NpbRequest::KATEGORI_OPTIONS)
                                                         ->default('A_KEWAJIBAN_TETAP')
                                                         ->required()
-                                                        ->columnSpan(2),
+                                                        ->columnSpan(['lg' => 2]),
 
                                                     TextInput::make('uraian')
                                                         ->label('Uraian Kebutuhan')
                                                         ->placeholder('Contoh: Tagihan Gudang B8-B9, Gaji Karyawan, Proyek Partisi...')
                                                         ->required()
                                                         ->maxLength(255)
-                                                        ->columnSpan(2),
+                                                        ->columnSpan(['lg' => 2]),
 
                                                     Select::make('karakter')
                                                         ->label('Karakter')
@@ -411,7 +411,7 @@ class NpbRequestResource extends Resource
                                                         ])
                                                         ->default('Bulanan')
                                                         ->required()
-                                                        ->columnSpan(1),
+                                                        ->columnSpan(['lg' => 1]),
 
                                                     Select::make('coa_id')
                                                         ->label('Akun COA Target')
@@ -419,7 +419,7 @@ class NpbRequestResource extends Resource
                                                         ->searchable()
                                                         ->optionsLimit(500)
                                                         ->nullable()
-                                                        ->columnSpan(1),
+                                                        ->columnSpan(['lg' => 1]),
                                                 ]),
 
                                             Grid::make(3)

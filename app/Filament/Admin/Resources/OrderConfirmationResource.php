@@ -444,7 +444,7 @@ class OrderConfirmationResource extends Resource
                                                     }
                                                 }
                                             })
-                                            ->columnSpan(2),
+                                            ->columnSpan(['lg' => 2]),
                                     ]),
 
                                     Forms\Components\Actions::make([
@@ -782,7 +782,7 @@ class OrderConfirmationResource extends Resource
                                         Forms\Components\TextInput::make('finishing')
                                             ->label('Finishing')
                                             ->placeholder('Spot UV, Cutting')
-                                            ->columnSpan(2),
+                                            ->columnSpan(['lg' => 2]),
 
                                         Forms\Components\TextInput::make('qty')
                                             ->label('Qty (Pcs)')

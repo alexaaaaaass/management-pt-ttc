@@ -121,21 +121,21 @@ class PracetakPenerimaanResource extends Resource
                                         $set('subtotal', number_format((float) $plate->harga_beli * 1, 2, '.', ''));
                                     }
                                 })
-                                ->columnSpan(2),
+                                ->columnSpan(['lg' => 2]),
 
                             Forms\Components\TextInput::make('brand')
                                 ->label('Brand')
                                 ->disabled()
                                 ->dehydrated()
                                 ->required()
-                                ->columnSpan(1),
+                                ->columnSpan(['lg' => 1]),
 
                             Forms\Components\TextInput::make('ketebalan_mm')
                                 ->label('Tebal (mm)')
                                 ->disabled()
                                 ->dehydrated()
                                 ->suffix('mm')
-                                ->columnSpan(1),
+                                ->columnSpan(['lg' => 1]),
 
                             Forms\Components\Hidden::make('tipe_plate'),
                             Forms\Components\Hidden::make('panjang_sheet_mm'),
@@ -154,7 +154,7 @@ class PracetakPenerimaanResource extends Resource
                                     $subtotal = round($qty * $rawHarga, 2);
                                     $set('subtotal', number_format($subtotal, 2, '.', ''));
                                 })
-                                ->columnSpan(1),
+                                ->columnSpan(['lg' => 1]),
 
                             Forms\Components\TextInput::make('harga_satuan')
                                 ->label('Harga Beli / Sheet')
@@ -168,19 +168,19 @@ class PracetakPenerimaanResource extends Resource
                                     $subtotal = round($qty * $rawHarga, 2);
                                     $set('subtotal', number_format($subtotal, 2, '.', ''));
                                 })
-                                ->columnSpan(1),
+                                ->columnSpan(['lg' => 1]),
 
                             Forms\Components\TextInput::make('subtotal')
                                 ->label('Subtotal (Rp)')
                                 ->currencyMask(2)
                                 ->disabled()
                                 ->dehydrated()
-                                ->columnSpan(2),
+                                ->columnSpan(['lg' => 2]),
 
                             Forms\Components\TextInput::make('catatan')
                                 ->label('Catatan Item')
                                 ->placeholder('Opsional (misal: Batch / Lot No)')
-                                ->columnSpan(4),
+                                ->columnSpan(['lg' => 4]),
                         ])
                         ->minItems(1)
                         ->defaultItems(1),

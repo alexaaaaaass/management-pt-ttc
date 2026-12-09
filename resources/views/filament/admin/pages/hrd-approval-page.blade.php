@@ -351,6 +351,25 @@
         .apv-empty-link:hover {
             background: var(--apv-tab-hover-bg);
         }
+
+        .apv-table-wrap {
+            max-width: 100%;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        @media (max-width: 640px) {
+            .apv-toolbar { padding: 10px 12px; }
+            .apv-tabs {
+                width: 100%;
+                flex-wrap: nowrap;
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                padding-bottom: 2px;
+            }
+            .apv-tab { flex-shrink: 0; }
+            table.apv-table thead th,
+            table.apv-table tbody td { padding: 10px 12px; }
+        }
     </style>
 
     <div class="apv-page">

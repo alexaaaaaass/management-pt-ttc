@@ -157,7 +157,7 @@ class PracetakProcessResource extends Resource
                                     ->label('Nama / Judul Plat')
                                     ->placeholder('Contoh: Etiket Pandawa 230gr - 4 Warna')
                                     ->required()
-                                    ->columnSpan(2),
+                                    ->columnSpan(['lg' => 2]),
 
                                 Forms\Components\TextInput::make('qty')
                                     ->label('Target Qty Plat (Lembar)')
@@ -555,7 +555,7 @@ class PracetakProcessResource extends Resource
                                                     ->live()
                                                     ->disabled(fn (Get $get) => ($get('status') ?? 'draft') !== 'draft')
                                                     ->afterStateUpdated(fn (Get $get, Set $set) => self::recalculateUsageRow($get, $set, true))
-                                                    ->columnSpan(2),
+                                                    ->columnSpan(['lg' => 2]),
 
                                                 Forms\Components\Select::make('jenis_pemakaian')
                                                     ->label('Jenis')

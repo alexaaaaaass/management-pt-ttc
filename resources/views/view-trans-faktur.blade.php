@@ -31,7 +31,7 @@
             </div>
 
             {{-- Right Info (Grand Total) --}}
-            <div class="p-4 bg-gray-50 rounded-xl border border-gray-100 dark:bg-gray-900 dark:border-gray-800 min-w-[240px] md:text-right flex flex-col justify-center">
+            <div class="p-4 bg-gray-50 rounded-xl border border-gray-100 dark:bg-gray-900 dark:border-gray-800 w-full md:w-auto md:min-w-[240px] md:text-right flex flex-col justify-center">
                 <span class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Grand Total</span>
                 <p class="text-2xl font-black text-primary-600 dark:text-primary-400 mt-1">
                     Rp {{ number_format($record->grand_total, 0, ',', '.') }}

@@ -86,6 +86,8 @@
         flex-wrap: wrap;
         align-items: center;
         gap: 10px;
+        min-width: 0;
+        max-width: 100%;
     }
 
     .fr-bar-label {
@@ -104,6 +106,8 @@
         font-size: 12.5px;
         font-weight: 500;
         line-height: 1.35;
+        max-width: 100%;
+        box-sizing: border-box;
         transition: border-color 0.15s ease;
     }
 
@@ -326,7 +330,9 @@
 
     .fr-table-wrap {
         width: 100%;
+        max-width: 100%;
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
     }
 
     table.fr-table {
@@ -511,6 +517,21 @@
         text-align: center;
         font-size: 12.5px;
         color: var(--fr-text-muted);
+    }
+
+    @media (max-width: 640px) {
+        .fr-bar { padding: 10px 12px; }
+        .fr-bar-group { width: 100%; }
+        .fr-bar-group .fr-input { flex: 1 1 130px; min-width: 0 !important; }
+        .fr-seg { width: 100%; }
+        .fr-seg-btn { flex: 1 1 auto; justify-content: center; padding: 6px 9px; font-size: 12px; }
+        .fr-kpi { padding: 13px 14px; }
+        .fr-kpi-val { font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
+        .fr-card-head { padding: 12px 14px; }
+        .fr-col-foot { flex-wrap: wrap; padding: 12px 14px; font-size: 13px; }
+        table.fr-table thead th,
+        table.fr-table tbody td,
+        table.fr-table tfoot td { padding: 9px 11px; }
     }
 
     @media print {

@@ -116,7 +116,7 @@ class SubcountOutResource extends Resource
                                     ->default('spk')
                                     ->inline()
                                     ->live()
-                                    ->columnSpan(3)
+                                    ->columnSpanFull()
                                     ->afterStateUpdated(function ($state, Set $set) {
                                         $set('spk_id', null);
                                         $set('item_id', null);
@@ -147,7 +147,7 @@ class SubcountOutResource extends Resource
                                     ->helperText('Hanya menampilkan SPK dengan tipe pengerjaan SUBCOUNT / MAKLON.')
                                     ->searchable()
                                     ->preload()
-                                    ->columnSpan(2)
+                                    ->columnSpan(['lg' => 2])
                                     ->visible(fn (Get $get) => ($get('sumber_item') ?: 'spk') === 'spk')
                                     ->required(fn (Get $get) => ($get('sumber_item') ?: 'spk') === 'spk')
                                     ->live()
@@ -178,7 +178,7 @@ class SubcountOutResource extends Resource
                                     ->options(fn () => MasterItem::latest('id')->pluck('nama_master_item', 'id'))
                                     ->searchable()
                                     ->preload()
-                                    ->columnSpan(2)
+                                    ->columnSpan(['lg' => 2])
                                     ->visible(fn (Get $get) => $get('sumber_item') === 'material')
                                     ->required(fn (Get $get) => $get('sumber_item') === 'material')
                                     ->live()
@@ -224,7 +224,7 @@ class SubcountOutResource extends Resource
                                 Forms\Components\TextInput::make('catatan')
                                     ->label('Catatan Item')
                                     ->placeholder('Spesifikasi / warna / ukuran (opsional)')
-                                    ->columnSpan(3),
+                                    ->columnSpanFull(),
 
                                 Forms\Components\Hidden::make('nama_produk')
                                     ->dehydrated(),

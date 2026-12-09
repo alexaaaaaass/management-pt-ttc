@@ -130,7 +130,7 @@ class InternalreturnResource extends Resource
                                     ->label('Bahan / Material')
                                     ->disabled()
                                     ->dehydrated(false)
-                                    ->columnSpan(2),
+                                    ->columnSpan(['lg' => 2]),
 
                                 Forms\Components\TextInput::make('qty_issued')
                                     ->label('Qty Terambil')

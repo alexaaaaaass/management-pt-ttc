@@ -355,6 +355,19 @@
         .sc-act-link.is-pdf:hover { color: var(--sc-blue); }
         .sc-act-link.is-dl:hover { color: var(--sc-emerald); }
 
+        .sc-table-wrap {
+            max-width: 100%;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        @media (max-width: 640px) {
+            .sc-kpi-card { padding: 14px; }
+            .sc-kpi-value { font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
+            .sc-table-header { padding: 12px 14px; flex-wrap: wrap; gap: 8px; }
+            table.sc-table thead th,
+            table.sc-table tbody td { padding: 10px 12px; }
+        }
+
         @media print {
             @page {
                 size: A4 landscape;

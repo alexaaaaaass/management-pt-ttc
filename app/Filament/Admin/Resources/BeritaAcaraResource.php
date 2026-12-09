@@ -128,7 +128,7 @@ class BeritaAcaraResource extends Resource
                                 Forms\Components\Textarea::make('catatan_penerimaan')
                                     ->label('Catatan Penerimaan / Rejection')
                                     ->rows(3)
-                                    ->columnSpan(2),
+                                    ->columnSpan(['lg' => 2]),
                                 Forms\Components\FileUpload::make('foto_referensi')
                                     ->label('Foto Referensi')
                                     ->image()

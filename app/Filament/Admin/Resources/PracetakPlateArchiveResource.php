@@ -67,7 +67,7 @@ class PracetakPlateArchiveResource extends Resource
                     Forms\Components\TextInput::make('nama_plat')
                         ->label('Nama / Judul Plate')
                         ->required()
-                        ->columnSpan(2),
+                        ->columnSpan(['lg' => 2]),
 
                     Forms\Components\Select::make('status_kondisi')
                         ->label('Kondisi & Status Plate')
@@ -138,7 +138,7 @@ class PracetakPlateArchiveResource extends Resource
                     Forms\Components\TextInput::make('toleransi_rusak_hilang')
                         ->label('Toleransi Rusak / Hilang')
                         ->placeholder('Contoh: Maks 1 plate per 100.000 cetak')
-                        ->columnSpan(3),
+                        ->columnSpanFull(),
 
                     Forms\Components\Textarea::make('material_pendukung')
                         ->label('Arsip Material Pendukung (Finishing)')

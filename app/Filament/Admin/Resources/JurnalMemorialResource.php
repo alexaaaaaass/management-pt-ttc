@@ -142,7 +142,7 @@ class JurnalMemorialResource extends Resource
                                 $set('total_kredit', round($totalKredit, 2));
                             })
                             ->schema([
-                                Grid::make(12)
+                                Grid::make(['default' => 1, 'sm' => 2, 'lg' => 12])
                                     ->schema([
                                         Select::make('coa_id')
                                             ->label('Akun COA')
@@ -151,12 +151,12 @@ class JurnalMemorialResource extends Resource
                                             ->preload()
                                             ->optionsLimit(500)
                                             ->required()
-                                            ->columnSpan(5),
+                                            ->columnSpan(['default' => 1, 'sm' => 2, 'lg' => 5]),
 
                                         TextInput::make('keterangan')
                                             ->label('Keterangan Baris')
                                             ->placeholder('Catatan per akun (opsional)')
-                                            ->columnSpan(3),
+                                            ->columnSpan(['default' => 1, 'sm' => 2, 'lg' => 3]),
 
                                         TextInput::make('debit')
                                             ->label('Debit (Rp)')
@@ -169,7 +169,7 @@ class JurnalMemorialResource extends Resource
                                                     $set('kredit', 0);
                                                 }
                                             })
-                                            ->columnSpan(2),
+                                            ->columnSpan(['default' => 1, 'sm' => 1, 'lg' => 2]),
 
                                         TextInput::make('kredit')
                                             ->label('Kredit (Rp)')
@@ -182,7 +182,7 @@ class JurnalMemorialResource extends Resource
                                                     $set('debit', 0);
                                                 }
                                             })
-                                            ->columnSpan(2),
+                                            ->columnSpan(['default' => 1, 'sm' => 1, 'lg' => 2]),
                                     ]),
                             ]),
 

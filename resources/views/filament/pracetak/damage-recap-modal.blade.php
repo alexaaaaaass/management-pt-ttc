@@ -3,9 +3,23 @@
     $hasDamage = ($overall['total_rusak'] ?? 0) > 0;
 @endphp
 
+<style>
+    .drmod-grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+    }
+    @media (max-width: 768px) {
+        .drmod-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 420px) {
+        .drmod-grid-4 { grid-template-columns: 1fr; }
+    }
+</style>
+
 <div style="display:flex; flex-direction:column; gap:18px; font-size:13px; font-variant-numeric:tabular-nums;">
     {{-- 4 Minimalist Summary Metrics --}}
-    <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px;">
+    <div class="drmod-grid-4">
         <div style="padding:14px 16px; border-radius:12px; border:1px solid rgba(148,163,184,0.16); background:rgba(148,163,184,0.04);">
             <div style="font-size:11px; opacity:0.65;">Total Plate Baik</div>
             <div style="font-size:20px; font-weight:600; letter-spacing:-0.02em; margin-top:6px;">{{ number_format($overall['total_baik'], 0, ',', '.') }} <span style="font-size:12px; font-weight:400; opacity:0.65;">lbr</span></div>

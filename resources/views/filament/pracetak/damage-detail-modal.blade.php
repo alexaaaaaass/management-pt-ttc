@@ -3,6 +3,20 @@
     $hasDamage = ($summary['total_rusak'] ?? 0) > 0;
 @endphp
 
+<style>
+    .dmod-grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+    }
+    @media (max-width: 768px) {
+        .dmod-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 420px) {
+        .dmod-grid-4 { grid-template-columns: 1fr; }
+    }
+</style>
+
 <div style="display:flex; flex-direction:column; gap:18px; font-size:13px; font-variant-numeric:tabular-nums;">
     {{-- Identity Strip --}}
     <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding-bottom:14px; border-bottom:1px solid rgba(148,163,184,0.16);">
@@ -21,7 +35,7 @@
     </div>
 
     {{-- Minimalist Metric Grid --}}
-    <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px;">
+    <div class="dmod-grid-4">
         <div style="padding:14px 16px; border-radius:12px; border:1px solid rgba(148,163,184,0.16); background:rgba(148,163,184,0.04);">
             <div style="font-size:11px; opacity:0.65;">Plate Baik</div>
             <div style="font-size:20px; font-weight:600; letter-spacing:-0.02em; margin-top:6px;">{{ number_format($summary['hasil_baik'], 0, ',', '.') }} <span style="font-size:12px; font-weight:400; opacity:0.65;">lbr</span></div>
@@ -44,7 +58,7 @@
     </div>
 
     {{-- Clean Breakdown Table --}}
-    <div style="border-radius:12px; border:1px solid rgba(148,163,184,0.16); overflow:hidden;">
+    <div style="border-radius:12px; border:1px solid rgba(148,163,184,0.16); overflow-x:auto; -webkit-overflow-scrolling:touch;">
         <table style="width:100%; border-collapse:collapse; font-size:12.5px;">
             <thead>
                 <tr style="border-bottom:1px solid rgba(148,163,184,0.16); background:rgba(148,163,184,0.05); text-align:left;">
@@ -80,7 +94,7 @@
     @endif
 
     @if(! empty($summary['remake_usages']))
-        <div style="border-radius:12px; border:1px solid rgba(148,163,184,0.16); overflow:hidden;">
+        <div style="border-radius:12px; border:1px solid rgba(148,163,184,0.16); overflow-x:auto; -webkit-overflow-scrolling:touch;">
             <div style="padding:10px 14px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; opacity:0.7; border-bottom:1px solid rgba(148,163,184,0.14); background:rgba(148,163,184,0.05);">
                 Log Material Remake
             </div>

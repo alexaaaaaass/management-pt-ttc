@@ -371,6 +371,23 @@
         font-size: 12.5px;
         color: var(--fhs-text-muted);
     }
+
+    .fhs-table-wrap {
+        max-width: 100%;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    @media (max-width: 640px) {
+        .fhs-bar { padding: 10px 12px; }
+        .fhs-bar-left { width: 100%; }
+        .fhs-select { min-width: 0; width: 100%; flex: 1 1 160px; }
+        .fhs-nav { width: 100%; }
+        .fhs-kpi { padding: 14px; }
+        .fhs-kpi-val { font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
+        .fhs-card-head { padding: 12px 14px; }
+        table.fhs-table thead th,
+        table.fhs-table tbody td { padding: 10px 12px; }
+    }
 </style>
 
 <div class="fhs-page">

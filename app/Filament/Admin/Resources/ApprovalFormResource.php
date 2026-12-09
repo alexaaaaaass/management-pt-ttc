@@ -137,7 +137,7 @@ class ApprovalFormResource extends Resource
                                             ->label('Nama Item')
                                             ->placeholder('Contoh: PDW88 Sliding Luar')
                                             ->required()
-                                            ->columnSpan(2),
+                                            ->columnSpan(['lg' => 2]),
                                     ]),
 
                                     Forms\Components\Placeholder::make('plate_archive_hint')
@@ -198,7 +198,7 @@ class ApprovalFormResource extends Resource
                                         Forms\Components\TextInput::make('finishing')
                                             ->label('Finishing')
                                             ->placeholder('Spot UV, Emboss, Lem, Cutting')
-                                            ->columnSpan(2),
+                                            ->columnSpan(['lg' => 2]),
 
                                         Forms\Components\TextInput::make('qty')
                                             ->label('Qty (Pcs)')

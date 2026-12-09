@@ -253,7 +253,7 @@ class IMRDieMakingForm
                                         $set('total_pesanan', 0);
                                     }
                                 })
-                                ->columnSpan(2),
+                                ->columnSpan(['lg' => 2]),
 
                             Forms\Components\TextInput::make('department')
                                 ->label('Sumber / Dept BOM')
