@@ -358,15 +358,27 @@
         }
 
         @media (max-width: 640px) {
-            .apv-toolbar { padding: 10px 12px; }
+            .apv-toolbar { padding: 10px 12px; gap: 8px; }
             .apv-tabs {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 6px;
                 width: 100%;
-                flex-wrap: nowrap;
-                overflow-x: auto;
-                -webkit-overflow-scrolling: touch;
-                padding-bottom: 2px;
+                overflow-x: visible;
+                padding-bottom: 0;
             }
-            .apv-tab { flex-shrink: 0; font-size: 11.5px; }
+            .apv-tab {
+                min-width: 0;
+                width: 100%;
+                justify-content: center;
+                text-align: center;
+                white-space: normal;
+                flex-wrap: wrap;
+                gap: 4px;
+                padding: 7px 8px;
+                font-size: 11px;
+                line-height: 1.25;
+            }
             table.apv-table { font-size: 12px; }
             table.apv-table thead th,
             table.apv-table tbody td { padding: 10px 12px; }

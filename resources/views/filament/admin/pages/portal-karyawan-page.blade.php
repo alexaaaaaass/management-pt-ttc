@@ -150,12 +150,24 @@
             .ess-kpi-val { font-size: 16.5px; overflow-wrap: anywhere; }
             .ess-kpi-sub { font-size: 11px; }
             .ess-tabs {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 6px;
                 padding: 10px 12px;
-                flex-wrap: nowrap;
-                overflow-x: auto;
-                -webkit-overflow-scrolling: touch;
+                overflow-x: visible;
             }
-            .ess-tab { flex-shrink: 0; padding: 6px 11px; font-size: 11.5px; }
+            .ess-tab {
+                min-width: 0;
+                width: 100%;
+                justify-content: center;
+                text-align: center;
+                white-space: normal;
+                flex-wrap: wrap;
+                gap: 4px;
+                padding: 7px 8px;
+                font-size: 11px;
+                line-height: 1.25;
+            }
             .ess-table { font-size: 12px; }
             .ess-table th, .ess-table td { padding: 10px 11px; }
         }

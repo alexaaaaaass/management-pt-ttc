@@ -93,6 +93,18 @@
         text-decoration: none;
         transition: all 0.15s ease;
         white-space: nowrap;
+        box-sizing: border-box;
+    }
+    .ttc-tab-label {
+        font-size: 12.5px;
+        font-weight: 800;
+        line-height: 1.2;
+    }
+    .ttc-tab-sub {
+        font-size: 10px;
+        font-weight: 600;
+        margin-top: 2px;
+        line-height: 1.2;
     }
     .ttc-tab-item-inactive {
         background: #f8fafc;
@@ -120,6 +132,12 @@
     .dark .ttc-tab-sub-inactive {
         color: #94a3b8;
     }
+    .ttc-finance-tabs-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding-right: 8px;
+    }
     .ttc-finance-tabs-list {
         display: flex;
         flex-wrap: wrap;
@@ -130,25 +148,49 @@
     }
     @media (max-width: 640px) {
         .ttc-finance-tabs-nav {
-            padding: 8px 10px;
+            padding: 10px;
+            gap: 8px;
+        }
+        .ttc-finance-tabs-header {
+            width: 100%;
+            padding-right: 0;
         }
         .ttc-finance-tabs-list {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 6px;
             width: 100%;
             flex-basis: 100%;
-            flex-wrap: nowrap;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-            padding-bottom: 2px;
+            overflow-x: visible;
+            padding-bottom: 0;
         }
         .ttc-tab-item {
-            flex-shrink: 0;
-            padding: 6px 11px;
+            width: 100%;
+            min-width: 0;
+            white-space: normal;
+            padding: 7px 9px;
+            justify-content: center;
+        }
+        .ttc-tab-label {
+            font-size: 11px;
+            line-height: 1.25;
+            overflow-wrap: break-word;
+        }
+        .ttc-tab-sub {
+            font-size: 9.5px;
+            line-height: 1.25;
+            overflow-wrap: break-word;
+        }
+    }
+    @media (max-width: 280px) {
+        .ttc-finance-tabs-list {
+            grid-template-columns: 1fr;
         }
     }
 </style>
 
 <div class="ttc-finance-tabs-nav">
-    <div style="display: flex; align-items: center; gap: 8px; padding-right: 8px;">
+    <div class="ttc-finance-tabs-header">
         <span class="ttc-tab-pill-badge">
             Sub-Menu Report Finance
         </span>
@@ -158,10 +200,10 @@
             <a href="{{ $tab['url'] }}"
                class="ttc-tab-item {{ $tab['active'] ? '' : 'ttc-tab-item-inactive' }}"
                style="{{ $tab['active'] ? 'background: ' . $tab['color'] . '; color: #ffffff; box-shadow: 0 2px 6px rgba(15,23,42,0.16);' : '' }}">
-                <span style="font-size: 12.5px; font-weight: 800; line-height: 1.2;">
+                <span class="ttc-tab-label">
                     {{ $tab['label'] }}
                 </span>
-                <span class="{{ $tab['active'] ? '' : 'ttc-tab-sub-inactive' }}" style="font-size: 10px; font-weight: 600; margin-top: 2px; {{ $tab['active'] ? 'color: rgba(255,255,255,0.85);' : '' }}">
+                <span class="ttc-tab-sub {{ $tab['active'] ? '' : 'ttc-tab-sub-inactive' }}" style="{{ $tab['active'] ? 'color: rgba(255,255,255,0.85);' : '' }}">
                     {{ $tab['sub'] }}
                 </span>
             </a>

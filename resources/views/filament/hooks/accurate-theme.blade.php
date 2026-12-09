@@ -206,6 +206,28 @@
         -webkit-overflow-scrolling: touch;
     }
 
+    @media (max-width: 639px) {
+        .fi-tabs {
+            flex-wrap: wrap !important;
+            overflow-x: visible !important;
+            gap: 0.25rem !important;
+            padding: 0.375rem !important;
+        }
+        .fi-tabs-item {
+            flex: 1 1 calc(50% - 0.25rem) !important;
+            min-width: 0 !important;
+            justify-content: center !important;
+            white-space: normal !important;
+            text-align: center !important;
+            padding: 0.4rem 0.55rem !important;
+            font-size: 0.78rem !important;
+        }
+        .fi-tabs-item-label {
+            white-space: normal !important;
+            overflow-wrap: break-word !important;
+        }
+    }
+
     /* 10. Perapian Header Halaman & Breadcrumb (Anti-Judul Tertekuk / Overflow) */
     .fi-header {
         gap: 0.75rem 1.25rem !important;
