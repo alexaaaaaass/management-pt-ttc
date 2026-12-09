@@ -184,7 +184,7 @@
                             <span>Shift: {{ $k->shift->nama }} ({{ substr((string) $k->shift->jam_masuk, 0, 5) }}–{{ substr((string) $k->shift->jam_pulang, 0, 5) }})</span>
                         @endif
                     @else
-                        <span>{{ auth()->user()?->email }} · {{ now()->translatedFormat('l, d F Y') }}</span>
+                        <span>{{ auth()->user()?->email }} · {{ now('Asia/Jakarta')->locale('id')->translatedFormat('l, d F Y · H:i') }} WIB</span>
                     @endif
                 </div>
             </div>

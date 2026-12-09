@@ -68,12 +68,12 @@ class RoleDashboardService
         $karyawan = $essService->getKaryawanForUser($user);
         $essOverview = $karyawan ? $essService->getEmployeeOverview($karyawan) : null;
 
-        $hour = now()->hour;
+        $hour = now('Asia/Jakarta')->hour;
         $greeting = match (true) {
-            $hour < 11 => 'Selamat Pagi',
-            $hour < 15 => 'Selamat Siang',
-            $hour < 18 => 'Selamat Sore',
-            default    => 'Selamat Malam',
+            $hour >= 4 && $hour < 11  => 'Selamat Pagi',
+            $hour >= 11 && $hour < 15 => 'Selamat Siang',
+            $hour >= 15 && $hour < 18 => 'Selamat Sore',
+            default                   => 'Selamat Malam',
         };
 
         $roleBundle = $primaryRole === 'karyawan'

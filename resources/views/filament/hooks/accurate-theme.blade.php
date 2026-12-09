@@ -208,14 +208,18 @@
 
     /* 10. Perapian Header Halaman & Breadcrumb (Anti-Judul Tertekuk / Overflow) */
     .fi-header {
-        flex-wrap: wrap !important;
-        align-items: center !important;
         gap: 0.75rem 1.25rem !important;
     }
 
-    .fi-header > div:first-child {
-        flex: 1 1 220px !important;
-        min-width: 0 !important;
+    @media (min-width: 640px) {
+        .fi-header {
+            flex-wrap: wrap !important;
+            align-items: center !important;
+        }
+        .fi-header > div:first-child {
+            flex: 1 1 220px !important;
+            min-width: 0 !important;
+        }
     }
 
     .fi-header-heading {
@@ -260,11 +264,27 @@
             padding-inline: 0.75rem !important;
             padding-block: 0.875rem !important;
         }
+        .fi-page > section {
+            gap: 1rem !important;
+            padding-block: 1rem !important;
+        }
         .fi-header {
-            gap: 0.625rem !important;
+            flex-direction: column !important;
+            align-items: stretch !important;
+            gap: 0.75rem !important;
+        }
+        .fi-header > div:first-child {
+            flex: 0 0 auto !important;
+            width: 100% !important;
+            min-width: 0 !important;
+        }
+        .fi-header > div:last-child {
+            flex: 0 0 auto !important;
+            width: 100% !important;
+            margin-top: 0 !important;
         }
         .fi-header-heading {
-            font-size: 1.2rem !important;
+            font-size: 1.25rem !important;
         }
         .fi-header .fi-ac {
             width: 100% !important;
@@ -272,6 +292,30 @@
         }
         .fi-header .fi-ac > * {
             max-width: 100%;
+        }
+        .fi-ta-header-toolbar {
+            padding: 0.625rem 0.75rem !important;
+            gap: 0.375rem !important;
+        }
+        .fi-ta-header-toolbar > div {
+            gap: 0.375rem !important;
+            min-width: 0 !important;
+        }
+        .fi-ta-header-toolbar > div:last-child {
+            flex: 1 1 160px !important;
+            justify-content: flex-end !important;
+        }
+        .fi-ta-search-field {
+            flex: 1 1 90px !important;
+            min-width: 0 !important;
+        }
+        .fi-ta-search-field .fi-input-wrp,
+        .fi-ta-search-field .fi-input {
+            min-width: 0 !important;
+            width: 100% !important;
+        }
+        .fi-ta-empty-state {
+            padding: 2rem 1rem !important;
         }
         .fi-section-header {
             flex-wrap: wrap !important;
