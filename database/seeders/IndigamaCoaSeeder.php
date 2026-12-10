@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\CoaClass;
+use App\Models\Karyawan;
 use App\Models\MasterCOA;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +13,17 @@ class IndigamaCoaSeeder extends Seeder
 {
     public function run(): void
     {
+        $this->seedAccounts(true);
+    }
+
+    /**
+     * Jalankan import 115 akun COA Indigama secara aman (mendukung override saldo awal 0).
+     *
+     * @return array{inserted: int, updated: int}
+     */
+    public function seedAccounts(bool $zeroOpeningBalance = false): array
+    {
+        $defaultKaryawanId = Karyawan::orderBy('id')->value('id') ?? 1;
         // Pastikan kelas COA utama tersedia
         $classAset = $this->resolveCoaClass('1', 'AKTIVA / HARTA', 'CL_ASET');
         $classHutang = $this->resolveCoaClass('2', 'KEWAJIBAN / HUTANG', 'CL_HUTANG');
@@ -1315,16 +1327,17 @@ class IndigamaCoaSeeder extends Seeder
         $updated = 0;
 
         foreach ($accounts as $acc) {
+            $debit = $zeroOpeningBalance ? 0.00 : (float) $acc['debit'];
             $data = [
-                'karyawan_id' => 1,
+                'karyawan_id' => $defaultKaryawanId,
                 'coa_class_id' => $acc['class_id'],
                 'periode' => '2026',
                 'gudang' => 'INDIGAMA',
                 'kode_akun' => $acc['code'],
                 'nama_akun' => $acc['name'],
-                'saldo_debit' => $acc['debit'],
+                'saldo_debit' => $debit,
                 'saldo_kredit' => 0.00,
-                'nominal_default' => $acc['debit'],
+                'nominal_default' => $debit,
                 'keterangan' => 'COA Indigama Khatulistiwa',
                 'status' => 'aktif',
                 'parent_code' => $acc['parent'],
@@ -1337,8 +1350,11 @@ class IndigamaCoaSeeder extends Seeder
                 'normal_balance' => $acc['normal'],
             ];
 
-            $exists = MasterCOA::where('kode_akun', $acc['code'])->first();
+            $exists = MasterCOA::withTrashed()->where('kode_akun', $acc['code'])->first();
             if ($exists) {
+                if ($exists->trashed()) {
+                    $exists->restore();
+                }
                 $exists->update($data);
                 $updated++;
             } else {
@@ -1347,7 +1363,11 @@ class IndigamaCoaSeeder extends Seeder
             }
         }
 
-        $this->command->info("Indigama COA Seeding Selesai: {$inserted} akun baru ditambahkan, {$updated} akun diperbarui.");
+        if ($this->command) {
+            $this->command->info("Indigama COA Seeding Selesai: {$inserted} akun baru ditambahkan, {$updated} akun diperbarui.");
+        }
+
+        return ['inserted' => $inserted, 'updated' => $updated];
     }
 
     private function resolveCoaClass(string $code, string $name, string $defaultCode): int
