@@ -8,6 +8,9 @@ use App\Models\MasterCOA;
 use App\Models\MetodeBayar;
 use App\Models\PoBilling;
 use App\Models\PoBillPay;
+use App\Services\Finance\PoBillPayService;
+use App\Support\Filament\FinanceBulkActions;
+use Illuminate\Database\Eloquent\Builder;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Repeater;
@@ -29,6 +32,26 @@ class PoBillPayResource extends Resource
     protected static ?int $navigationSort = 2;
     protected static bool $shouldRegisterNavigation = false;
     protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
+
+    /**
+     * Ambil daftar opsi COA aktif (plus ID terpilih agar data historis tetap terbaca).
+     *
+     * @return array<int, string>
+     */
+    protected static function coaSelectOptions(?int $includeId = null): array
+    {
+        return MasterCOA::query()
+            ->where(function (Builder $q) use ($includeId) {
+                $q->where('status', 'aktif');
+                if ($includeId) {
+                    $q->orWhere('id', $includeId);
+                }
+            })
+            ->orderBy('kode_akun')
+            ->get(['id', 'kode_akun', 'nama_akun'])
+            ->mapWithKeys(fn ($coa) => [$coa->id => trim((string) $coa->kode_akun) . ' - ' . $coa->nama_akun])
+            ->toArray();
+    }
 
   public static function form(Form $form): Form
 {
@@ -211,30 +234,14 @@ class PoBillPayResource extends Resource
                         Grid::make(2)
                             ->schema([
 
-                                Select::make(
-                                    'coa_debit_id'
-                                )
-                                    ->label(
-                                        'Akun Debit'
-                                    )
-                                    ->options(
-                                        MasterCOA::orderBy('kode_akun')->get()->mapWithKeys(
-                                            fn ($coa) => [$coa->id => trim($coa->kode_akun) . ' - ' . $coa->nama_akun]
-                                        )
-                                    )
+                                Select::make('coa_debit_id')
+                                    ->label('Akun Debit')
+                                    ->options(fn ($state) => static::coaSelectOptions($state ? (int) $state : null))
                                     ->searchable(),
 
-                                Select::make(
-                                    'coa_kredit_id'
-                                )
-                                    ->label(
-                                        'Akun Kredit'
-                                    )
-                                    ->options(
-                                        MasterCOA::orderBy('kode_akun')->get()->mapWithKeys(
-                                            fn ($coa) => [$coa->id => trim($coa->kode_akun) . ' - ' . $coa->nama_akun]
-                                        )
-                                    )
+                                Select::make('coa_kredit_id')
+                                    ->label('Akun Kredit')
+                                    ->options(fn ($state) => static::coaSelectOptions($state ? (int) $state : null))
                                     ->searchable(),
                             ]),
 
@@ -546,7 +553,22 @@ class PoBillPayResource extends Resource
         ])
         ->bulkActions([
             Tables\Actions\BulkActionGroup::make([
-                Tables\Actions\DeleteBulkAction::make(),
+                FinanceBulkActions::amountSummary('total_pembayaran', 'Hitung Total Pembayaran Terpilih', 'Total Pembayaran'),
+                FinanceBulkActions::csvExport(
+                    'payment-order-po',
+                    ['Kode Pembayaran', 'Billing Ref', 'Tgl Pembayaran', 'Total Pembayaran'],
+                    fn (PoBillPay $r): array => [
+                        (string) $r->kode_pembayaran,
+                        (string) ($r->poBilling?->kode_tagihan ?? ''),
+                        $r->tanggal_pembayaran?->format('Y-m-d') ?? (string) ($r->tanggal_pembayaran ?? ''),
+                        (float) ($r->total_pembayaran ?? 0),
+                    ],
+                ),
+                FinanceBulkActions::safeDelete(
+                    fn (PoBillPay $record) => app(PoBillPayService::class)->deletePayment($record),
+                    label: 'Hapus Payment Order Terpilih',
+                    modalDescription: 'Menghapus pembayaran terpilih, membersihkan mutasi COA terkait, dan menghitung ulang sisa tagihan PO Billing.',
+                ),
             ]),
         ]);
 }

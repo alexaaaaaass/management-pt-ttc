@@ -8,6 +8,7 @@ use App\Filament\Admin\Resources\InvPaymentResource;
 use App\Models\Invoice;
 use App\Models\SuratJalan;
 use App\Services\Finance\InvoiceService;
+use App\Support\Filament\FinanceBulkActions;
 use App\Support\MoneyHelper;
 use Filament\Forms;
 use Filament\Forms\Components\Actions\Action as FormAction;
@@ -657,16 +658,28 @@ class InvoiceResource extends Resource
                     }),
             ])
             ->bulkActions([
-                Tables\Actions\BulkAction::make('infoDataTerpilih')
-                    ->label('Info Data Terpilih')
-                    ->icon('heroicon-o-check-circle')
-                    ->action(function (\Illuminate\Database\Eloquent\Collection $records): void {
-                        \Filament\Notifications\Notification::make()
-                            ->title($records->count() . ' data dipilih')
-                            ->success()
-                            ->send();
-                    })
-                    ->deselectRecordsAfterCompletion(),
+                Tables\Actions\BulkActionGroup::make([
+                    FinanceBulkActions::receivablePayableSummary(),
+                    FinanceBulkActions::csvExport(
+                        'invoices',
+                        ['No Invoice', 'Tanggal', 'Customer', 'Grand Total', 'Terbayar', 'Sisa Tagihan', 'Status'],
+                        fn (Invoice $r): array => [
+                            (string) $r->kode_invoice,
+                            $r->tanggal_invoice?->format('Y-m-d') ?? '',
+                            (string) ($r->customer?->nama_customer ?? $r->suratJalan?->salesOrder?->customer?->nama_customer ?? ''),
+                            (float) ($r->grand_total ?? 0),
+                            (float) ($r->total_payment ?? 0),
+                            (float) ($r->sisa_tagihan ?? 0),
+                            (string) ($r->status ?? ''),
+                        ],
+                    ),
+                    FinanceBulkActions::safeDelete(
+                        fn (Invoice $record) => app(InvoiceService::class)->deleteInvoice($record),
+                        canDelete: fn (Invoice $record) => app(InvoiceService::class)->canDelete($record),
+                        label: 'Hapus Invoice Terpilih',
+                        modalDescription: 'Menghapus invoice yang belum memiliki pembayaran dan membersihkan jurnal terkait. Invoice yang sudah memiliki pembayaran akan dilewati.',
+                    ),
+                ]),
             ])
             ->actions([
                 Tables\Actions\ActionGroup::make([

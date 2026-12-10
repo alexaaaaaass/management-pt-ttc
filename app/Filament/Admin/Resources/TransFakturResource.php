@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\TransFakturResource\Pages;
 use App\Models\TransFaktur;
+use App\Support\Filament\FinanceBulkActions;
 use Filament\Forms;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Grid;
@@ -289,16 +290,19 @@ class TransFakturResource extends Resource
         ])
 
         ->bulkActions([
-            Tables\Actions\BulkAction::make('infoDataTerpilih')
-                ->label('Info Data Terpilih')
-                ->icon('heroicon-o-check-circle')
-                ->action(function (\Illuminate\Database\Eloquent\Collection $records): void {
-                    \Filament\Notifications\Notification::make()
-                        ->title($records->count() . ' data dipilih')
-                        ->success()
-                        ->send();
-                })
-                ->deselectRecordsAfterCompletion(),
+            Tables\Actions\BulkActionGroup::make([
+                FinanceBulkActions::amountSummary('grand_total', 'Hitung Total Faktur Terpilih', 'Total Grand Total'),
+                FinanceBulkActions::safeDelete(
+                    function (TransFaktur $record): void {
+                        \Illuminate\Support\Facades\DB::transaction(function () use ($record): void {
+                            $record->items()->delete();
+                            $record->delete();
+                        });
+                    },
+                    label: 'Hapus Faktur Terpilih',
+                    modalDescription: 'Menghapus setting faktur pembelian terpilih beserta item rinciannya.',
+                ),
+            ]),
         ])
         ->actions([
             Tables\Actions\ActionGroup::make([

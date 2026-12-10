@@ -82,7 +82,7 @@ class RoleDashboardService
 
         return [
             'greeting'      => $greeting,
-            'user_name'     => $karyawan?->nama ?: $user->name,
+            'user_name'     => $user->name ?: $karyawan?->nama,
             'primary_role'  => $primaryRole,
             'role_label'    => self::ROLE_LABELS[$primaryRole] ?? ucfirst($primaryRole),
             'all_roles'     => $user->getRoleNames()->all(),

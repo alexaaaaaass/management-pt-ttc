@@ -7,6 +7,7 @@ use App\Models\JournalEntry;
 use App\Models\Karyawan;
 use App\Models\MasterCOA;
 use App\Services\Finance\TreasuryService;
+use App\Support\Filament\FinanceBulkActions;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Placeholder;
@@ -18,9 +19,11 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
 use Filament\Forms\Set;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
 
 class JurnalMemorialResource extends Resource
 {
@@ -345,7 +348,82 @@ class JurnalMemorialResource extends Resource
                     ->button()
                     ->dropdownPlacement('bottom-end'),
             ])
-            ->bulkActions([]);
+            ->bulkActions([
+                Tables\Actions\BulkActionGroup::make([
+                    Tables\Actions\BulkAction::make('ringkasMemorial')
+                        ->label('Ringkas Debit & Kredit Terpilih')
+                        ->icon('heroicon-o-calculator')
+                        ->color('info')
+                        ->deselectRecordsAfterCompletion()
+                        ->action(function (Collection $records): void {
+                            $debit = (float) $records->sum(fn (JournalEntry $r) => (float) ($r->total_debit ?? 0));
+                            $kredit = (float) $records->sum(fn (JournalEntry $r) => (float) ($r->total_kredit ?? 0));
+                            Notification::make()
+                                ->title($records->count() . ' jurnal dipilih')
+                                ->body('Total Debit: ' . FinanceBulkActions::formatRupiah($debit) . ' · Total Kredit: ' . FinanceBulkActions::formatRupiah($kredit))
+                                ->info()
+                                ->send();
+                        }),
+                    Tables\Actions\BulkAction::make('postSelectedMemorial')
+                        ->label('Post ke Buku Besar')
+                        ->icon('heroicon-o-check-badge')
+                        ->color('success')
+                        ->requiresConfirmation()
+                        ->visible(fn (): bool => auth()->user()?->can('update_jurnal::memorial') ?? false)
+                        ->deselectRecordsAfterCompletion()
+                        ->action(function (Collection $records): void {
+                            $treasury = app(TreasuryService::class);
+                            $posted = 0;
+                            $skipped = 0;
+
+                            foreach ($records as $record) {
+                                $record->loadMissing('lines');
+                                $debit = round((float) $record->lines->sum('debit'), 2);
+                                $kredit = round((float) $record->lines->sum('kredit'), 2);
+                                if ($record->lines->isEmpty() || $debit <= 0 || abs($debit - $kredit) >= 0.01) {
+                                    $skipped++;
+                                    continue;
+                                }
+                                $record->update([
+                                    'status' => 'POSTED',
+                                    'total_debit' => $debit,
+                                    'total_kredit' => $kredit,
+                                ]);
+                                $treasury->syncJournalMemorialMovements($record->refresh());
+                                $posted++;
+                            }
+
+                            Notification::make()
+                                ->title("Posting jurnal selesai: {$posted} diposting")
+                                ->body($skipped > 0 ? "{$skipped} jurnal dilewati karena belum seimbang / kosong." : null)
+                                ->color($skipped > 0 ? 'warning' : 'success')
+                                ->send();
+                        }),
+                    Tables\Actions\BulkAction::make('draftSelectedMemorial')
+                        ->label('Kembalikan ke Draft')
+                        ->icon('heroicon-o-arrow-uturn-left')
+                        ->color('warning')
+                        ->requiresConfirmation()
+                        ->visible(fn (): bool => auth()->user()?->can('update_jurnal::memorial') ?? false)
+                        ->deselectRecordsAfterCompletion()
+                        ->action(function (Collection $records): void {
+                            $treasury = app(TreasuryService::class);
+                            foreach ($records as $record) {
+                                $record->update(['status' => 'DRAFT']);
+                                $treasury->syncJournalMemorialMovements($record->refresh());
+                            }
+                            Notification::make()
+                                ->title($records->count() . ' jurnal dikembalikan ke DRAFT & mutasinya dicabut dari Buku Besar')
+                                ->success()
+                                ->send();
+                        }),
+                    FinanceBulkActions::safeDelete(
+                        fn (JournalEntry $record) => app(TreasuryService::class)->deleteJournalMemorial($record),
+                        label: 'Hapus Jurnal Memorial Terpilih',
+                        modalDescription: 'Menghapus jurnal memorial terpilih beserta rincian dan mutasi Buku Besarnya.',
+                    ),
+                ]),
+            ]);
     }
 
     public static function getPages(): array

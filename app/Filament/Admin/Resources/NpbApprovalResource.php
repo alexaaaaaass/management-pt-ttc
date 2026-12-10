@@ -6,6 +6,7 @@ use App\Filament\Admin\Resources\NpbApprovalResource\Pages;
 use App\Models\MasterCOA;
 use App\Models\NpbRequest;
 use App\Services\Finance\NpbService;
+use App\Support\Filament\FinanceBulkActions;
 use App\Support\MoneyHelper;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
@@ -20,6 +21,7 @@ use Filament\Tables;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\ActionGroup;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 
 class NpbApprovalResource extends Resource
@@ -235,12 +237,20 @@ class NpbApprovalResource extends Resource
                             Select::make('coa_tujuan_pencairan_id')
                                 ->label('Rekening Bank / Kas Tujuan (Opsional)')
                                 ->placeholder('Pilih manual jika perlu (tidak otomatis memposting ke COA Bank)')
-                                ->options(fn () => MasterCOA::where(function ($q) {
-                                    $q->where('kode_akun', 'like', '101.0%')
-                                        ->orWhere('kode_akun', 'like', '101.1%')
-                                        ->orWhere('kode_akun', 'like', '111%')
-                                        ->orWhere('account_class', 'like', '%Bank%')
-                                        ->orWhere('account_class', 'like', '%Cash%');
+                                ->options(fn (NpbRequest $r) => MasterCOA::where(function ($q) use ($r) {
+                                    $q->where(function ($sub) {
+                                        $sub->where('status', 'aktif')
+                                            ->where(function ($c) {
+                                                $c->where('kode_akun', 'like', '101.0%')
+                                                    ->orWhere('kode_akun', 'like', '101.1%')
+                                                    ->orWhere('kode_akun', 'like', '111%')
+                                                    ->orWhere('account_class', 'like', '%Bank%')
+                                                    ->orWhere('account_class', 'like', '%Cash%');
+                                            });
+                                    });
+                                    if ($r->coa_tujuan_pencairan_id) {
+                                        $q->orWhere('id', $r->coa_tujuan_pencairan_id);
+                                    }
                                 })->orderBy('kode_akun')->get()->mapWithKeys(fn ($c) => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])->toArray())
                                 ->default(fn (NpbRequest $r) => $r->coa_tujuan_pencairan_id)
                                 ->searchable()
@@ -325,7 +335,91 @@ class NpbApprovalResource extends Resource
                         ->openUrlInNewTab(),
                 ]),
             ])
-            ->bulkActions([]);
+            ->bulkActions([
+                Tables\Actions\BulkActionGroup::make([
+                    FinanceBulkActions::amountSummary('total_kebutuhan_utama', 'Ringkas Total Pengajuan Terpilih', 'Total Kebutuhan Utama'),
+                    Tables\Actions\BulkAction::make('approveSelectedNpb')
+                        ->label('Setujui (Approve) Terpilih')
+                        ->icon('heroicon-o-check-badge')
+                        ->color('success')
+                        ->requiresConfirmation()
+                        ->visible(fn (): bool => (auth()->user()?->can('update_npb::approval') ?? false)
+                            || (auth()->user()?->can('update_npb::request') ?? false))
+                        ->form([
+                            TextInput::make('disetujui_oleh')
+                                ->label('Nama / Jabatan Penyetuju')
+                                ->default(fn () => auth()->user()?->name ?: 'Owner')
+                                ->required(),
+                            Textarea::make('catatan_approval')
+                                ->label('Catatan Persetujuan (Opsional)')
+                                ->rows(2),
+                        ])
+                        ->deselectRecordsAfterCompletion()
+                        ->action(function (Collection $records, array $data): void {
+                            $approved = 0;
+                            $skipped = 0;
+
+                            foreach ($records as $record) {
+                                if (in_array($record->status, ['APPROVED', 'DISBURSED', 'PARTIAL_SETTLED', 'SETTLED', 'REJECTED'], true)) {
+                                    $skipped++;
+                                    continue;
+                                }
+
+                                $record->update([
+                                    'status'           => 'APPROVED',
+                                    'disetujui_oleh'   => $data['disetujui_oleh'],
+                                    'disetujui_at'     => now(),
+                                    'catatan_approval' => $data['catatan_approval'] ?? $record->catatan_approval,
+                                ]);
+                                $approved++;
+                            }
+
+                            Notification::make()
+                                ->title("Approval massal selesai: {$approved} NPB disetujui")
+                                ->body($skipped > 0 ? "{$skipped} NPB dilewati (sudah disetujui/dicairkan/ditolak)." : null)
+                                ->color($skipped > 0 ? 'warning' : 'success')
+                                ->send();
+                        }),
+                    Tables\Actions\BulkAction::make('rejectSelectedNpb')
+                        ->label('Tolak (Reject) Terpilih')
+                        ->icon('heroicon-o-x-circle')
+                        ->color('danger')
+                        ->requiresConfirmation()
+                        ->visible(fn (): bool => (auth()->user()?->can('update_npb::approval') ?? false)
+                            || (auth()->user()?->can('update_npb::request') ?? false))
+                        ->form([
+                            Textarea::make('catatan_approval')
+                                ->label('Alasan Penolakan')
+                                ->rows(2)
+                                ->required(),
+                        ])
+                        ->deselectRecordsAfterCompletion()
+                        ->action(function (Collection $records, array $data): void {
+                            $rejected = 0;
+                            $skipped = 0;
+
+                            foreach ($records as $record) {
+                                if (in_array($record->status, ['DISBURSED', 'PARTIAL_SETTLED', 'SETTLED', 'REJECTED'], true)) {
+                                    $skipped++;
+                                    continue;
+                                }
+
+                                $record->update([
+                                    'status'           => 'REJECTED',
+                                    'disetujui_at'     => null,
+                                    'catatan_approval' => $data['catatan_approval'],
+                                ]);
+                                $rejected++;
+                            }
+
+                            Notification::make()
+                                ->title("Penolakan massal selesai: {$rejected} NPB ditolak")
+                                ->body($skipped > 0 ? "{$skipped} NPB dilewati (sudah dicairkan/LPJ/ditolak)." : null)
+                                ->color($skipped > 0 ? 'warning' : 'danger')
+                                ->send();
+                        }),
+                ]),
+            ]);
     }
 
     public static function getPages(): array

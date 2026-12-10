@@ -12,6 +12,10 @@ use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
 use App\Models\Karyawan;
 use App\Models\MasterCOA;
+use App\Models\NpbFundPosition;
+use App\Models\NpbItem;
+use App\Models\NpbRequest;
+use App\Models\NpbSettlementItem;
 use App\Models\OperasionalPay;
 use App\Models\PayrollBorongan;
 use App\Models\PembPinjaman;
@@ -40,8 +44,11 @@ class TreasuryService
     public function resolveCoa(array $codes, array $nameKeywords = [], array $fallbackAttributes = []): ?MasterCOA
     {
         foreach ($codes as $code) {
-            $found = MasterCOA::where('kode_akun', $code)
-                ->orWhere('kode_akun', 'like', $code . '%')
+            $found = MasterCOA::where(function ($q) use ($code) {
+                $q->where('kode_akun', $code)
+                    ->orWhere('kode_akun', 'like', $code . '%');
+            })
+                ->orderByRaw("CASE WHEN status = 'aktif' THEN 0 ELSE 1 END")
                 ->orderByRaw('CASE WHEN kode_akun = ? THEN 0 ELSE 1 END', [$code])
                 ->first();
             if ($found) {
@@ -50,7 +57,9 @@ class TreasuryService
         }
 
         foreach ($nameKeywords as $keyword) {
-            $found = MasterCOA::where('nama_akun', 'like', '%' . $keyword . '%')->first();
+            $found = MasterCOA::where('nama_akun', 'like', '%' . $keyword . '%')
+                ->orderByRaw("CASE WHEN status = 'aktif' THEN 0 ELSE 1 END")
+                ->first();
             if ($found) {
                 return $found;
             }
@@ -176,13 +185,13 @@ class TreasuryService
     public function resolveBiayaSubcountCoa(): ?MasterCOA
     {
         return $this->resolveCoa(
-            ['502.302', '5203', '5105'],
-            ['BIAYA SUBCONT PRODUKSI', 'Biaya Subcount', 'Biaya Maklon', 'Jasa Subcount'],
+            ['502.301', '502.302', '5203', '5105'],
+            ['BIAYA OVERHEAD PABRIK', 'BIAYA SUBCONT PRODUKSI', 'Biaya Subcount', 'Biaya Maklon'],
             [
-                'kode_akun'           => '502.302',
-                'nama_akun'           => 'BIAYA SUBCONT PRODUKSI',
+                'kode_akun'           => '502.301',
+                'nama_akun'           => 'BIAYA OVERHEAD PABRIK',
                 'account_type'        => 'Expense',
-                'account_class'       => 'Cost of Goods Sold - Subcontract',
+                'account_class'       => 'Cost of Goods Sold - Overhead',
                 'financial_statement' => 'Income Statement',
                 'normal_balance'      => 'Debit',
             ]
@@ -2155,40 +2164,92 @@ class TreasuryService
     |--------------------------------------------------------------------------
     */
 
-    public function canDeleteCoa(MasterCOA $coa): bool
+    public function coaDeletionBlocker(MasterCOA $coa): ?string
     {
+        if (abs((float) ($coa->saldo_debit ?? 0)) > 0.0001 || abs((float) ($coa->saldo_kredit ?? 0)) > 0.0001) {
+            return 'Masih memiliki saldo awal (Debit/Kredit != 0)';
+        }
+
+        $kode = trim((string) ($coa->kode_akun ?? ''));
+        if ($kode !== '' && MasterCOA::withTrashed()->where('parent_code', $kode)->where('id', '!=', $coa->id)->exists()) {
+            return 'Masih menjadi akun induk dari sub-akun COA lain';
+        }
+
         if ($coa->movements()->exists()) {
-            return false;
+            return 'Sudah memiliki mutasi buku besar (COA Movement)';
         }
 
         if (TransKas::where('account_kas_id', $coa->id)->orWhere('account_bank_id', $coa->id)->exists()) {
-            return false;
+            return 'Masih terikat transaksi Kas (Masuk/Keluar)';
         }
 
         if (TransKasBank::where('account_bank_id', $coa->id)->orWhere('account_lawan_id', $coa->id)->exists()) {
-            return false;
+            return 'Masih terikat transaksi Bank (Masuk/Keluar)';
         }
 
         if (OperasionalPay::where('account_kas_id', $coa->id)->orWhere('account_beban_id', $coa->id)->exists()) {
-            return false;
+            return 'Masih terikat transaksi Operasional & Komisi';
         }
 
-        if (Gaji::where('account_kas_id', $coa->id)->orWhere('coa_beban_id', $coa->id)->exists()) {
-            return false;
-        }
-
-        if (PayrollBorongan::where('account_kas_id', $coa->id)->orWhere('coa_beban_id', $coa->id)->exists()) {
-            return false;
+        if (Gaji::where('account_kas_id', $coa->id)->orWhere('coa_beban_id', $coa->id)->exists()
+            || PayrollBorongan::where('account_kas_id', $coa->id)->orWhere('coa_beban_id', $coa->id)->exists()) {
+            return 'Masih terikat data Penggajian / Payroll Borongan';
         }
 
         if (PengPinjaman::where('account_kas_id', $coa->id)->exists() || PembPinjaman::where('account_kas_id', $coa->id)->exists()) {
-            return false;
+            return 'Masih terikat data Pinjaman / Cicilan Karyawan';
         }
 
         if (\Illuminate\Support\Facades\Schema::hasTable('journal_entry_lines') && JournalEntryLine::where('coa_id', $coa->id)->exists()) {
-            return false;
+            return 'Sudah dipakai pada Jurnal Umum / Memorial';
         }
 
-        return true;
+        if (InvPayment::where('coa_id', $coa->id)->exists()) {
+            return 'Masih terikat pembayaran Invoice';
+        }
+
+        if (PoBillPayItem::where('coa_debit_id', $coa->id)->orWhere('coa_kredit_id', $coa->id)->exists()) {
+            return 'Masih terikat Payment Order PO';
+        }
+
+        if (NpbItem::where('coa_id', $coa->id)->exists()
+            || NpbFundPosition::where('coa_id', $coa->id)->exists()
+            || NpbRequest::where('coa_tujuan_pencairan_id', $coa->id)->exists()
+            || NpbSettlementItem::where('coa_beban_id', $coa->id)->orWhere('coa_sumber_id', $coa->id)->exists()) {
+            return 'Masih terikat pengajuan / LPJ NPB';
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('hr_payroll_settings')) {
+            $hrCoaCols = [
+                'default_account_kas_id',
+                'coa_beban_gaji_umum_id',
+                'coa_beban_gaji_produksi_id',
+                'coa_beban_gaji_sales_id',
+                'coa_beban_gaji_admin_id',
+                'coa_beban_bpjs_id',
+                'coa_piutang_karyawan_id',
+                'coa_hutang_gaji_id',
+                'coa_hutang_bpjs_id',
+                'coa_hutang_pph21_id',
+                'coa_hutang_karyawan_lain_id',
+            ];
+            $usedInHrSetting = HrPayrollSetting::query()
+                ->where(function ($q) use ($hrCoaCols, $coa) {
+                    foreach ($hrCoaCols as $idx => $col) {
+                        $idx === 0 ? $q->where($col, $coa->id) : $q->orWhere($col, $coa->id);
+                    }
+                })
+                ->exists();
+            if ($usedInHrSetting) {
+                return 'Terdaftar di Pengaturan Payroll & Shift HRD';
+            }
+        }
+
+        return null;
+    }
+
+    public function canDeleteCoa(MasterCOA $coa): bool
+    {
+        return $this->coaDeletionBlocker($coa) === null;
     }
 }

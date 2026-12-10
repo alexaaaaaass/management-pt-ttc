@@ -74,7 +74,8 @@ class NpbService
             ['code' => null,      'label' => 'Petty Cash Cadangan'],
         ];
 
-        $coasByCode = MasterCOA::whereIn('kode_akun', ['101.001', '101.002', '101.003', '101.101', '101.102', '101.103', '101.104', '1111', '1112', '1113', '1114', '1116'])
+        $coasByCode = MasterCOA::where('status', 'aktif')
+            ->whereIn('kode_akun', ['101.001', '101.002', '101.003', '101.101', '101.102', '101.103', '101.104', '1111', '1112', '1113', '1114', '1116'])
             ->get()
             ->keyBy(fn ($c) => trim((string) $c->kode_akun));
 
@@ -117,7 +118,8 @@ class NpbService
      */
     public function getDefaultMonthlyTemplateItems(): array
     {
-        $coaMap = MasterCOA::whereIn('kode_akun', ['102.202', '602.001', '602.006', '102.401', '602.301', '602.502', '602.304', '1211', '6301', '6502', '1231', '6203', '6610', '6207'])
+        $coaMap = MasterCOA::where('status', 'aktif')
+            ->whereIn('kode_akun', ['102.202', '602.001', '602.006', '102.401', '602.301', '602.502', '602.304', '1211', '6301', '6502', '1231', '6203', '6610', '6207'])
             ->get()
             ->keyBy(fn ($c) => trim((string) $c->kode_akun));
 
@@ -279,29 +281,50 @@ class NpbService
         });
     }
 
+    protected function cleanupSettlementLedger(NpbSettlement $settlement): void
+    {
+        $treasury = app(TreasuryService::class);
+        $treasury->deleteMovementsFor('NPB_SETTLEMENT', $settlement->id);
+
+        $memorials = JournalEntry::where('no_referensi', $settlement->nomor_penyelesaian)->get();
+        foreach ($memorials as $jm) {
+            $treasury->deleteJournalMemorial($jm);
+        }
+    }
+
+    /**
+     * Hapus LPJ / Settlement NPB beserta seluruh jurnal terkait dan sinkronkan status NPB induk.
+     */
+    public function deleteSettlementWithLedgerCleanup(NpbSettlement $settlement): void
+    {
+        DB::transaction(function () use ($settlement) {
+            $npb = $settlement->npbRequest;
+
+            $this->cleanupSettlementLedger($settlement);
+            $settlement->items()->delete();
+            $settlement->delete();
+
+            if ($npb) {
+                $remainingApproved = $npb->settlements()->where('status', 'APPROVED')->count();
+                if ($remainingApproved === 0 && in_array($npb->status, ['PARTIAL_SETTLED', 'SETTLED'], true)) {
+                    $npb->updateQuietly([
+                        'status' => ((float) $npb->nominal_dicairkan > 0 || $npb->tanggal_pencairan) ? 'DISBURSED' : 'APPROVED',
+                    ]);
+                }
+            }
+        });
+    }
+
     /**
      * Hapus NPB beserta seluruh jurnal Buku Besar terkait (NPB_DISBURSEMENT & LPJ) secara aman.
      */
     public function deleteRequestWithLedgerCleanup(NpbRequest $npb): void
     {
         DB::transaction(function () use ($npb) {
-            CoaMovement::where('reference_type', 'NPB_DISBURSEMENT')
-                ->where('reference_id', $npb->id)
-                ->delete();
+            app(TreasuryService::class)->deleteMovementsFor('NPB_DISBURSEMENT', $npb->id);
 
             foreach ($npb->settlements as $settlement) {
-                CoaMovement::where('reference_type', 'NPB_SETTLEMENT')
-                    ->where('reference_id', $settlement->id)
-                    ->delete();
-
-                $memorials = JournalEntry::where('no_referensi', $settlement->nomor_penyelesaian)->get();
-                foreach ($memorials as $jm) {
-                    CoaMovement::where('reference_type', 'JOURNAL_MEMORIAL')
-                        ->where('reference_id', $jm->id)
-                        ->delete();
-                    $jm->lines()->delete();
-                    $jm->delete();
-                }
+                $this->cleanupSettlementLedger($settlement);
             }
 
             $npb->delete();

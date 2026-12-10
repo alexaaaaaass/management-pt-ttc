@@ -21,6 +21,7 @@ class RoleAndPermissionSeeder extends Seeder
         $allRead = ['view', 'view_any'];
         $cru = ['view', 'view_any', 'create', 'update'];
         $crud = ['view', 'view_any', 'create', 'update', 'delete', 'delete_any'];
+        $coaCrudWithTrash = ['view', 'view_any', 'create', 'update', 'delete', 'delete_any', 'restore', 'restore_any', 'force_delete', 'force_delete_any'];
 
         // 1. Pastikan seluruh permission halaman & widget selalu tersedia
         $allPagePermissions = [
@@ -173,7 +174,7 @@ class RoleAndPermissionSeeder extends Seeder
                 'operasional::pay'      => $crud,
                 'jurnal::memorial'      => $crud,
                 'coa::ledger'           => $allRead,
-                'master::c::o::a'       => $cru,
+                'master::c::o::a'       => $coaCrudWithTrash,
                 'coa::class'            => $cru,
                 'metode::bayar'         => $cru,
                 'report::finace'        => $allRead,

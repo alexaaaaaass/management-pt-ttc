@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\User;
 use App\Models\MasterCOA;
+use App\Services\Finance\TreasuryService;
 use Illuminate\Auth\Access\HandlesAuthorization;
 
 class MasterCOAPolicy
@@ -47,7 +48,11 @@ class MasterCOAPolicy
      */
     public function delete(User $user, MasterCOA $masterCOA): bool
     {
-        return $user->can('delete_master::c::o::a') || $user->can('delete_report::finace');
+        if (! ($user->can('delete_master::c::o::a') || $user->can('delete_report::finace'))) {
+            return false;
+        }
+
+        return app(TreasuryService::class)->canDeleteCoa($masterCOA);
     }
 
     /**
@@ -63,7 +68,14 @@ class MasterCOAPolicy
      */
     public function forceDelete(User $user, MasterCOA $masterCOA): bool
     {
-        return $user->can('force_delete_report::finace');
+        if (! ($user->can('force_delete_master::c::o::a')
+            || $user->can('delete_master::c::o::a')
+            || $user->can('force_delete_report::finace'))
+        ) {
+            return false;
+        }
+
+        return app(TreasuryService::class)->canDeleteCoa($masterCOA);
     }
 
     /**
@@ -71,7 +83,9 @@ class MasterCOAPolicy
      */
     public function forceDeleteAny(User $user): bool
     {
-        return $user->can('force_delete_any_report::finace');
+        return $user->can('force_delete_any_master::c::o::a')
+            || $user->can('delete_any_master::c::o::a')
+            || $user->can('force_delete_any_report::finace');
     }
 
     /**
@@ -79,7 +93,9 @@ class MasterCOAPolicy
      */
     public function restore(User $user, MasterCOA $masterCOA): bool
     {
-        return $user->can('restore_report::finace');
+        return $user->can('restore_master::c::o::a')
+            || $user->can('delete_master::c::o::a')
+            || $user->can('restore_report::finace');
     }
 
     /**
@@ -87,7 +103,9 @@ class MasterCOAPolicy
      */
     public function restoreAny(User $user): bool
     {
-        return $user->can('restore_any_report::finace');
+        return $user->can('restore_any_master::c::o::a')
+            || $user->can('delete_any_master::c::o::a')
+            || $user->can('restore_any_report::finace');
     }
 
     /**

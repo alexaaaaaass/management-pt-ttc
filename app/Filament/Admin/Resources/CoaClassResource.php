@@ -4,7 +4,11 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\CoaClassResource\Pages;
 use App\Models\CoaClass;
+use App\Models\MasterCOA;
+use App\Support\Filament\FinanceBulkActions;
 use Filament\Forms;
+use Filament\Notifications\Notification;
+use Illuminate\Database\Eloquent\Collection;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
@@ -101,7 +105,38 @@ class CoaClassResource extends Resource
         ])
         ->bulkActions([
             Tables\Actions\BulkActionGroup::make([
-                Tables\Actions\DeleteBulkAction::make(),
+                Tables\Actions\BulkAction::make('activateCoaClass')
+                    ->label('Aktifkan Terpilih')
+                    ->icon('heroicon-o-check-circle')
+                    ->color('success')
+                    ->requiresConfirmation()
+                    ->visible(fn (): bool => auth()->user()?->can('update_coa::class') ?? false)
+                    ->deselectRecordsAfterCompletion()
+                    ->action(function (Collection $records): void {
+                        foreach ($records as $record) {
+                            $record->update(['status' => 'aktif']);
+                        }
+                        Notification::make()->title($records->count() . ' kelas COA diaktifkan')->success()->send();
+                    }),
+                Tables\Actions\BulkAction::make('deactivateCoaClass')
+                    ->label('Nonaktifkan Terpilih')
+                    ->icon('heroicon-o-no-symbol')
+                    ->color('warning')
+                    ->requiresConfirmation()
+                    ->visible(fn (): bool => auth()->user()?->can('update_coa::class') ?? false)
+                    ->deselectRecordsAfterCompletion()
+                    ->action(function (Collection $records): void {
+                        foreach ($records as $record) {
+                            $record->update(['status' => 'nonaktif']);
+                        }
+                        Notification::make()->title($records->count() . ' kelas COA dinonaktifkan')->warning()->send();
+                    }),
+                FinanceBulkActions::safeDelete(
+                    fn (CoaClass $record) => $record->delete(),
+                    canDelete: fn (CoaClass $record) => ! MasterCOA::where('coa_class_id', $record->id)->exists(),
+                    label: 'Hapus Kelas COA Terpilih',
+                    modalDescription: 'Kelas COA yang masih dipakai oleh akun Master COA akan dilewati.',
+                ),
             ]),
         ]);
 }

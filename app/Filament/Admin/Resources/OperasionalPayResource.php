@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Resources;
 use App\Filament\Admin\Resources\OperasionalPayResource\Pages;
 use App\Models\OperasionalPay;
 use App\Services\Finance\TreasuryService;
+use App\Support\Filament\FinanceBulkActions;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Grid;
@@ -336,16 +337,28 @@ class OperasionalPayResource extends Resource
                     ]),
             ])
             ->bulkActions([
-                Tables\Actions\BulkAction::make('infoDataTerpilih')
-                    ->label('Info Data Terpilih')
-                    ->icon('heroicon-o-check-circle')
-                    ->action(function (\Illuminate\Database\Eloquent\Collection $records): void {
-                        \Filament\Notifications\Notification::make()
-                            ->title($records->count() . ' data dipilih')
-                            ->success()
-                            ->send();
-                    })
-                    ->deselectRecordsAfterCompletion(),
+                Tables\Actions\BulkActionGroup::make([
+                    FinanceBulkActions::amountSummary('nominal', 'Hitung Total Operasional Terpilih', 'Total Nominal'),
+                    FinanceBulkActions::csvExport(
+                        'operasional-keluar',
+                        ['Kode', 'Tanggal', 'Jenis', 'Gudang', 'COA Beban', 'COA Kas/Bank', 'Nominal', 'Keterangan'],
+                        fn (OperasionalPay $r): array => [
+                            $r->kode_transaksi,
+                            $r->tanggal_transaksi?->format('Y-m-d') ?? '',
+                            (string) ($r->jenis ?? ''),
+                            (string) ($r->gudang ?? ''),
+                            $r->accountBeban ? trim($r->accountBeban->kode_akun) . ' - ' . $r->accountBeban->nama_akun : '',
+                            $r->accountKasBank ? trim($r->accountKasBank->kode_akun) . ' - ' . $r->accountKasBank->nama_akun : '',
+                            (float) ($r->nominal ?? 0),
+                            (string) ($r->keterangan ?? ''),
+                        ],
+                    ),
+                    FinanceBulkActions::safeDelete(
+                        fn (OperasionalPay $record) => app(TreasuryService::class)->deleteOperasional($record),
+                        label: 'Hapus Operasional Terpilih',
+                        modalDescription: 'Menghapus transaksi operasional terpilih sekaligus membersihkan mutasi jurnal COA terkait.',
+                    ),
+                ]),
             ])
             ->actions([
                 Tables\Actions\ActionGroup::make([

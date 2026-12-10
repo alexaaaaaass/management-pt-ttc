@@ -128,6 +128,20 @@ class Karyawan extends Model
         'is_borongan'                  => 'boolean',
     ];
 
+    protected static function booted(): void
+    {
+        static::updated(function (Karyawan $karyawan): void {
+            if (! $karyawan->wasChanged('nama') || blank($karyawan->nama) || ! $karyawan->user_id) {
+                return;
+            }
+
+            $user = $karyawan->user;
+            if ($user && $user->name !== $karyawan->nama) {
+                $user->updateQuietly(['name' => $karyawan->nama]);
+            }
+        });
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class, 'user_id');

@@ -439,6 +439,10 @@ Route::middleware('auth')->group(function () {
     // Route alias / redirect untuk Master COA agar URL /admin/master-c-o-a-s tidak pernah 404
     Route::redirect('/admin/master-c-o-a-s', '/admin/master-c-o-as');
 
+    // Panduan Alur Kerja Per Divisi (PDF Stream / Download untuk seluruh user login)
+    Route::get('/panduan/alur-kerja/pdf', [\App\Http\Controllers\PanduanAlurKerjaPdfController::class, 'export'])
+        ->name('panduan.alur-kerja.pdf');
+
 });
 
 require __DIR__ . '/auth.php';

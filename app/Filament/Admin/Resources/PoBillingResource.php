@@ -10,6 +10,7 @@ use App\Models\PurchaseOrder;
 use App\Models\SubcountIn;
 use App\Models\User;
 use App\Services\Finance\PoBillingService;
+use App\Support\Filament\FinanceBulkActions;
 use App\Support\MoneyHelper;
 use Filament\Forms;
 use Filament\Forms\Components\DatePicker;
@@ -899,7 +900,26 @@ class PoBillingResource extends Resource
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    FinanceBulkActions::receivablePayableSummary(),
+                    FinanceBulkActions::csvExport(
+                        'tagihan-po-billing',
+                        ['Kode Tagihan', 'Supplier', 'Tgl Transaksi', 'Grand Total', 'Terbayar', 'Sisa Tagihan', 'Status'],
+                        fn (PoBilling $r): array => [
+                            (string) $r->kode_tagihan,
+                            (string) ($r->supplier?->nama_supplier ?? ''),
+                            $r->tanggal_transaksi?->format('Y-m-d') ?? (string) ($r->tanggal_transaksi ?? ''),
+                            (float) ($r->grand_total ?? 0),
+                            (float) ($r->total_payment ?? 0),
+                            (float) ($r->sisa_tagihan ?? 0),
+                            (string) ($r->status ?? ''),
+                        ],
+                    ),
+                    FinanceBulkActions::safeDelete(
+                        fn (PoBilling $record) => app(PoBillingService::class)->deleteBilling($record),
+                        canDelete: fn (PoBilling $record) => app(PoBillingService::class)->canDelete($record),
+                        label: 'Hapus Tagihan Terpilih',
+                        modalDescription: 'Menghapus tagihan yang belum memiliki riwayat pembayaran dan membersihkan mutasi jurnal terkait. Tagihan yang sudah dibayar akan dilewati.',
+                    ),
                 ]),
             ]);
     }

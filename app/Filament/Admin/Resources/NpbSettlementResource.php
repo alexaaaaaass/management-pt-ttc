@@ -9,6 +9,7 @@ use App\Models\NpbSettlement;
 use App\Models\NpbSettlementItem;
 use App\Services\Finance\FinanceHrdSyncService;
 use App\Services\Finance\NpbService;
+use App\Support\Filament\FinanceBulkActions;
 use App\Support\MoneyHelper;
 use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Components\DatePicker;
@@ -28,6 +29,7 @@ use Filament\Forms\Set;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
+use Illuminate\Database\Eloquent\Collection;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\ActionGroup;
 use Filament\Tables\Table;
@@ -594,12 +596,38 @@ class NpbSettlementResource extends Resource
                         }),
 
                     Tables\Actions\EditAction::make(),
-                    Tables\Actions\DeleteAction::make(),
+                    Tables\Actions\DeleteAction::make()
+                        ->using(fn (NpbSettlement $record) => app(NpbService::class)->deleteSettlementWithLedgerCleanup($record)),
                 ]),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    FinanceBulkActions::amountSummary('total_realisasi', 'Ringkas Realisasi LPJ Terpilih', 'Total Realisasi'),
+                    Tables\Actions\BulkAction::make('verifySelectedSettlements')
+                        ->label('Verifikasi Kepala Terpilih')
+                        ->icon('heroicon-o-eye')
+                        ->color('warning')
+                        ->requiresConfirmation()
+                        ->visible(fn (): bool => auth()->user()?->can('update_npb::settlement') ?? false)
+                        ->deselectRecordsAfterCompletion()
+                        ->action(function (Collection $records): void {
+                            $verified = 0;
+                            foreach ($records as $record) {
+                                if (in_array($record->status, ['DRAFT', 'SUBMITTED'], true)) {
+                                    $record->update(['status' => 'VERIFIED']);
+                                    $verified++;
+                                }
+                            }
+                            Notification::make()
+                                ->title("{$verified} LPJ berhasil diverifikasi")
+                                ->success()
+                                ->send();
+                        }),
+                    FinanceBulkActions::safeDelete(
+                        fn (NpbSettlement $record) => app(NpbService::class)->deleteSettlementWithLedgerCleanup($record),
+                        label: 'Hapus LPJ Terpilih',
+                        modalDescription: 'Menghapus LPJ terpilih sekaligus membersihkan jurnal Buku Besar terkait dan menyinkronkan status NPB induk.',
+                    ),
                 ]),
             ]);
     }

@@ -6,6 +6,8 @@ use App\Filament\Admin\Resources\InvPaymentResource\Pages;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\InvPayment;
+use App\Services\Finance\InvoicePaymentService;
+use App\Support\Filament\FinanceBulkActions;
 use Carbon\Carbon;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
@@ -125,7 +127,18 @@ class InvPaymentResource extends Resource
 
                                     Select::make('coa_id')
                                         ->label('Akun COA (Kas / Bank Penerima)')
-                                        ->relationship('coa', 'nama_akun')
+                                        ->relationship(
+                                            name: 'coa',
+                                            titleAttribute: 'nama_akun',
+                                            modifyQueryUsing: fn (Builder $query, ?InvPayment $record) => $query
+                                                ->where(function (Builder $q) use ($record) {
+                                                    $q->where('status', 'aktif');
+                                                    if ($record?->coa_id) {
+                                                        $q->orWhere('id', $record->coa_id);
+                                                    }
+                                                })
+                                                ->orderBy('kode_akun')
+                                        )
                                         ->getOptionLabelFromRecordUsing(fn ($record) => trim($record->kode_akun) . ' - ' . $record->nama_akun)
                                         ->searchable(['kode_akun', 'nama_akun'])
                                         ->preload()
@@ -529,16 +542,25 @@ class InvPaymentResource extends Resource
             ])
             ->filtersFormColumns(2)
             ->bulkActions([
-                Tables\Actions\BulkAction::make('infoDataTerpilih')
-                    ->label('Info Data Terpilih')
-                    ->icon('heroicon-o-check-circle')
-                    ->action(function (\Illuminate\Database\Eloquent\Collection $records): void {
-                        \Filament\Notifications\Notification::make()
-                            ->title($records->count() . ' data dipilih')
-                            ->success()
-                            ->send();
-                    })
-                    ->deselectRecordsAfterCompletion(),
+                Tables\Actions\BulkActionGroup::make([
+                    FinanceBulkActions::amountSummary('nominal_bayar', 'Hitung Total Pembayaran Terpilih', 'Total Pembayaran'),
+                    FinanceBulkActions::csvExport(
+                        'pembayaran-invoice',
+                        ['No Invoice', 'Tanggal Bayar', 'Nominal Bayar', 'Status', 'Keterangan'],
+                        fn (InvPayment $r): array => [
+                            (string) ($r->invoice?->kode_invoice ?? ''),
+                            $r->tanggal_bayar?->format('Y-m-d') ?? (string) ($r->tanggal_bayar ?? ''),
+                            (float) ($r->nominal_bayar ?? 0),
+                            (string) ($r->status ?? ''),
+                            (string) ($r->keterangan ?? ''),
+                        ],
+                    ),
+                    FinanceBulkActions::safeDelete(
+                        fn (InvPayment $record) => app(InvoicePaymentService::class)->deletePayment($record),
+                        label: 'Hapus Pembayaran Terpilih',
+                        modalDescription: 'Menghapus pembayaran terpilih, membersihkan mutasi COA terkait, dan menghitung ulang sisa tagihan Invoice.',
+                    ),
+                ]),
             ])
             ->actions([
                 Tables\Actions\ActionGroup::make([

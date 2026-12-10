@@ -57,6 +57,16 @@ class UserResource extends Resource
                                 ? 'Kosongkan jika tidak ingin mengubah password.'
                                 : 'Gunakan password yang aman dan mudah diingat.'
                             ),
+
+                        Forms\Components\Toggle::make('sync_karyawan_nama')
+                            ->label(fn (?User $record): string => $record?->karyawan
+                                ? "Perbarui juga nama di Master Karyawan ({$record->karyawan->nama})"
+                                : 'Perbarui juga nama di Master Karyawan')
+                            ->helperText('Jika aktif, perubahan Nama Pengguna ikut memperbarui nama pada data Karyawan terhubung.')
+                            ->default(true)
+                            ->dehydrated(false)
+                            ->columnSpanFull()
+                            ->visible(fn (string $operation, ?User $record): bool => $operation === 'edit' && (bool) $record?->karyawan),
                     ])
                     ->columns(2),
 

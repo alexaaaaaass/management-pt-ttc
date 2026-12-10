@@ -195,6 +195,11 @@
                     @endif
                 </div>
             </div>
+            <div>
+                <a href="{{ \App\Filament\Admin\Pages\PanduanAlurKerjaPage::getUrl() }}" class="ad-chip">
+                    Alur Kerja Divisi →
+                </a>
+            </div>
         </div>
 
         {{-- LAPISAN 2A: FULL EMPLOYEE SELF-SERVICE DASHBOARD (untuk role `karyawan` saja) --}}

@@ -6,6 +6,7 @@ use App\Filament\Admin\Resources\TransKasBankResource\Pages;
 use App\Models\MasterCOA;
 use App\Models\TransKasBank;
 use App\Services\Finance\TreasuryService;
+use App\Support\Filament\FinanceBulkActions;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Grid;
@@ -367,16 +368,28 @@ class TransKasBankResource extends Resource
                     ->url(fn () => static::getUrl('create', ['type' => 'BANK_KELUAR'])),
             ])
             ->bulkActions([
-                Tables\Actions\BulkAction::make('infoDataTerpilih')
-                    ->label('Info Data Terpilih')
-                    ->icon('heroicon-o-check-circle')
-                    ->action(function (\Illuminate\Database\Eloquent\Collection $records): void {
-                        \Filament\Notifications\Notification::make()
-                            ->title($records->count() . ' data dipilih')
-                            ->success()
-                            ->send();
-                    })
-                    ->deselectRecordsAfterCompletion(),
+                Tables\Actions\BulkActionGroup::make([
+                    FinanceBulkActions::splitSummary('tipe_transaksi', 'BANK_MASUK', 'BANK_KELUAR', 'nominal', 'Bank Masuk', 'Bank Keluar'),
+                    FinanceBulkActions::csvExport(
+                        'transaksi-bank',
+                        ['Kode', 'Tipe', 'Tanggal', 'Gudang', 'COA Bank', 'COA Lawan', 'Nominal', 'Keterangan'],
+                        fn (TransKasBank $r): array => [
+                            $r->kode_transaksi,
+                            $r->tipe_transaksi,
+                            $r->tanggal_transaksi?->format('Y-m-d') ?? '',
+                            $r->gudang ?? '',
+                            $r->accountBank ? trim($r->accountBank->kode_akun) . ' - ' . $r->accountBank->nama_akun : '',
+                            $r->accountLawan ? trim($r->accountLawan->kode_akun) . ' - ' . $r->accountLawan->nama_akun : '',
+                            (float) ($r->nominal ?? 0),
+                            (string) ($r->keterangan ?? ''),
+                        ],
+                    ),
+                    FinanceBulkActions::safeDelete(
+                        fn (TransKasBank $record) => app(TreasuryService::class)->deleteBank($record),
+                        label: 'Hapus Transaksi Bank Terpilih',
+                        modalDescription: 'Menghapus transaksi bank terpilih sekaligus membersihkan mutasi jurnal COA terkait dan menghitung ulang saldo rekening.',
+                    ),
+                ]),
             ])
             ->actions([
                 Tables\Actions\ActionGroup::make([

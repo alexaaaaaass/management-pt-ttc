@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\MetodeBayarResource\Pages;
 use App\Models\MetodeBayar;
+use App\Support\Filament\FinanceBulkActions;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -70,7 +71,11 @@ class MetodeBayarResource extends Resource
         ])
         ->bulkActions([
             Tables\Actions\BulkActionGroup::make([
-                Tables\Actions\DeleteBulkAction::make(),
+                FinanceBulkActions::safeDelete(
+                    fn (MetodeBayar $record) => $record->delete(),
+                    label: 'Hapus Metode Terpilih',
+                    modalDescription: 'Metode pembayaran yang masih digunakan transaksi akan dilewati.',
+                ),
             ]),
         ]);
 }

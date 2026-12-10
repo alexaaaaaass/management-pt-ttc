@@ -4,13 +4,16 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\CoaLedgerResource\Pages;
 use App\Models\CoaMovement;
+use App\Support\Filament\FinanceBulkActions;
 use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 class CoaLedgerResource extends Resource
 {
@@ -234,7 +237,43 @@ Tables\Columns\TextColumn::make('balance_after')
                     }),
             ])
             ->actions([])
-            ->bulkActions([]);
+            ->bulkActions([
+                Tables\Actions\BulkActionGroup::make([
+                    Tables\Actions\BulkAction::make('ringkasMutasi')
+                        ->label('Ringkas Debit & Kredit Terpilih')
+                        ->icon('heroicon-o-calculator')
+                        ->color('info')
+                        ->deselectRecordsAfterCompletion()
+                        ->action(function (Collection $records): void {
+                            $debit = (float) $records->sum(fn (CoaMovement $r) => (float) ($r->debit ?? 0));
+                            $kredit = (float) $records->sum(fn (CoaMovement $r) => (float) ($r->kredit ?? 0));
+                            Notification::make()
+                                ->title($records->count() . ' baris mutasi dipilih')
+                                ->body(
+                                    'Debit: ' . FinanceBulkActions::formatRupiah($debit)
+                                    . ' · Kredit: ' . FinanceBulkActions::formatRupiah($kredit)
+                                    . ' · Selisih: ' . FinanceBulkActions::formatRupiah($debit - $kredit)
+                                )
+                                ->info()
+                                ->send();
+                        }),
+                    FinanceBulkActions::csvExport(
+                        'general-ledger',
+                        ['Tanggal', 'Kode COA', 'Nama COA', 'Tipe Dokumen', 'No Referensi', 'Debit', 'Kredit', 'Saldo Sesudah', 'Keterangan'],
+                        fn (CoaMovement $r): array => [
+                            $r->tanggal?->format('Y-m-d') ?? (string) $r->tanggal,
+                            trim((string) ($r->coa?->kode_akun ?? '')),
+                            (string) ($r->coa?->nama_akun ?? ''),
+                            (string) ($r->reference_type ?? ''),
+                            (string) ($r->reference_no ?? ''),
+                            (float) ($r->debit ?? 0),
+                            (float) ($r->kredit ?? 0),
+                            (float) ($r->balance_after ?? 0),
+                            (string) ($r->remarks ?? ''),
+                        ],
+                    ),
+                ]),
+            ]);
     }
 
     public static function getPages(): array

@@ -8,6 +8,7 @@ use App\Models\MasterCOA;
 use App\Models\NpbRequest;
 use App\Services\Finance\FinanceHrdSyncService;
 use App\Services\Finance\NpbService;
+use App\Support\Filament\FinanceBulkActions;
 use App\Support\MoneyHelper;
 use Carbon\Carbon;
 use Filament\Forms;
@@ -31,6 +32,7 @@ use Filament\Tables;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\ActionGroup;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\HtmlString;
 
 class NpbRequestResource extends Resource
@@ -712,13 +714,32 @@ class NpbRequestResource extends Resource
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make()
-                        ->action(function (\Illuminate\Database\Eloquent\Collection $records) {
-                            $svc = app(NpbService::class);
-                            foreach ($records as $r) {
-                                $svc->deleteRequestWithLedgerCleanup($r);
+                    FinanceBulkActions::amountSummary('total_kebutuhan_utama', 'Ringkas Total Pengajuan Terpilih', 'Total Kebutuhan Utama'),
+                    Tables\Actions\BulkAction::make('submitSelectedNpb')
+                        ->label('Ajukan Persetujuan Terpilih')
+                        ->icon('heroicon-o-paper-airplane')
+                        ->color('info')
+                        ->requiresConfirmation()
+                        ->visible(fn (): bool => auth()->user()?->can('update_npb::request') ?? false)
+                        ->deselectRecordsAfterCompletion()
+                        ->action(function (Collection $records): void {
+                            $submitted = 0;
+                            foreach ($records as $record) {
+                                if ($record->status === 'DRAFT') {
+                                    $record->update(['status' => 'SUBMITTED']);
+                                    $submitted++;
+                                }
                             }
+                            Notification::make()
+                                ->title("{$submitted} NPB DRAFT diajukan untuk persetujuan")
+                                ->success()
+                                ->send();
                         }),
+                    FinanceBulkActions::safeDelete(
+                        fn (NpbRequest $record) => app(NpbService::class)->deleteRequestWithLedgerCleanup($record),
+                        label: 'Hapus NPB Terpilih',
+                        modalDescription: 'Menghapus pengajuan NPB terpilih sekaligus membersihkan seluruh jurnal pencairan dan LPJ di Buku Besar.',
+                    ),
                 ]),
             ]);
     }

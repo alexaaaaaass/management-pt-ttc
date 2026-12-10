@@ -4,6 +4,8 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\PaymentEntryGoodResource\Pages;
 use App\Models\InvPayment;
+use App\Services\Finance\InvoicePaymentService;
+use App\Support\Filament\FinanceBulkActions;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
@@ -38,7 +40,16 @@ class PaymentEntryGoodResource extends Resource
             ])
             ->filters([])
             ->actions([])
-            ->bulkActions([]);
+            ->bulkActions([
+                Tables\Actions\BulkActionGroup::make([
+                    FinanceBulkActions::amountSummary('nominal_bayar', 'Hitung Total Pembayaran Terpilih', 'Total Pembayaran'),
+                    FinanceBulkActions::safeDelete(
+                        fn (InvPayment $record) => app(InvoicePaymentService::class)->deletePayment($record),
+                        label: 'Hapus Pembayaran Terpilih',
+                        modalDescription: 'Menghapus pembayaran terpilih sekaligus menghitung ulang sisa tagihan Invoice.',
+                    ),
+                ]),
+            ]);
     }
 
     public static function getRelations(): array
