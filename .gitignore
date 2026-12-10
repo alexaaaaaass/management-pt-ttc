@@ -17,3 +17,8 @@ yarn-error.log
 /.fleet
 /.idea
 /.vscode
+
+# Local comparison reference repos (avoid broken nested gitlinks)
+/docs/TTC-INDIGAMA-COMPARISON/01-TTC-LARAVEL/source-code
+/docs/TTC-INDIGAMA-COMPARISON/02-PROGRAM-INDIGAMA/application
+
