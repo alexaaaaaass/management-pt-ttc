@@ -1326,6 +1326,17 @@ class IndigamaCoaSeeder extends Seeder
         $inserted = 0;
         $updated = 0;
 
+        // Bersihkan akun kas/bank Indigama lama (101.002 KAS BESAR BANK BCA) bila tidak memiliki mutasi
+        $legacyBca = MasterCOA::withTrashed()->where('kode_akun', '101.002')->first();
+        if ($legacyBca) {
+            $hasRefs = \Illuminate\Support\Facades\DB::table('coa_movements')->where('coa_id', $legacyBca->id)->exists()
+                || \Illuminate\Support\Facades\DB::table('trans_kas_banks')->where('account_bank_id', $legacyBca->id)->orWhere('account_lawan_id', $legacyBca->id)->exists()
+                || \Illuminate\Support\Facades\DB::table('trans_kas')->where('account_kas_id', $legacyBca->id)->orWhere('account_bank_id', $legacyBca->id)->exists();
+            if (! $hasRefs) {
+                $legacyBca->forceDelete();
+            }
+        }
+
         foreach ($accounts as $acc) {
             $debit = $zeroOpeningBalance ? 0.00 : (float) $acc['debit'];
             $data = [
