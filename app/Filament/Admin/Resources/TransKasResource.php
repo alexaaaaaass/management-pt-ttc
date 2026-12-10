@@ -165,8 +165,8 @@ class TransKasResource extends Resource
                                         : 'Akun COA Sumber Uang (Dari Mana?)'
                                     )
                                     ->placeholder(fn (Get $get) => $get('tipe_transaksi') === 'KAS_KELUAR'
-                                        ? 'Pilih / ketik kode atau nama Master COA (misal: 602.201 BBM, 602.502 Adm Umum, 101.102 Bank BRI PT)...'
-                                        : 'Pilih / ketik kode atau nama Master COA (misal: 101.101 Bank BCA PT, 401.001 Penjualan, 301.001 Modal)...'
+                                        ? 'Pilih / ketik kode atau nama Master COA (misal: 602.201 BBM, 602.502 Adm Umum, 101.102 Bank BRI Tabungan PT)...'
+                                        : 'Pilih / ketik kode atau nama Master COA (misal: 101.101 Bank BCA PT, 101.103 Bank BRI Giro PT, 401.001 Penjualan)...'
                                     )
                                     ->helperText(fn (Get $get) => $get('tipe_transaksi') === 'KAS_KELUAR'
                                         ? 'Pilih dari seluruh Master COA aktif untuk pos pengeluaran/setor bank ini (Debit).'

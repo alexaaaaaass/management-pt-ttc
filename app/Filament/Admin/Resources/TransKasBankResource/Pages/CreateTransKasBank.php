@@ -32,7 +32,7 @@ class CreateTransKasBank extends CreateRecord
             'kode_transaksi'    => 'AUTO',
             'tanggal_transaksi' => now()->toDateString(),
             'periode'           => now()->format('F Y'),
-            'gudang'            => 'UGRMS',
+            'gudang'            => 'TTC',
             'status'            => 'ACTIVE',
         ]);
     }

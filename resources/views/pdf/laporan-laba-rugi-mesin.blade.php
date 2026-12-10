@@ -175,6 +175,9 @@
         </tbody>
     </table>
 
+    {{-- Posisi Sisa Saldo Setiap Rekening Kas & Bank --}}
+    @include('pdf.partials.bank-balances-summary', ['bankSummary' => $data['cash_bank_summary'] ?? null])
+
     <table style="width: 100%; margin-top: 18px; text-align: center;">
         <tr>
             <td style="width: 33%;">

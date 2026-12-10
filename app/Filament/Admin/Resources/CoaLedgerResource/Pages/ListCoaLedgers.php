@@ -412,6 +412,7 @@ class ListCoaLedgers extends Page
             'total_rows'          => count($rows),
             'active_coa_count'    => count($accountSummaries),
             'account_filter_meta' => $accountFilterMeta,
+            'cash_bank_summary'   => $reportService->getCashBankBalancesSummary($end),
         ];
     }
 }

@@ -32,7 +32,7 @@ class CreateTransKas extends CreateRecord
             'kode_transaksi'    => 'AUTO',
             'tanggal_transaksi' => now()->toDateString(),
             'periode'           => now()->format('F Y'),
-            'gudang'            => 'UGRMS',
+            'gudang'            => 'TTC',
             'account_kas_id'    => TransKasResource::getDefaultKasCoaId(),
             'status'            => 'ACTIVE',
         ]);

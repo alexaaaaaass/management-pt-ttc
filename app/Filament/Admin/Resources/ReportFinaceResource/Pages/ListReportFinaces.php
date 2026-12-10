@@ -180,6 +180,7 @@ class ListReportFinaces extends Page
             'total_coa_db'      => $coas->count(),
             'active_coa_count'  => $activeCount,
             'shown_count'       => count($rows),
+            'cash_bank_summary' => app(\App\Services\Finance\FinancialReportService::class)->getCashBankBalancesSummary(null),
         ];
     }
 }

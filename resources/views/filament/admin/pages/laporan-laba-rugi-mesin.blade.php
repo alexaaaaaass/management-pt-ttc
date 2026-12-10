@@ -255,5 +255,7 @@
                 </div>
             @endforeach
         @endif
+
+        @include('filament.admin.partials.finance-bank-balances-card', ['bankSummary' => $data['cash_bank_summary'] ?? null])
     </div>
 </x-filament-panels::page>

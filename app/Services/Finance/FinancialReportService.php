@@ -440,6 +440,7 @@ class FinancialReportService
             'grand_total_biaya'       => $grandTotalBiaya,
             'grand_laba'              => $grandLaba,
             'grand_margin_persen'     => $grandMargin,
+            'cash_bank_summary'       => $this->getCashBankBalancesSummary($end),
         ];
     }
 

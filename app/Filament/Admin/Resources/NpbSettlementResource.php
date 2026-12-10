@@ -378,8 +378,8 @@ class NpbSettlementResource extends Resource
                                                                     ->value('id');
                                                                 $set('coa_sumber_id', $coaId);
                                                             } elseif ($state === 'BANK_TTC') {
-                                                                $coaId = MasterCOA::whereIn('kode_akun', ['101.102', '101.101', '101.003', '101.002', '1111'])
-                                                                    ->orderByRaw("FIELD(kode_akun, '101.102', '101.101', '101.003', '101.002', '1111')")
+                                                                $coaId = MasterCOA::whereIn('kode_akun', ['101.102', '101.103', '101.101', '101.003', '1111'])
+                                                                    ->orderByRaw("FIELD(kode_akun, '101.102', '101.103', '101.101', '101.003', '1111')")
                                                                     ->value('id');
                                                                 $set('coa_sumber_id', $coaId);
                                                             }

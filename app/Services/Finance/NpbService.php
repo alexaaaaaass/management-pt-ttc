@@ -66,16 +66,16 @@ class NpbService
         $end = $asOfDate ? Carbon::parse($asOfDate)->toDateString() : now()->toDateString();
 
         $presets = [
-            ['code' => '101.103', 'label' => 'BRI Giro'],
-            ['code' => '101.102', 'label' => 'BRI Tabungan (PT)'],
-            ['code' => '101.101', 'label' => 'BCA Giro (PT)'],
-            ['code' => '101.002', 'label' => 'BCA Non-PPN'],
-            ['code' => '101.001', 'label' => 'Kas Kecil / Petty Cash'],
+            ['code' => '101.103', 'label' => 'Rekening PT (Bank BRI GIRO PT)'],
+            ['code' => '101.102', 'label' => 'Rekening PT (Bank BRI TABUNGAN PT)'],
+            ['code' => '101.101', 'label' => 'Rekening PT (Bank BCA PT)'],
+            ['code' => '101.003', 'label' => 'Kas Besar Non-PPN (Bank BRI Yaul)'],
+            ['code' => '101.001', 'label' => 'Kas Kecil'],
             ['code' => null,      'label' => 'Petty Cash Cadangan'],
         ];
 
         $coasByCode = MasterCOA::where('status', 'aktif')
-            ->whereIn('kode_akun', ['101.001', '101.002', '101.003', '101.101', '101.102', '101.103', '101.104', '1111', '1112', '1113', '1114', '1116'])
+            ->whereIn('kode_akun', ['101.001', '101.003', '101.101', '101.102', '101.103', '101.104', '1111', '1112', '1113', '1114', '1116'])
             ->get()
             ->keyBy(fn ($c) => trim((string) $c->kode_akun));
 
@@ -104,7 +104,7 @@ class NpbService
             $rows[] = [
                 'urutan'        => $urutan++,
                 'coa_id'        => $coa?->id,
-                'nama_rekening' => $p['label'],
+                'nama_rekening' => $coa?->nama_akun ?: $p['label'],
                 'saldo'         => $saldo,
                 'keterangan'    => $coa ? "Auto saldo COA {$p['code']}" : null,
             ];
