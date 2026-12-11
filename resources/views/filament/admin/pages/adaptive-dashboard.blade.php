@@ -170,7 +170,30 @@
         <div class="ad-hero">
             <div>
                 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-                    <span class="ad-hero-title">{{ $ctx['greeting'] ?? 'Halo' }}, {{ $ctx['user_name'] ?? auth()->user()?->name }}</span>
+                    <span
+                        class="ad-hero-title"
+                        x-data="{
+                            greeting: @js($ctx['greeting'] ?? 'Halo'),
+                            timer: null,
+                            syncGreeting() {
+                                const h = new Date().getHours();
+                                this.greeting = (h >= 4 && h < 11)
+                                    ? 'Selamat Pagi'
+                                    : (h >= 11 && h < 15)
+                                        ? 'Selamat Siang'
+                                        : (h >= 15 && h < 18)
+                                            ? 'Selamat Sore'
+                                            : 'Selamat Malam';
+                            },
+                            init() {
+                                this.syncGreeting();
+                                this.timer = setInterval(() => this.syncGreeting(), 60000);
+                            },
+                            destroy() {
+                                if (this.timer) clearInterval(this.timer);
+                            }
+                        }"
+                    ><span x-text="greeting">{{ $ctx['greeting'] ?? 'Halo' }}</span>, {{ $ctx['user_name'] ?? auth()->user()?->name }}</span>
                     <span class="ad-pill">{{ $ctx['role_label'] ?? 'Karyawan' }}</span>
                     @if ($ess && $ess['today_check_in'])
                         <span class="ad-pill ad-pill-emerald">● Hadir · Masuk {{ $ess['today_check_in'] }}</span>

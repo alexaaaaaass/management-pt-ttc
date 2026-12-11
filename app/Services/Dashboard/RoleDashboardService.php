@@ -61,6 +61,18 @@ class RoleDashboardService
         'karyawan'    => 'Portal Karyawan',
     ];
 
+    public static function greetingForHour(int $hour): string
+    {
+        $normalized = (($hour % 24) + 24) % 24;
+
+        return match (true) {
+            $normalized >= 4 && $normalized < 11  => 'Selamat Pagi',
+            $normalized >= 11 && $normalized < 15 => 'Selamat Siang',
+            $normalized >= 15 && $normalized < 18 => 'Selamat Sore',
+            default                               => 'Selamat Malam',
+        };
+    }
+
     public function buildForUser(User $user): array
     {
         $primaryRole = $user->getPrimaryDashboardRole();
@@ -68,13 +80,8 @@ class RoleDashboardService
         $karyawan = $essService->getKaryawanForUser($user);
         $essOverview = $karyawan ? $essService->getEmployeeOverview($karyawan) : null;
 
-        $hour = now('Asia/Jakarta')->hour;
-        $greeting = match (true) {
-            $hour >= 4 && $hour < 11  => 'Selamat Pagi',
-            $hour >= 11 && $hour < 15 => 'Selamat Siang',
-            $hour >= 15 && $hour < 18 => 'Selamat Sore',
-            default                   => 'Selamat Malam',
-        };
+        $tz = config('app.timezone', 'Asia/Jakarta') ?: 'Asia/Jakarta';
+        $greeting = self::greetingForHour(now($tz)->hour);
 
         $roleBundle = $primaryRole === 'karyawan'
             ? ['kpis' => [], 'shortcuts' => []]

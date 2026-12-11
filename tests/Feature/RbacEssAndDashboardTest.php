@@ -270,5 +270,17 @@ class RbacEssAndDashboardTest extends TestCase
         Livewire::test(AdaptiveDashboard::class)
             ->assertSee('Finance & Accounting')
             ->assertSee('Total Saldo Kas & Bank');
+
+        // 5. Greeting follows Indonesia login time brackets accurately
+        $this->assertSame('Asia/Jakarta', config('app.timezone'));
+        $this->assertSame('Selamat Pagi', \App\Services\Dashboard\RoleDashboardService::greetingForHour(5));
+        $this->assertSame('Selamat Pagi', \App\Services\Dashboard\RoleDashboardService::greetingForHour(10));
+        $this->assertSame('Selamat Siang', \App\Services\Dashboard\RoleDashboardService::greetingForHour(11));
+        $this->assertSame('Selamat Siang', \App\Services\Dashboard\RoleDashboardService::greetingForHour(14));
+        $this->assertSame('Selamat Sore', \App\Services\Dashboard\RoleDashboardService::greetingForHour(15));
+        $this->assertSame('Selamat Sore', \App\Services\Dashboard\RoleDashboardService::greetingForHour(17));
+        $this->assertSame('Selamat Malam', \App\Services\Dashboard\RoleDashboardService::greetingForHour(18));
+        $this->assertSame('Selamat Malam', \App\Services\Dashboard\RoleDashboardService::greetingForHour(22));
+        $this->assertSame('Selamat Malam', \App\Services\Dashboard\RoleDashboardService::greetingForHour(2));
     }
 }
