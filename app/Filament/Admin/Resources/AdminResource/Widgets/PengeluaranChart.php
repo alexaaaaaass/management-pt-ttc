@@ -50,6 +50,7 @@ class PengeluaranChart extends ChartWidget
         $kasKeluars = [];
         if (Schema::hasTable('trans_kas')) {
             $kasKeluars = TransKas::query()
+                ->nonMirror()
                 ->selectRaw('MONTH(tanggal_transaksi) as bulan, SUM(nominal) as total')
                 ->where('tipe_transaksi', 'KAS_KELUAR')
                 ->whereYear('tanggal_transaksi', $currentYear)

@@ -2,6 +2,7 @@
 
 namespace App\Services\Finance;
 
+use App\Models\MasterSupplier;
 use App\Models\PenerimaanBarang;
 use App\Models\PoBilling;
 use App\Models\SubcountIn;
@@ -142,7 +143,7 @@ class PoBillingService
             $sourceType = $data['source_type']
                 ?? (! empty($data['subcount_in_id']) ? PoBilling::SOURCE_SUBCOUNT_IN : PoBilling::SOURCE_PO_LPB);
 
-            if (! in_array($sourceType, [PoBilling::SOURCE_PO_LPB, PoBilling::SOURCE_SUBCOUNT_IN], true)) {
+            if (! in_array($sourceType, [PoBilling::SOURCE_PO_LPB, PoBilling::SOURCE_SUBCOUNT_IN, PoBilling::SOURCE_VENDOR_JASA], true)) {
                 throw ValidationException::withMessages([
                     'source_type' => 'Sumber tagihan tidak valid.',
                 ]);
@@ -151,6 +152,101 @@ class PoBillingService
             $data['source_type'] = $sourceType;
             $itemsData = $data['items'] ?? [];
             unset($data['items']);
+
+            if ($sourceType === PoBilling::SOURCE_VENDOR_JASA) {
+                $supplierId = $data['supplier_id'] ?? null;
+                if (! $supplierId) {
+                    throw ValidationException::withMessages([
+                        'supplier_id' => 'Vendor Jasa harus dipilih.',
+                    ]);
+                }
+
+                $supplier = MasterSupplier::findOrFail($supplierId);
+                $coaBebanId = ! empty($data['coa_beban_id'])
+                    ? (int) $data['coa_beban_id']
+                    : $supplier->default_coa_beban_id;
+
+                if (! $coaBebanId) {
+                    throw ValidationException::withMessages([
+                        'coa_beban_id' => 'Akun COA Beban Jasa harus dipilih.',
+                    ]);
+                }
+
+                if (empty($itemsData)) {
+                    throw ValidationException::withMessages([
+                        'items' => 'Rincian pekerjaan / jasa tidak boleh kosong.',
+                    ]);
+                }
+
+                $data['penerimaan_barang_id'] = null;
+                $data['purchase_order_id'] = null;
+                $data['subcount_in_id'] = null;
+                $data['subcount_out_id'] = null;
+                $data['supplier_id'] = $supplier->id;
+                $data['coa_beban_id'] = $coaBebanId;
+
+                $baseTotals = $this->calculateTotals(items: $itemsData);
+                $dpp = $baseTotals['total_barang'];
+
+                $ppnRate = isset($data['ppn_rate']) && $data['ppn_rate'] !== ''
+                    ? (float) $data['ppn_rate']
+                    : ($supplier->is_pkp ? 11.0 : 0.0);
+                $ppn = round($dpp * ($ppnRate / 100), 2);
+
+                $pph23Rate = isset($data['pph23_rate']) && $data['pph23_rate'] !== ''
+                    ? (float) $data['pph23_rate']
+                    : (float) ($supplier->default_pph23_rate ?? 0);
+                $pph23 = $pph23Rate > 0
+                    ? round($dpp * ($pph23Rate / 100), 2)
+                    : (float) (MoneyHelper::clean($data['pph23'] ?? 0) ?? 0);
+
+                $ongkir = (float) (MoneyHelper::clean($data['ongkir'] ?? 0) ?? 0);
+                $dp = (float) (MoneyHelper::clean($data['dp'] ?? 0) ?? 0);
+
+                $totals = $this->calculateTotals(
+                    items: $itemsData,
+                    ppn: $ppn,
+                    ongkir: $ongkir,
+                    dp: $dp,
+                    pph23: $pph23
+                );
+
+                if (empty($data['kode_tagihan']) || $data['kode_tagihan'] === 'AUTO') {
+                    $data['kode_tagihan'] = $this->generateKodeTagihan();
+                }
+                $data['periode'] = $data['periode'] ?? now()->year;
+                $data['total_barang'] = $totals['total_barang'];
+                $data['ppn_rate'] = $ppnRate;
+                $data['ppn'] = $totals['ppn'];
+                $data['pph23_rate'] = $pph23Rate;
+                $data['pph23'] = $totals['pph23'];
+                $data['ongkir'] = $totals['ongkir'];
+                $data['dp'] = $totals['dp'];
+                $data['grand_total'] = $totals['grand_total'];
+
+                /** @var PoBilling $billing */
+                $billing = PoBilling::create($data);
+
+                foreach (array_values($itemsData) as $item) {
+                    $qty = (float) (MoneyHelper::clean($item['qty'] ?? 1) ?? 1);
+                    $harga = (float) (MoneyHelper::clean($item['harga'] ?? 0) ?? 0);
+                    $diskon = (float) ($item['diskon'] ?? 0);
+                    $subtotal = round(($qty * $harga) - (($qty * $harga) * $diskon / 100), 2);
+
+                    $billing->items()->create([
+                        'item_id'   => null,
+                        'item_name' => trim((string) ($item['item_name'] ?? 'Jasa Vendor')) ?: 'Jasa Vendor',
+                        'qty'       => $qty,
+                        'harga'     => $harga,
+                        'diskon'    => $diskon,
+                        'subtotal'  => $subtotal,
+                    ]);
+                }
+
+                app(TreasuryService::class)->syncPoBilling($billing);
+
+                return $billing->load('items');
+            }
 
             if ($sourceType === PoBilling::SOURCE_SUBCOUNT_IN) {
                 $subcountInId = $data['subcount_in_id'] ?? null;
@@ -369,7 +465,7 @@ class PoBillingService
                 $ppnRate = array_key_exists('ppn_rate', $data) && $data['ppn_rate'] !== '' && $data['ppn_rate'] !== null
                     ? (float) $data['ppn_rate']
                     : null;
-                $ppn = $billing->isSubcount() && $ppnRate !== null
+                $ppn = ($billing->isSubcount() || $billing->isVendorJasa()) && $ppnRate !== null
                     ? round($dpp * ($ppnRate / 100), 2)
                     : (float) (MoneyHelper::clean($data['ppn'] ?? $billing->ppn) ?? 0);
 

@@ -99,14 +99,14 @@ class StatsOverview extends BaseWidget
 
             $totalKas = 0;
             if (Schema::hasTable('trans_kas')) {
-                $kasMasuk = (float) TransKas::where('tipe_transaksi', 'KAS_MASUK')->sum('nominal');
-                $kasKeluar = (float) TransKas::where('tipe_transaksi', 'KAS_KELUAR')->sum('nominal');
+                $kasMasuk = (float) TransKas::nonMirror()->where('tipe_transaksi', 'KAS_MASUK')->sum('nominal');
+                $kasKeluar = (float) TransKas::nonMirror()->where('tipe_transaksi', 'KAS_KELUAR')->sum('nominal');
                 $totalKas += ($kasMasuk - $kasKeluar);
             }
 
             if (Schema::hasTable('trans_kas_banks')) {
-                $bankMasuk = (float) TransKasBank::where('tipe_transaksi', 'BANK_MASUK')->sum('nominal');
-                $bankKeluar = (float) TransKasBank::where('tipe_transaksi', 'BANK_KELUAR')->sum('nominal');
+                $bankMasuk = (float) TransKasBank::nonMirror()->where('tipe_transaksi', 'BANK_MASUK')->sum('nominal');
+                $bankKeluar = (float) TransKasBank::nonMirror()->where('tipe_transaksi', 'BANK_KELUAR')->sum('nominal');
                 $totalKas += ($bankMasuk - $bankKeluar);
             }
 

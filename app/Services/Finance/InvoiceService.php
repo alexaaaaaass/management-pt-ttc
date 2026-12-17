@@ -3,12 +3,15 @@
 namespace App\Services\Finance;
 
 use App\Models\Invoice;
+use App\Models\InvoiceLog;
 use App\Models\MasterCOA;
 use App\Models\SuratJalan;
 use App\Models\TransKas;
 use App\Models\TransKasBank;
+use App\Models\User;
 use App\Support\MoneyHelper;
 use Carbon\Carbon;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -308,6 +311,7 @@ class InvoiceService
 
         if ($customerId || ! empty($orderTokens)) {
             $bankRows = TransKasBank::query()
+                ->nonMirror()
                 ->whereIn('tipe_transaksi', ['BANK_MASUK', 'MASUK', 'masuk'])
                 ->where(function ($q) {
                     $q->whereNull('status')
@@ -350,6 +354,7 @@ class InvoiceService
             }
 
             $kasRows = TransKas::query()
+                ->nonMirror()
                 ->whereIn('tipe_transaksi', ['KAS_MASUK', 'MASUK', 'masuk'])
                 ->where(function ($q) {
                     $q->whereNull('status')
@@ -690,11 +695,122 @@ class InvoiceService
                 }
             }
 
+            $oldGrandTotal = (float) ($invoice->grand_total ?? 0);
+            $oldPpn = (float) ($invoice->ppn ?? 0);
+            $oldDue = (string) ($invoice->tanggal_jatuh_tempo ?? '');
+
             $invoice->fill($data);
             $this->syncInvoiceFinancials($invoice);
             $invoice->save();
             $this->syncDefaultInvoiceItems($invoice);
             app(TreasuryService::class)->syncInvoice($invoice);
+
+            $changes = [];
+            if (abs($oldGrandTotal - (float) $invoice->grand_total) >= 1) {
+                $changes[] = 'Grand Total Rp ' . number_format($oldGrandTotal, 0, ',', '.')
+                    . ' → Rp ' . number_format((float) $invoice->grand_total, 0, ',', '.');
+            }
+            if (abs($oldPpn - (float) $invoice->ppn) >= 0.01) {
+                $changes[] = 'PPN ' . round($oldPpn, 1) . '% → ' . round((float) $invoice->ppn, 1) . '%';
+            }
+            if ($oldDue !== (string) ($invoice->tanggal_jatuh_tempo ?? '')) {
+                $changes[] = 'Jatuh tempo diubah ke ' . ($invoice->tanggal_jatuh_tempo ? Carbon::parse($invoice->tanggal_jatuh_tempo)->format('d/m/Y') : '-');
+            }
+
+            InvoiceLog::record(
+                invoice: $invoice,
+                action: InvoiceLog::ACTION_UPDATED,
+                title: 'Invoice diperbarui',
+                description: ! empty($changes) ? implode(' · ', $changes) : 'Detail data invoice diperbarui.'
+            );
+
+            return $invoice;
+        });
+    }
+
+    public function canApproveInvoice(?User $user): bool
+    {
+        return (bool) ($user && $user->hasAnyRole(['super_admin', 'direktur']));
+    }
+
+    public function approveInvoice(Invoice $invoice, User $actor, ?string $note = null): Invoice
+    {
+        if (! $this->canApproveInvoice($actor)) {
+            throw new AuthorizationException('Hanya Super Admin atau Direktur yang berhak menyetujui Invoice.');
+        }
+
+        return DB::transaction(function () use ($invoice, $actor, $note) {
+            $cleanNote = $note !== null ? trim($note) : null;
+            $cleanNote = $cleanNote !== '' ? $cleanNote : null;
+
+            $invoice->approval_status = 'APPROVED';
+            $invoice->approved_by = $actor->id;
+            $invoice->approved_at = now();
+            $invoice->approval_note = $cleanNote;
+            $invoice->saveQuietly();
+
+            InvoiceLog::record(
+                invoice: $invoice,
+                action: InvoiceLog::ACTION_APPROVED,
+                title: 'Invoice disetujui (Approved)',
+                description: $cleanNote ?: 'Disetujui oleh ' . $actor->name . '.',
+                actor: $actor,
+                meta: [
+                    'approval_note' => $cleanNote,
+                ]
+            );
+
+            return $invoice;
+        });
+    }
+
+    public function revokeApproval(Invoice $invoice, User $actor, ?string $reason = null): Invoice
+    {
+        if (! $this->canApproveInvoice($actor)) {
+            throw new AuthorizationException('Hanya Super Admin atau Direktur yang berhak membatalkan approval Invoice.');
+        }
+
+        return DB::transaction(function () use ($invoice, $actor, $reason) {
+            $cleanReason = $reason !== null ? trim($reason) : null;
+            $cleanReason = $cleanReason !== '' ? $cleanReason : null;
+
+            $invoice->approval_status = 'PENDING';
+            $invoice->approved_by = null;
+            $invoice->approved_at = null;
+            $invoice->approval_note = null;
+            $invoice->saveQuietly();
+
+            InvoiceLog::record(
+                invoice: $invoice,
+                action: InvoiceLog::ACTION_APPROVAL_REVOKED,
+                title: 'Approval invoice dibatalkan',
+                description: $cleanReason ?: 'Status dikembalikan ke Menunggu Approval.',
+                actor: $actor,
+                meta: [
+                    'reason' => $cleanReason,
+                ]
+            );
+
+            return $invoice;
+        });
+    }
+
+    public function togglePpn(Invoice $invoice, ?User $actor = null): Invoice
+    {
+        return DB::transaction(function () use ($invoice, $actor) {
+            $wasPpn = ((float) ($invoice->ppn ?? 0)) > 0;
+            $invoice->ppn = $wasPpn ? 0 : 11;
+            $this->syncInvoiceFinancials($invoice);
+            $invoice->save();
+            app(TreasuryService::class)->syncInvoice($invoice);
+
+            InvoiceLog::record(
+                invoice: $invoice,
+                action: InvoiceLog::ACTION_PPN_TOGGLED,
+                title: $wasPpn ? 'Status pajak diubah ke Non-PPN (0%)' : 'PPN 11% diterapkan',
+                description: 'Grand Total kini Rp ' . number_format((float) ($invoice->grand_total ?? 0), 0, ',', '.'),
+                actor: $actor
+            );
 
             return $invoice;
         });

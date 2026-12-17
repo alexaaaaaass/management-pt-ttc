@@ -624,11 +624,7 @@ class SubcountInResource extends Resource
             ->filters([
                 Tables\Filters\SelectFilter::make('supplier_id')
                     ->label('Vendor Subcount')
-                    ->options(fn () => MasterSupplier::query()
-                        ->orderByRaw("CASE WHEN LOWER(COALESCE(jenis_supplier, '')) LIKE '%subcount%' OR LOWER(COALESCE(jenis_supplier, '')) LIKE '%maklo%' THEN 0 ELSE 1 END")
-                        ->orderByDesc('id')
-                        ->pluck('nama_supplier', 'id')
-                        ->all())
+                    ->options(fn () => \App\Support\AppCache::subcountVendorOptions())
                     ->searchable()
                     ->preload()
                     ->query(function (Builder $query, array $data): Builder {

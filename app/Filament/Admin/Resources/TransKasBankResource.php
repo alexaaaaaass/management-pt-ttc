@@ -4,10 +4,13 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\TransKasBankResource\Pages;
 use App\Models\MasterCOA;
+use App\Models\MasterSupplier;
 use App\Models\TransKasBank;
 use App\Services\Finance\TreasuryService;
+use App\Support\AppCache;
 use App\Support\Filament\FinanceBulkActions;
 use Carbon\Carbon;
+use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Hidden;
@@ -221,22 +224,75 @@ class TransKasBankResource extends Resource
                                 : 'Contoh: Transfer masuk dari customer / setoran modal operasional...'
                             ),
 
-                        Section::make('Informasi Rekening / Customer (Opsional)')
-                            ->description('Nama bank otomatis terisi saat rekening bank dipilih. Lengkapi atas nama / no rekening jika diperlukan.')
-                            ->collapsed()
+                        Section::make(fn (Get $get) => $get('tipe_transaksi') === 'BANK_KELUAR'
+                            ? 'Vendor / Penerima Transfer & Rekening (Opsional)'
+                            : 'Informasi Rekening / Customer (Opsional)'
+                        )
+                            ->description(fn (Get $get) => $get('tipe_transaksi') === 'BANK_KELUAR'
+                                ? 'Pilih Vendor Jasa / Supplier untuk auto-fill rekening tujuan & default COA beban, atau tambah vendor baru lewat tombol +.'
+                                : 'Nama bank otomatis terisi saat rekening bank dipilih. Lengkapi atas nama / no rekening jika diperlukan.'
+                            )
+                            ->collapsed(fn (Get $get, ?TransKasBank $record) => $get('tipe_transaksi') !== 'BANK_KELUAR' && blank($record?->supplier_id))
                             ->schema([
+                                Select::make('supplier_id')
+                                    ->label('Vendor Jasa / Supplier (Opsional)')
+                                    ->options(function (?TransKasBank $record): array {
+                                        $opts = AppCache::financeVendorOptions();
+                                        if ($record?->supplier_id && ! array_key_exists($record->supplier_id, $opts)) {
+                                            $s = MasterSupplier::find($record->supplier_id);
+                                            if ($s) {
+                                                $opts[$s->id] = $s->display_label;
+                                            }
+                                        }
+
+                                        return $opts;
+                                    })
+                                    ->searchable()
+                                    ->preload()
+                                    ->live()
+                                    ->placeholder('Pilih Vendor Jasa / Supplier...')
+                                    ->visible(fn (Get $get) => $get('tipe_transaksi') === 'BANK_KELUAR')
+                                    ->afterStateUpdated(function ($state, Get $get, Set $set): void {
+                                        if (! $state) {
+                                            return;
+                                        }
+                                        $vendor = MasterSupplier::find($state);
+                                        if (! $vendor) {
+                                            return;
+                                        }
+                                        if (filled($vendor->nama_bank)) {
+                                            $set('bank', $vendor->nama_bank);
+                                        }
+                                        if (filled($vendor->atas_nama_rekening)) {
+                                            $set('atas_nama', $vendor->atas_nama_rekening);
+                                        }
+                                        if (filled($vendor->no_rekening)) {
+                                            $set('no_rekening', $vendor->no_rekening);
+                                        }
+                                        if (blank($get('account_lawan_id')) && $vendor->default_coa_beban_id) {
+                                            $set('account_lawan_id', $vendor->default_coa_beban_id);
+                                        }
+                                    })
+                                    ->createOptionAction(fn (FormAction $action) => $action
+                                        ->modalHeading('Tambah Vendor Jasa / Supplier Baru')
+                                        ->modalSubmitActionLabel('Simpan Vendor')
+                                        ->modalWidth('lg'))
+                                    ->createOptionForm(MasterSupplierResource::quickCreateOptionForm(MasterSupplier::KATEGORI_JASA))
+                                    ->createOptionUsing(fn (array $data): int => MasterSupplierResource::quickCreateOptionUsing($data, MasterSupplier::KATEGORI_JASA)),
+
                                 Select::make('customer_id')
                                     ->label('Customer (Opsional)')
                                     ->relationship('customer', 'nama_customer')
                                     ->searchable()
                                     ->preload()
-                                    ->placeholder('Pilih Customer jika ada'),
+                                    ->placeholder('Pilih Customer jika ada')
+                                    ->visible(fn (Get $get) => $get('tipe_transaksi') !== 'BANK_KELUAR'),
 
                                 Grid::make(2)
                                     ->schema([
                                         TextInput::make('bank')
                                             ->label('Nama Bank')
-                                            ->placeholder('Otomatis terisi dari akun bank (BCA / BRI / dll)'),
+                                            ->placeholder('Otomatis terisi dari vendor atau akun bank'),
 
                                         TextInput::make('atas_nama')
                                             ->label('Atas Nama (A/N)')
@@ -261,7 +317,10 @@ class TransKasBankResource extends Resource
                     ->searchable()
                     ->sortable()
                     ->badge()
-                    ->color('primary'),
+                    ->color(fn (TransKasBank $record): string => $record->isMirror() ? 'gray' : 'primary')
+                    ->description(fn (TransKasBank $record): ?string => $record->isMirror()
+                        ? "Auto-mirror dari {$record->mirror_source_code}"
+                        : null),
 
                 Tables\Columns\BadgeColumn::make('tipe_transaksi')
                     ->label('Tipe')
@@ -309,6 +368,14 @@ class TransKasBankResource extends Resource
                     ->weight('bold')
                     ->sortable(),
 
+                Tables\Columns\TextColumn::make('rekanan')
+                    ->label('Vendor / Customer')
+                    ->getStateUsing(fn (TransKasBank $record): string => $record->supplier?->nama_supplier
+                        ?? $record->customer?->nama_customer
+                        ?? '-')
+                    ->limit(28)
+                    ->toggleable(),
+
                 Tables\Columns\TextColumn::make('keterangan')
                     ->label('Keterangan')
                     ->limit(35)
@@ -342,6 +409,11 @@ class TransKasBankResource extends Resource
                         ->get()
                         ->mapWithKeys(fn ($coa) => [$coa->id => trim($coa->kode_akun) . ' - ' . $coa->nama_akun])
                         ->toArray())
+                    ->searchable(),
+
+                Tables\Filters\SelectFilter::make('supplier_id')
+                    ->label('Vendor / Supplier')
+                    ->options(fn () => AppCache::financeVendorOptions())
                     ->searchable(),
 
                 Tables\Filters\SelectFilter::make('gudang')
@@ -386,13 +458,22 @@ class TransKasBankResource extends Resource
                     ),
                     FinanceBulkActions::safeDelete(
                         fn (TransKasBank $record) => app(TreasuryService::class)->deleteBank($record),
+                        canDelete: fn (TransKasBank $record): bool => ! $record->isMirror(),
                         label: 'Hapus Transaksi Bank Terpilih',
-                        modalDescription: 'Menghapus transaksi bank terpilih sekaligus membersihkan mutasi jurnal COA terkait dan menghitung ulang saldo rekening.',
+                        modalDescription: 'Menghapus transaksi bank terpilih sekaligus membersihkan mutasi jurnal COA terkait dan baris mirror pasangannya. Baris auto-mirror akan dilewati otomatis.',
                     ),
                 ]),
             ])
             ->actions([
                 Tables\Actions\ActionGroup::make([
+                    Tables\Actions\Action::make('open_source')
+                        ->label('Buka Transaksi Asal')
+                        ->icon('heroicon-o-arrow-top-right-on-square')
+                        ->color('info')
+                        ->visible(fn (TransKasBank $record): bool => $record->isMirror())
+                        ->url(fn (TransKasBank $record): string => $record->mirror_source_type === 'TRANS_KAS'
+                            ? TransKasResource::getUrl('edit', ['record' => $record->mirror_source_id])
+                            : static::getUrl('edit', ['record' => $record->mirror_source_id])),
                     Tables\Actions\Action::make('preview_pdf')
                         ->label('Voucher PDF')
                         ->icon('heroicon-o-printer')
@@ -405,8 +486,10 @@ class TransKasBankResource extends Resource
                         ->color('success')
                         ->url(fn (TransKasBank $record) => route('finance.voucher.bank.download', $record)),
                     Tables\Actions\ViewAction::make(),
-                    Tables\Actions\EditAction::make(),
+                    Tables\Actions\EditAction::make()
+                        ->hidden(fn (TransKasBank $record): bool => $record->isMirror()),
                     Tables\Actions\DeleteAction::make()
+                        ->hidden(fn (TransKasBank $record): bool => $record->isMirror())
                         ->using(fn ($record) => app(TreasuryService::class)->deleteBank($record)),
                 ])
                     ->label('Aksi')
@@ -416,6 +499,11 @@ class TransKasBankResource extends Resource
                     ->button()
                     ->dropdownPlacement('bottom-end'),
             ]);
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->with(['accountBank', 'accountLawan', 'supplier', 'customer']);
     }
 
     public static function getPages(): array

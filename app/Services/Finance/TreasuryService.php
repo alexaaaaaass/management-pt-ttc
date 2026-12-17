@@ -700,7 +700,13 @@ class TreasuryService
             $nextNumber = $count + 1;
         }
 
-        return $prefix . str_pad((string) $nextNumber, 4, '0', STR_PAD_LEFT);
+        $code = $prefix . str_pad((string) $nextNumber, 4, '0', STR_PAD_LEFT);
+        while (TransKas::where('kode_transaksi', $code)->exists()) {
+            $nextNumber++;
+            $code = $prefix . str_pad((string) $nextNumber, 4, '0', STR_PAD_LEFT);
+        }
+
+        return $code;
     }
 
     /**
@@ -710,7 +716,14 @@ class TreasuryService
     {
         $last = TransKasBank::orderByDesc('id')->first();
         $nextId = $last ? ($last->id + 1) : 1;
-        return 'BANK-' . str_pad((string) $nextId, 5, '0', STR_PAD_LEFT);
+        $code = 'BANK-' . str_pad((string) $nextId, 5, '0', STR_PAD_LEFT);
+
+        while (TransKasBank::where('kode_transaksi', $code)->exists()) {
+            $nextId++;
+            $code = 'BANK-' . str_pad((string) $nextId, 5, '0', STR_PAD_LEFT);
+        }
+
+        return $code;
     }
 
     /**
@@ -801,6 +814,7 @@ class TreasuryService
             $kas = TransKas::create($data);
 
             $this->syncKasMovements($kas);
+            $this->syncMirrorForKas($kas);
 
             return $kas;
         });
@@ -810,6 +824,12 @@ class TreasuryService
     {
         return DB::transaction(function () use ($kas, $data) {
             $kas = TransKas::lockForUpdate()->findOrFail($kas->id);
+
+            if ($kas->isMirror()) {
+                throw ValidationException::withMessages([
+                    'kode_transaksi' => "Transaksi kas ini dibuat otomatis dari {$kas->mirror_source_code}. Silakan ubah dari transaksi asalnya.",
+                ]);
+            }
 
             if (isset($data['nominal'])) {
                 $nominal = (float) $data['nominal'];
@@ -823,6 +843,7 @@ class TreasuryService
             $kas->update($data);
 
             $this->syncKasMovements($kas);
+            $this->syncMirrorForKas($kas);
 
             return $kas;
         });
@@ -831,7 +852,14 @@ class TreasuryService
     public function deleteKas(TransKas $kas): bool
     {
         return DB::transaction(function () use ($kas) {
+            if ($kas->isMirror()) {
+                throw ValidationException::withMessages([
+                    'kode_transaksi' => "Transaksi kas ini dibuat otomatis dari {$kas->mirror_source_code}. Hapus dari transaksi asalnya.",
+                ]);
+            }
+
             $id = $kas->id;
+            $this->deleteMirrorsFor('TRANS_KAS', $id);
             $deleted = $kas->delete();
             $this->deleteMovementsFor('TRANS_KAS', $id);
             return (bool) $deleted;
@@ -842,6 +870,11 @@ class TreasuryService
     {
         // Hapus mutasi lama bila ada
         $this->deleteMovementsFor('TRANS_KAS', $kas->id);
+
+        // Baris mirror otomatis tidak boleh memposting jurnal ganda
+        if ($kas->isMirror()) {
+            return;
+        }
 
         $nominal = (float) $kas->nominal;
         $tanggal = $kas->tanggal_transaksi ? Carbon::parse($kas->tanggal_transaksi)->toDateString() : now()->toDateString();
@@ -957,6 +990,7 @@ class TreasuryService
             $bank = TransKasBank::create($data);
 
             $this->syncBankMovements($bank);
+            $this->syncMirrorForBank($bank);
 
             return $bank;
         });
@@ -966,6 +1000,12 @@ class TreasuryService
     {
         return DB::transaction(function () use ($bank, $data) {
             $bank = TransKasBank::lockForUpdate()->findOrFail($bank->id);
+
+            if ($bank->isMirror()) {
+                throw ValidationException::withMessages([
+                    'kode_transaksi' => "Transaksi bank ini dibuat otomatis dari {$bank->mirror_source_code}. Silakan ubah dari transaksi asalnya.",
+                ]);
+            }
 
             if (isset($data['nominal'])) {
                 $nominal = (float) $data['nominal'];
@@ -979,6 +1019,7 @@ class TreasuryService
             $bank->update($data);
 
             $this->syncBankMovements($bank);
+            $this->syncMirrorForBank($bank);
 
             return $bank;
         });
@@ -987,7 +1028,14 @@ class TreasuryService
     public function deleteBank(TransKasBank $bank): bool
     {
         return DB::transaction(function () use ($bank) {
+            if ($bank->isMirror()) {
+                throw ValidationException::withMessages([
+                    'kode_transaksi' => "Transaksi bank ini dibuat otomatis dari {$bank->mirror_source_code}. Hapus dari transaksi asalnya.",
+                ]);
+            }
+
             $id = $bank->id;
+            $this->deleteMirrorsFor('TRANS_BANK', $id);
             $deleted = $bank->delete();
             $this->deleteMovementsFor('TRANS_BANK', $id);
             return (bool) $deleted;
@@ -997,6 +1045,11 @@ class TreasuryService
     protected function syncBankMovements(TransKasBank $bank): void
     {
         $this->deleteMovementsFor('TRANS_BANK', $bank->id);
+
+        // Baris mirror otomatis tidak boleh memposting jurnal ganda
+        if ($bank->isMirror()) {
+            return;
+        }
 
         $nominal = (float) $bank->nominal;
         $tanggal = $bank->tanggal_transaksi ? Carbon::parse($bank->tanggal_transaksi)->toDateString() : now()->toDateString();
@@ -1056,6 +1109,312 @@ class TreasuryService
                 ]);
             }
         }
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | AUTO-MIRROR 2 ARAH KAS <-> BANK & ANTAR BANK (TANPA DOUBLE-POSTING JURNAL)
+    |--------------------------------------------------------------------------
+    */
+
+    public function isBankAccountCoa(?MasterCOA $coa): bool
+    {
+        if (! $coa) {
+            return false;
+        }
+
+        $kode = trim((string) $coa->kode_akun);
+        $class = strtolower(trim((string) $coa->account_class));
+
+        return str_starts_with($kode, '1') && (
+            str_contains($class, 'bank')
+            || str_starts_with($kode, '101.1')
+            || in_array($kode, ['101.002', '101.003'], true)
+        );
+    }
+
+    public function isCashAccountCoa(?MasterCOA $coa): bool
+    {
+        if (! $coa || $this->isBankAccountCoa($coa)) {
+            return false;
+        }
+
+        $kode = trim((string) $coa->kode_akun);
+        $class = strtolower(trim((string) $coa->account_class));
+
+        return str_starts_with($kode, '1') && (
+            str_contains($class, 'cash')
+            || in_array($kode, ['101.001', '1116'], true)
+        );
+    }
+
+    protected function extractBankShortName(?MasterCOA $coa): ?string
+    {
+        if (! $coa) {
+            return null;
+        }
+
+        $name = trim((string) $coa->nama_akun);
+        if (preg_match('/\(([^)]+)\)/', $name, $matches)) {
+            return trim($matches[1]);
+        }
+
+        return $name !== '' ? $name : null;
+    }
+
+    protected function buildMirrorNote(string $sourceLabel, string $sourceCode, ?string $originalNote): string
+    {
+        $prefix = "[Otomatis dari {$sourceLabel} {$sourceCode}]";
+        $clean = trim((string) $originalNote);
+
+        return $clean !== '' ? "{$prefix} {$clean}" : $prefix;
+    }
+
+    protected function mirrorColumnsAvailable(): bool
+    {
+        return \Illuminate\Support\Facades\Schema::hasColumn('trans_kas', 'mirror_source_type')
+            && \Illuminate\Support\Facades\Schema::hasColumn('trans_kas_banks', 'mirror_source_type');
+    }
+
+    protected function deleteMirrorsFor(string $sourceType, int $sourceId): void
+    {
+        if (! $this->mirrorColumnsAvailable()) {
+            return;
+        }
+
+        TransKas::where('mirror_source_type', $sourceType)
+            ->where('mirror_source_id', $sourceId)
+            ->delete();
+
+        TransKasBank::where('mirror_source_type', $sourceType)
+            ->where('mirror_source_id', $sourceId)
+            ->delete();
+    }
+
+    public function syncMirrorForKas(TransKas $kas): void
+    {
+        if ($kas->isMirror() || ! $this->mirrorColumnsAvailable()) {
+            return;
+        }
+
+        $lawanCoa = $kas->account_bank_id ? MasterCOA::find($kas->account_bank_id) : null;
+        $existing = TransKasBank::where('mirror_source_type', 'TRANS_KAS')
+            ->where('mirror_source_id', $kas->id)
+            ->first();
+
+        if (! $lawanCoa || ! $this->isBankAccountCoa($lawanCoa) || (int) $lawanCoa->id === (int) $kas->account_kas_id) {
+            $existing?->delete();
+
+            return;
+        }
+
+        $sourceLabel = $kas->tipe_transaksi === 'KAS_MASUK' ? 'Kas Masuk' : 'Kas Keluar';
+        $mirrorType = $kas->tipe_transaksi === 'KAS_MASUK' ? 'BANK_KELUAR' : 'BANK_MASUK';
+        $tanggal = $kas->tanggal_transaksi ? Carbon::parse($kas->tanggal_transaksi)->toDateString() : now()->toDateString();
+
+        $payload = [
+            'tipe_transaksi'     => $mirrorType,
+            'gudang'             => $kas->gudang ?: 'TTC',
+            'tanggal_transaksi'  => $tanggal,
+            'periode'            => $kas->periode ?: Carbon::parse($tanggal)->format('F Y'),
+            'account_bank_id'    => $lawanCoa->id,
+            'account_lawan_id'   => $kas->account_kas_id,
+            'nominal'            => (float) $kas->nominal,
+            'bank'               => $this->extractBankShortName($lawanCoa),
+            'keterangan'         => $this->buildMirrorNote($sourceLabel, (string) $kas->kode_transaksi, $kas->keterangan),
+            'status'             => $kas->status ?: 'ACTIVE',
+            'mirror_source_type' => 'TRANS_KAS',
+            'mirror_source_id'   => $kas->id,
+            'mirror_source_code' => $kas->kode_transaksi,
+        ];
+
+        if ($existing) {
+            $existing->fill($payload)->saveQuietly();
+        } else {
+            $payload['kode_transaksi'] = $this->generateKodeBank(Carbon::parse($tanggal));
+            TransKasBank::create($payload);
+        }
+    }
+
+    public function syncMirrorForBank(TransKasBank $bank): void
+    {
+        if ($bank->isMirror() || ! $this->mirrorColumnsAvailable()) {
+            return;
+        }
+
+        $lawanCoa = $bank->account_lawan_id ? MasterCOA::find($bank->account_lawan_id) : null;
+        $existingKas = TransKas::where('mirror_source_type', 'TRANS_BANK')
+            ->where('mirror_source_id', $bank->id)
+            ->first();
+        $existingBank = TransKasBank::where('mirror_source_type', 'TRANS_BANK')
+            ->where('mirror_source_id', $bank->id)
+            ->first();
+
+        if (! $lawanCoa || (int) $lawanCoa->id === (int) $bank->account_bank_id) {
+            $existingKas?->delete();
+            $existingBank?->delete();
+
+            return;
+        }
+
+        $sourceLabel = $bank->tipe_transaksi === 'BANK_KELUAR' ? 'Bank Keluar' : 'Bank Masuk';
+        $tanggal = $bank->tanggal_transaksi ? Carbon::parse($bank->tanggal_transaksi)->toDateString() : now()->toDateString();
+        $periode = $bank->periode ?: Carbon::parse($tanggal)->format('F Y');
+        $note = $this->buildMirrorNote($sourceLabel, (string) $bank->kode_transaksi, $bank->keterangan);
+
+        // Kasus A: Lawan adalah akun Kas (Bank Keluar -> Kas Masuk, Bank Masuk -> Kas Keluar)
+        if ($this->isCashAccountCoa($lawanCoa)) {
+            $existingBank?->delete();
+
+            $payload = [
+                'tipe_transaksi'     => $bank->tipe_transaksi === 'BANK_KELUAR' ? 'KAS_MASUK' : 'KAS_KELUAR',
+                'gudang'             => $bank->gudang ?: 'TTC',
+                'tanggal_transaksi'  => $tanggal,
+                'periode'            => $periode,
+                'account_kas_id'     => $lawanCoa->id,
+                'account_bank_id'    => $bank->account_bank_id,
+                'nominal'            => (float) $bank->nominal,
+                'keterangan'         => $note,
+                'status'             => $bank->status ?: 'ACTIVE',
+                'mirror_source_type' => 'TRANS_BANK',
+                'mirror_source_id'   => $bank->id,
+                'mirror_source_code' => $bank->kode_transaksi,
+            ];
+
+            if ($existingKas) {
+                $existingKas->fill($payload)->saveQuietly();
+            } else {
+                $payload['kode_transaksi'] = $this->generateKodeKas(Carbon::parse($tanggal));
+                TransKas::create($payload);
+            }
+
+            return;
+        }
+
+        // Kasus B: Transfer Antar Bank (Bank Keluar BCA -> Bank Masuk BRI, atau sebaliknya)
+        if ($this->isBankAccountCoa($lawanCoa)) {
+            $existingKas?->delete();
+
+            $payload = [
+                'tipe_transaksi'     => $bank->tipe_transaksi === 'BANK_KELUAR' ? 'BANK_MASUK' : 'BANK_KELUAR',
+                'gudang'             => $bank->gudang ?: 'TTC',
+                'tanggal_transaksi'  => $tanggal,
+                'periode'            => $periode,
+                'account_bank_id'    => $lawanCoa->id,
+                'account_lawan_id'   => $bank->account_bank_id,
+                'nominal'            => (float) $bank->nominal,
+                'bank'               => $this->extractBankShortName($lawanCoa),
+                'keterangan'         => $note,
+                'status'             => $bank->status ?: 'ACTIVE',
+                'mirror_source_type' => 'TRANS_BANK',
+                'mirror_source_id'   => $bank->id,
+                'mirror_source_code' => $bank->kode_transaksi,
+            ];
+
+            if ($existingBank) {
+                $existingBank->fill($payload)->saveQuietly();
+            } else {
+                $payload['kode_transaksi'] = $this->generateKodeBank(Carbon::parse($tanggal));
+                TransKasBank::create($payload);
+            }
+
+            return;
+        }
+
+        // Kasus C: Akun lawan bukan Kas maupun Bank -> bersihkan mirror lama jika sebelumnya sempat di-link
+        $existingKas?->delete();
+        $existingBank?->delete();
+    }
+
+    /**
+     * Backfill mirror secara aman untuk transaksi Kas & Bank historis yang belum memiliki pasangan mirror
+     * (tidak menyentuh coa_movements dan melewati transaksi yang sudah memiliki pasangan manual identik).
+     *
+     * @return array{kas_mirrored: int, bank_mirrored: int}
+     */
+    public function backfillMissingMirrors(): array
+    {
+        if (! $this->mirrorColumnsAvailable()) {
+            return ['kas_mirrored' => 0, 'bank_mirrored' => 0];
+        }
+
+        $kasMirrored = 0;
+        $bankMirrored = 0;
+
+        $kasRows = TransKas::nonMirror()->orderBy('id')->get();
+        foreach ($kasRows as $kas) {
+            $lawan = $kas->account_bank_id ? MasterCOA::find($kas->account_bank_id) : null;
+            if (! $this->isBankAccountCoa($lawan)) {
+                continue;
+            }
+
+            $alreadyMirrored = TransKasBank::where('mirror_source_type', 'TRANS_KAS')
+                ->where('mirror_source_id', $kas->id)
+                ->exists();
+            if ($alreadyMirrored) {
+                continue;
+            }
+
+            $oppositeType = $kas->tipe_transaksi === 'KAS_MASUK' ? 'BANK_KELUAR' : 'BANK_MASUK';
+            $manualExists = TransKasBank::nonMirror()
+                ->where('tipe_transaksi', $oppositeType)
+                ->where('account_bank_id', $kas->account_bank_id)
+                ->where('account_lawan_id', $kas->account_kas_id)
+                ->whereDate('tanggal_transaksi', $kas->tanggal_transaksi)
+                ->where('nominal', $kas->nominal)
+                ->exists();
+            if ($manualExists) {
+                continue;
+            }
+
+            $this->syncMirrorForKas($kas);
+            $kasMirrored++;
+        }
+
+        $bankRows = TransKasBank::nonMirror()->orderBy('id')->get();
+        foreach ($bankRows as $bank) {
+            $lawan = $bank->account_lawan_id ? MasterCOA::find($bank->account_lawan_id) : null;
+            if (! $this->isCashAccountCoa($lawan) && ! $this->isBankAccountCoa($lawan)) {
+                continue;
+            }
+
+            $alreadyMirrored = TransKas::where('mirror_source_type', 'TRANS_BANK')->where('mirror_source_id', $bank->id)->exists()
+                || TransKasBank::where('mirror_source_type', 'TRANS_BANK')->where('mirror_source_id', $bank->id)->exists();
+            if ($alreadyMirrored) {
+                continue;
+            }
+
+            if ($this->isCashAccountCoa($lawan)) {
+                $oppositeType = $bank->tipe_transaksi === 'BANK_KELUAR' ? 'KAS_MASUK' : 'KAS_KELUAR';
+                $manualExists = TransKas::nonMirror()
+                    ->where('tipe_transaksi', $oppositeType)
+                    ->where('account_kas_id', $bank->account_lawan_id)
+                    ->where('account_bank_id', $bank->account_bank_id)
+                    ->whereDate('tanggal_transaksi', $bank->tanggal_transaksi)
+                    ->where('nominal', $bank->nominal)
+                    ->exists();
+                if ($manualExists) {
+                    continue;
+                }
+            } else {
+                $oppositeType = $bank->tipe_transaksi === 'BANK_KELUAR' ? 'BANK_MASUK' : 'BANK_KELUAR';
+                $manualExists = TransKasBank::nonMirror()
+                    ->where('tipe_transaksi', $oppositeType)
+                    ->where('account_bank_id', $bank->account_lawan_id)
+                    ->where('account_lawan_id', $bank->account_bank_id)
+                    ->whereDate('tanggal_transaksi', $bank->tanggal_transaksi)
+                    ->where('nominal', $bank->nominal)
+                    ->exists();
+                if ($manualExists) {
+                    continue;
+                }
+            }
+
+            $this->syncMirrorForBank($bank);
+            $bankMirrored++;
+        }
+
+        return ['kas_mirrored' => $kasMirrored, 'bank_mirrored' => $bankMirrored];
     }
 
     /*
@@ -1346,7 +1705,7 @@ class TreasuryService
 
     public function postPoBilling(PoBilling $billing): void
     {
-        $billing->loadMissing(['supplier', 'subcountIn', 'purchaseOrder']);
+        $billing->loadMissing(['supplier.defaultCoaBeban', 'coaBeban', 'subcountIn', 'purchaseOrder']);
 
         $grandTotal = max(0.0, round((float) ($billing->grand_total ?? 0), 2));
         $pph23Nominal = max(0.0, round((float) ($billing->pph23 ?? 0), 2));
@@ -1359,14 +1718,16 @@ class TreasuryService
         }
 
         $isSubcount = $billing->isSubcount();
+        $isVendorJasa = $billing->isVendorJasa();
         $refNo = $billing->kode_tagihan ?? 'BILL-' . $billing->id;
         $tanggal = $billing->tanggal_transaksi
             ? Carbon::parse($billing->tanggal_transaksi)->toDateString()
             : now()->toDateString();
-        $namaSupplier = $billing->supplier?->nama_supplier ?? ($isSubcount ? 'Vendor Subcount' : 'Supplier');
+        $namaSupplier = $billing->supplier?->nama_supplier
+            ?? ($isVendorJasa ? 'Vendor Jasa' : ($isSubcount ? 'Vendor Subcount' : 'Supplier'));
         $docSuffix = $isSubcount && $billing->subcountIn?->no_subcount
             ? " [{$billing->subcountIn->no_subcount}]"
-            : '';
+            : ($isVendorJasa && filled($billing->invoice_vendor) ? " [{$billing->invoice_vendor}]" : '');
 
         $ppnNominal = max(0.0, round((float) ($billing->ppn ?? 0), 2));
         if ($ppnNominal >= $totalGross) {
@@ -1374,9 +1735,11 @@ class TreasuryService
         }
         $dppNominal = round($totalGross - $ppnNominal, 2);
 
-        $debitBaseCoa = $isSubcount
-            ? $this->resolveBiayaSubcountCoa()
-            : $this->resolvePersediaanBahanCoa();
+        $debitBaseCoa = $isVendorJasa
+            ? ($billing->coaBeban ?? $billing->supplier?->defaultCoaBeban ?? $this->resolveBiayaSubcountCoa())
+            : ($isSubcount
+                ? $this->resolveBiayaSubcountCoa()
+                : $this->resolvePersediaanBahanCoa());
         $ppnMasukanCoa = $ppnNominal > 0 ? $this->resolvePpnMasukanCoa() : null;
         $hutangCoa = $this->resolveHutangUsahaCoa();
 
@@ -1384,9 +1747,11 @@ class TreasuryService
             return;
         }
 
-        $debitLabel = $isSubcount
-            ? "Beban Jasa Subcount / Maklon Tagihan {$refNo}{$docSuffix} ({$namaSupplier})"
-            : "Pembelian / Persediaan Tagihan {$refNo} ({$namaSupplier})";
+        $debitLabel = $isVendorJasa
+            ? "Beban Jasa Vendor Tagihan {$refNo}{$docSuffix} ({$namaSupplier})"
+            : ($isSubcount
+                ? "Beban Jasa Subcount / Maklon Tagihan {$refNo}{$docSuffix} ({$namaSupplier})"
+                : "Pembelian / Persediaan Tagihan {$refNo} ({$namaSupplier})");
 
         // 1. DEBIT: Biaya Subcount Produksi (502.302) / Persediaan Bahan Baku (101.301) (+ PPN Masukan bila ada)
         if ($ppnMasukanCoa && $ppnNominal > 0 && $dppNominal > 0) {
@@ -1434,9 +1799,11 @@ class TreasuryService
                 'reference_no'   => $refNo,
                 'movement_type'  => 'KREDIT',
                 'nominal'        => $grandTotal,
-                'remarks'        => $isSubcount
-                    ? "Pengakuan Hutang Jasa Subcount Tagihan {$refNo}{$docSuffix} ({$namaSupplier})"
-                    : "Pengakuan Hutang Usaha Tagihan {$refNo} ({$namaSupplier})",
+                'remarks'        => $isVendorJasa
+                    ? "Pengakuan Hutang Jasa Vendor Tagihan {$refNo}{$docSuffix} ({$namaSupplier})"
+                    : ($isSubcount
+                        ? "Pengakuan Hutang Jasa Subcount Tagihan {$refNo}{$docSuffix} ({$namaSupplier})"
+                        : "Pengakuan Hutang Usaha Tagihan {$refNo} ({$namaSupplier})"),
             ]);
         }
 

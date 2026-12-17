@@ -4,15 +4,18 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\PoBillingResource\Pages;
 use App\Filament\Admin\Resources\PoBillingResource\RelationManagers;
+use App\Models\MasterSupplier;
 use App\Models\PenerimaanBarang;
 use App\Models\PoBilling;
 use App\Models\PurchaseOrder;
 use App\Models\SubcountIn;
 use App\Models\User;
 use App\Services\Finance\PoBillingService;
+use App\Support\AppCache;
 use App\Support\Filament\FinanceBulkActions;
 use App\Support\MoneyHelper;
 use Filament\Forms;
+use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Radio;
@@ -125,11 +128,13 @@ class PoBillingResource extends Resource
                     // ==========================================
                     Wizard\Step::make('Sumber & Info Tagihan')
                         ->icon('heroicon-o-document-text')
-                        ->description('Pilih sumber tagihan (LPB PO atau Penerimaan Subcount In), vendor, dan tanggal jatuh tempo')
+                        ->description('Pilih sumber tagihan (LPB PO, Penerimaan Subcount In, atau Tagihan Vendor Jasa Non-PO)')
                         ->schema([
                             Forms\Components\Hidden::make('purchase_order_id')->dehydrated(),
                             Forms\Components\Hidden::make('subcount_out_id')->dehydrated(),
-                            Forms\Components\Hidden::make('supplier_id')->dehydrated(),
+                            Forms\Components\Hidden::make('supplier_id')
+                                ->visible(fn (Get $get) => ($get('source_type') ?: PoBilling::SOURCE_PO_LPB) !== PoBilling::SOURCE_VENDOR_JASA)
+                                ->dehydrated(),
 
                             Radio::make('source_type')
                                 ->label('Sumber Tagihan')
@@ -147,8 +152,8 @@ class PoBillingResource extends Resource
                                     $set('subcount_in_id', null);
                                     $set('subcount_out_id', null);
                                     $set('supplier_id', null);
+                                    $set('coa_beban_id', null);
                                     $set('supplier_name_display', null);
-                                    $set('items', []);
                                     $set('total_barang', '0');
                                     $set('ppn', '0');
                                     $set('pph23', '0');
@@ -156,10 +161,28 @@ class PoBillingResource extends Resource
                                     $set('dp', '0');
                                     $set('grand_total', '0');
 
-                                    if ($state === PoBilling::SOURCE_SUBCOUNT_IN) {
+                                    if ($state === PoBilling::SOURCE_VENDOR_JASA) {
+                                        $set('ppn_rate', '0');
+                                        $set('pph23_rate', '2');
+                                        $set('items', [
+                                            (string) Str::uuid() => [
+                                                'item_id'             => null,
+                                                'subcount_in_item_id' => null,
+                                                'spk_id'              => null,
+                                                'finish_good_item_id' => null,
+                                                'item_name'           => '',
+                                                'qty'                 => '1',
+                                                'harga'               => '0',
+                                                'diskon'              => 0,
+                                                'subtotal'            => '0',
+                                            ],
+                                        ]);
+                                    } elseif ($state === PoBilling::SOURCE_SUBCOUNT_IN) {
+                                        $set('items', []);
                                         $set('ppn_rate', '0');
                                         $set('pph23_rate', '2');
                                     } else {
+                                        $set('items', []);
                                         $set('ppn_rate', '11');
                                         $set('pph23_rate', '0');
                                     }
@@ -296,9 +319,66 @@ class PoBillingResource extends Resource
                                             static::hydrateSubcountInState($state ? (int) $state : null, $set, $get);
                                         }),
 
+                                    Select::make('supplier_id')
+                                        ->label('Vendor Jasa / Supplier')
+                                        ->placeholder('Pilih Vendor Jasa (atau klik + untuk tambah baru)...')
+                                        ->options(function (?PoBilling $record): array {
+                                            $opts = AppCache::financeVendorOptions();
+                                            if ($record?->supplier_id && ! array_key_exists($record->supplier_id, $opts)) {
+                                                $s = MasterSupplier::find($record->supplier_id);
+                                                if ($s) {
+                                                    $opts[$s->id] = $s->display_label;
+                                                }
+                                            }
+
+                                            return $opts;
+                                        })
+                                        ->visible(fn (Get $get) => $get('source_type') === PoBilling::SOURCE_VENDOR_JASA)
+                                        ->required(fn (Get $get) => $get('source_type') === PoBilling::SOURCE_VENDOR_JASA)
+                                        ->searchable()
+                                        ->preload()
+                                        ->live()
+                                        ->afterStateUpdated(function ($state, Set $set, Get $get): void {
+                                            if (! $state) {
+                                                return;
+                                            }
+                                            $vendor = MasterSupplier::find($state);
+                                            if (! $vendor) {
+                                                return;
+                                            }
+                                            if ($vendor->default_coa_beban_id && blank($get('coa_beban_id'))) {
+                                                $set('coa_beban_id', $vendor->default_coa_beban_id);
+                                            }
+                                            $set('ppn_rate', $vendor->is_pkp ? '11' : '0');
+                                            $pphRate = in_array((int) round((float) $vendor->default_pph23_rate), [0, 2, 4], true)
+                                                ? (string) ((int) round((float) $vendor->default_pph23_rate))
+                                                : '0';
+                                            $set('pph23_rate', $pphRate);
+                                            if (($vendor->termin_hari ?? 0) > 0 && filled($get('tanggal_transaksi'))) {
+                                                $set('tanggal_jatuh_tempo', \Carbon\Carbon::parse($get('tanggal_transaksi'))->addDays((int) $vendor->termin_hari)->toDateString());
+                                            }
+                                            static::recalculateRootTotals($set, $get);
+                                        })
+                                        ->createOptionAction(fn (FormAction $action) => $action
+                                            ->modalHeading('Tambah Vendor Jasa Baru')
+                                            ->modalSubmitActionLabel('Simpan Vendor')
+                                            ->modalWidth('lg'))
+                                        ->createOptionForm(MasterSupplierResource::quickCreateOptionForm(MasterSupplier::KATEGORI_JASA))
+                                        ->createOptionUsing(fn (array $data): int => MasterSupplierResource::quickCreateOptionUsing($data, MasterSupplier::KATEGORI_JASA)),
+
+                                    Select::make('coa_beban_id')
+                                        ->label('Akun COA Beban Jasa (Debit)')
+                                        ->placeholder('Pilih akun biaya jasa (mis. 602.xxx / 502.xxx)...')
+                                        ->options(fn () => MasterSupplierResource::coaBebanOptions())
+                                        ->visible(fn (Get $get) => $get('source_type') === PoBilling::SOURCE_VENDOR_JASA)
+                                        ->required(fn (Get $get) => $get('source_type') === PoBilling::SOURCE_VENDOR_JASA)
+                                        ->searchable()
+                                        ->preload(),
+
                                     TextInput::make('supplier_name_display')
                                         ->label('Supplier / Vendor Tertagih')
                                         ->placeholder('Otomatis terisi dari LPB / Subcount In')
+                                        ->visible(fn (Get $get) => ($get('source_type') ?: PoBilling::SOURCE_PO_LPB) !== PoBilling::SOURCE_VENDOR_JASA)
                                         ->disabled()
                                         ->dehydrated(false),
 
@@ -342,19 +422,22 @@ class PoBillingResource extends Resource
                         ->icon('heroicon-o-calculator')
                         ->description('Verifikasi qty, harga satuan/jasa, PPN, potongan PPh 23, dan grand total netto')
                         ->schema([
-                            Section::make(fn (Get $get): string => $get('source_type') === PoBilling::SOURCE_SUBCOUNT_IN
-                                ? 'Rincian Jasa Subcount (Subcount In)'
-                                : 'Item Details (LPB)')
+                            Section::make(fn (Get $get): string => match ($get('source_type')) {
+                                PoBilling::SOURCE_VENDOR_JASA  => 'Rincian Pekerjaan / Tagihan Jasa Vendor',
+                                PoBilling::SOURCE_SUBCOUNT_IN  => 'Rincian Jasa Subcount (Subcount In)',
+                                default                        => 'Item Details (LPB)',
+                            })
                                 ->schema([
                                     Repeater::make('items')
                                         ->defaultItems(0)
                                         ->collapsible()
                                         ->collapsed(false)
                                         ->cloneable(false)
-                                        ->addable(false)
-                                        ->deletable(false)
+                                        ->addable(fn (Get $get): bool => $get('source_type') === PoBilling::SOURCE_VENDOR_JASA)
+                                        ->deletable(fn (Get $get): bool => $get('source_type') === PoBilling::SOURCE_VENDOR_JASA)
+                                        ->addActionLabel('+ Tambah Baris Jasa')
                                         ->reorderable(false)
-                                        ->itemLabel(fn (array $state): ?string => $state['item_name'] ?? 'Item')
+                                        ->itemLabel(fn (array $state): ?string => filled($state['item_name'] ?? null) ? $state['item_name'] : 'Rincian Item / Jasa')
                                         ->schema([
                                             Forms\Components\Hidden::make('item_id')->dehydrated(),
                                             Forms\Components\Hidden::make('subcount_in_item_id')->dehydrated(),
@@ -364,17 +447,19 @@ class PoBillingResource extends Resource
                                                 ->schema([
                                                     TextInput::make('item_name')
                                                         ->label('Nama Item / Pekerjaan')
-                                                        ->disabled()
+                                                        ->placeholder('Contoh: Servis Mesin Printing / Ekspedisi Bulanan')
+                                                        ->disabled(fn (Get $get): bool => ($get('../../source_type') ?: PoBilling::SOURCE_PO_LPB) !== PoBilling::SOURCE_VENDOR_JASA)
+                                                        ->required(fn (Get $get): bool => $get('../../source_type') === PoBilling::SOURCE_VENDOR_JASA)
                                                         ->dehydrated(),
 
                                                     TextInput::make('qty')
-                                                        ->label('Qty Diterima')
+                                                        ->label(fn (Get $get): string => $get('../../source_type') === PoBilling::SOURCE_VENDOR_JASA ? 'Qty / Vol' : 'Qty Diterima')
                                                         ->quantityMask(2)
                                                         ->live(onBlur: true)
                                                         ->afterStateUpdated(fn (Set $set, Get $get) => static::recalculateItemRowAndTotals($set, $get)),
 
                                                     TextInput::make('harga')
-                                                        ->label(fn (Get $get): string => $get('../../source_type') === PoBilling::SOURCE_SUBCOUNT_IN
+                                                        ->label(fn (Get $get): string => in_array($get('../../source_type'), [PoBilling::SOURCE_SUBCOUNT_IN, PoBilling::SOURCE_VENDOR_JASA], true)
                                                             ? 'Harga Jasa / Satuan'
                                                             : 'Harga Satuan')
                                                         ->prefix('Rp')
@@ -407,9 +492,11 @@ class PoBillingResource extends Resource
                                     Grid::make(3)
                                         ->schema([
                                             TextInput::make('total_barang')
-                                                ->label(fn (Get $get): string => $get('source_type') === PoBilling::SOURCE_SUBCOUNT_IN
-                                                    ? 'Total Jasa Subcount (DPP)'
-                                                    : 'Total Barang (DPP)')
+                                                ->label(fn (Get $get): string => match ($get('source_type')) {
+                                                    PoBilling::SOURCE_VENDOR_JASA => 'Total Jasa Vendor (DPP)',
+                                                    PoBilling::SOURCE_SUBCOUNT_IN => 'Total Jasa Subcount (DPP)',
+                                                    default                       => 'Total Barang (DPP)',
+                                                })
                                                 ->prefix('Rp')
                                                 ->currencyMask(2)
                                                 ->disabled()
@@ -435,14 +522,14 @@ class PoBillingResource extends Resource
                                                 ->dehydrated(),
 
                                             Select::make('pph23_rate')
-                                                ->label('Potongan PPh 23 (Jasa Maklon)')
+                                                ->label('Potongan PPh 23 (Jasa)')
                                                 ->options([
                                                     '0' => '0% (Tanpa Potongan PPh 23)',
-                                                    '2' => '2% (PPh 23 Jasa Maklon — Ber-NPWP)',
-                                                    '4' => '4% (PPh 23 Jasa Maklon — Non-NPWP)',
+                                                    '2' => '2% (PPh 23 Jasa — Ber-NPWP)',
+                                                    '4' => '4% (PPh 23 Jasa — Non-NPWP)',
                                                 ])
                                                 ->default('0')
-                                                ->visible(fn (Get $get): bool => $get('source_type') === PoBilling::SOURCE_SUBCOUNT_IN || (float) (MoneyHelper::clean($get('pph23')) ?? 0) > 0)
+                                                ->visible(fn (Get $get): bool => in_array($get('source_type'), [PoBilling::SOURCE_SUBCOUNT_IN, PoBilling::SOURCE_VENDOR_JASA], true) || (float) (MoneyHelper::clean($get('pph23')) ?? 0) > 0)
                                                 ->dehydrated()
                                                 ->live()
                                                 ->afterStateUpdated(fn (Set $set, Get $get) => static::recalculateRootTotals($set, $get)),
@@ -453,7 +540,7 @@ class PoBillingResource extends Resource
                                                 ->currencyMask(2)
                                                 ->default(0)
                                                 ->helperText('Otomatis mengurangi hutang ke vendor & masuk ke Hutang PPh 23 (201.303)')
-                                                ->visible(fn (Get $get): bool => $get('source_type') === PoBilling::SOURCE_SUBCOUNT_IN || (float) (MoneyHelper::clean($get('pph23')) ?? 0) > 0)
+                                                ->visible(fn (Get $get): bool => in_array($get('source_type'), [PoBilling::SOURCE_SUBCOUNT_IN, PoBilling::SOURCE_VENDOR_JASA], true) || (float) (MoneyHelper::clean($get('pph23')) ?? 0) > 0)
                                                 ->disabled()
                                                 ->dehydrated(),
 
@@ -532,7 +619,7 @@ class PoBillingResource extends Resource
         $totalBarang = round($totalBarang, 2);
 
         $sourceType = $get('source_type') ?: PoBilling::SOURCE_PO_LPB;
-        if ($sourceType === PoBilling::SOURCE_SUBCOUNT_IN) {
+        if (in_array($sourceType, [PoBilling::SOURCE_SUBCOUNT_IN, PoBilling::SOURCE_VENDOR_JASA], true)) {
             $ppnRate = (float) ($get('ppn_rate') ?? 0);
         } else {
             $poId = $get('purchase_order_id');
@@ -572,7 +659,7 @@ class PoBillingResource extends Resource
         $totalBarang = round($totalBarang, 2);
 
         $sourceType = $get('../../source_type') ?: PoBilling::SOURCE_PO_LPB;
-        if ($sourceType === PoBilling::SOURCE_SUBCOUNT_IN) {
+        if (in_array($sourceType, [PoBilling::SOURCE_SUBCOUNT_IN, PoBilling::SOURCE_VENDOR_JASA], true)) {
             $ppnRate = (float) ($get('../../ppn_rate') ?? 0);
         } else {
             $poId = $get('../../purchase_order_id');
@@ -626,7 +713,9 @@ class PoBillingResource extends Resource
                                     ->label('Sumber Tagihan')
                                     ->badge()
                                     ->formatStateUsing(fn (?string $state, PoBilling $record): string => $record->source_label)
-                                    ->color(fn (?string $state, PoBilling $record): string => $record->isSubcount() ? 'warning' : 'info'),
+                                    ->color(fn (?string $state, PoBilling $record): string => $record->isVendorJasa()
+                                        ? 'success'
+                                        : ($record->isSubcount() ? 'warning' : 'info')),
 
                                 TextEntry::make('status')
                                     ->label('Status Pembayaran')
@@ -651,16 +740,26 @@ class PoBillingResource extends Resource
                                     ->placeholder('-'),
 
                                 TextEntry::make('dokumen_terima')
-                                    ->label('LPB / Subcount In')
-                                    ->state(fn (PoBilling $record): string => $record->isSubcount()
-                                        ? ($record->subcountIn?->no_subcount ?? '-')
-                                        : ($record->penerimaanBarang?->no_penerimaan ?? '-')),
+                                    ->label('LPB / Subcount / COA Beban')
+                                    ->state(function (PoBilling $record): string {
+                                        if ($record->isVendorJasa()) {
+                                            return $record->coaBeban
+                                                ? trim((string) $record->coaBeban->kode_akun) . ' - ' . $record->coaBeban->nama_akun
+                                                : 'Tagihan Jasa Non-PO';
+                                        }
+
+                                        return $record->isSubcount()
+                                            ? ($record->subcountIn?->no_subcount ?? '-')
+                                            : ($record->penerimaanBarang?->no_penerimaan ?? '-');
+                                    }),
 
                                 TextEntry::make('dokumen_asal')
-                                    ->label('PO / Subcount Out')
-                                    ->state(fn (PoBilling $record): string => $record->isSubcount()
-                                        ? ($record->subcountOut?->surat_jalan_subcount ?? $record->subcountIn?->resolved_subcount_out?->surat_jalan_subcount ?? '-')
-                                        : ($record->purchaseOrder?->no_po ?? '-')),
+                                    ->label('PO / Subcount Out / Ref')
+                                    ->state(fn (PoBilling $record): string => $record->isVendorJasa()
+                                        ? ($record->invoice_vendor ?: 'Non-PO')
+                                        : ($record->isSubcount()
+                                            ? ($record->subcountOut?->surat_jalan_subcount ?? $record->subcountIn?->resolved_subcount_out?->surat_jalan_subcount ?? '-')
+                                            : ($record->purchaseOrder?->no_po ?? '-'))),
 
                                 TextEntry::make('tanggal_transaksi')
                                     ->label('Tgl Transaksi / Jatuh Tempo')
@@ -775,23 +874,37 @@ class PoBillingResource extends Resource
                     ->label('Sumber')
                     ->badge()
                     ->formatStateUsing(fn (?string $state, PoBilling $record): string => $record->source_label)
-                    ->color(fn (?string $state, PoBilling $record): string => $record->isSubcount() ? 'warning' : 'info'),
+                    ->color(fn (?string $state, PoBilling $record): string => $record->isVendorJasa()
+                        ? 'success'
+                        : ($record->isSubcount() ? 'warning' : 'info')),
 
                 Tables\Columns\TextColumn::make('dokumen_terima')
-                    ->label('LPB / Subcount In')
-                    ->getStateUsing(fn (PoBilling $record): string => $record->isSubcount()
-                        ? ($record->subcountIn?->no_subcount ?? '-')
-                        : ($record->penerimaanBarang?->no_penerimaan ?? '-'))
+                    ->label('LPB / Subcount / COA')
+                    ->getStateUsing(function (PoBilling $record): string {
+                        if ($record->isVendorJasa()) {
+                            return $record->coaBeban
+                                ? trim((string) $record->coaBeban->kode_akun) . ' - ' . $record->coaBeban->nama_akun
+                                : 'Non-PO';
+                        }
+
+                        return $record->isSubcount()
+                            ? ($record->subcountIn?->no_subcount ?? '-')
+                            : ($record->penerimaanBarang?->no_penerimaan ?? '-');
+                    })
+                    ->limit(28)
                     ->searchable(query: function (Builder $query, string $search): Builder {
                         return $query->whereHas('penerimaanBarang', fn (Builder $q) => $q->where('no_penerimaan', 'like', "%{$search}%"))
-                            ->orWhereHas('subcountIn', fn (Builder $q) => $q->where('no_subcount', 'like', "%{$search}%"));
+                            ->orWhereHas('subcountIn', fn (Builder $q) => $q->where('no_subcount', 'like', "%{$search}%"))
+                            ->orWhereHas('coaBeban', fn (Builder $q) => $q->where('nama_akun', 'like', "%{$search}%")->orWhere('kode_akun', 'like', "%{$search}%"));
                     }),
 
                 Tables\Columns\TextColumn::make('dokumen_referensi')
-                    ->label('PO / Subcount Out')
-                    ->getStateUsing(fn (PoBilling $record): string => $record->isSubcount()
-                        ? ($record->subcountOut?->surat_jalan_subcount ?? $record->subcountIn?->resolved_subcount_out?->surat_jalan_subcount ?? '-')
-                        : ($record->purchaseOrder?->no_po ?? '-'))
+                    ->label('PO / Subcount Out / Inv')
+                    ->getStateUsing(fn (PoBilling $record): string => $record->isVendorJasa()
+                        ? ($record->invoice_vendor ?: 'Non-PO')
+                        : ($record->isSubcount()
+                            ? ($record->subcountOut?->surat_jalan_subcount ?? $record->subcountIn?->resolved_subcount_out?->surat_jalan_subcount ?? '-')
+                            : ($record->purchaseOrder?->no_po ?? '-')))
                     ->description(function (PoBilling $record): ?string {
                         if ($record->isSubcount()) {
                             $proses = $record->subcountOut?->jenis_proses_label ?? $record->subcountIn?->resolved_subcount_out?->jenis_proses_label;
@@ -939,6 +1052,7 @@ class PoBillingResource extends Resource
             'subcountIn.subcountOut',
             'subcountOut',
             'supplier',
+            'coaBeban',
         ]);
     }
 

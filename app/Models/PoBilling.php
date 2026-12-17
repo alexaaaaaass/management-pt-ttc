@@ -12,10 +12,12 @@ class PoBilling extends Model
 {
     public const SOURCE_PO_LPB = 'PO_LPB';
     public const SOURCE_SUBCOUNT_IN = 'SUBCOUNT_IN';
+    public const SOURCE_VENDOR_JASA = 'VENDOR_JASA';
 
     public const SOURCE_OPTIONS = [
         self::SOURCE_PO_LPB      => 'Penerimaan Barang (PO / LPB)',
         self::SOURCE_SUBCOUNT_IN => 'Penerimaan Subcount (Subcount In)',
+        self::SOURCE_VENDOR_JASA => 'Tagihan Vendor Jasa (Non-PO)',
     ];
 
     protected $fillable = [
@@ -26,6 +28,7 @@ class PoBilling extends Model
         'subcount_in_id',
         'subcount_out_id',
         'supplier_id',
+        'coa_beban_id',
         'karyawan_id',
         'invoice_vendor',
         'periode',
@@ -80,6 +83,11 @@ class PoBilling extends Model
         return $this->belongsTo(MasterSupplier::class, 'supplier_id');
     }
 
+    public function coaBeban()
+    {
+        return $this->belongsTo(MasterCOA::class, 'coa_beban_id');
+    }
+
     public function items()
     {
         return $this->hasMany(PoBillingItem::class);
@@ -95,13 +103,27 @@ class PoBilling extends Model
         return $this->source_type === self::SOURCE_SUBCOUNT_IN || ! empty($this->subcount_in_id);
     }
 
+    public function isVendorJasa(): bool
+    {
+        return $this->source_type === self::SOURCE_VENDOR_JASA;
+    }
+
     public function getSourceLabelAttribute(): string
     {
+        if ($this->isVendorJasa()) {
+            return 'Vendor Jasa';
+        }
+
         return $this->isSubcount() ? 'Subcount' : 'PO / LPB';
     }
 
     public function getSourceReferenceAttribute(): string
     {
+        if ($this->isVendorJasa()) {
+            return $this->invoice_vendor
+                ?: ($this->coaBeban ? trim((string) $this->coaBeban->kode_akun) : 'Non-PO');
+        }
+
         if ($this->isSubcount()) {
             return $this->subcountIn?->no_subcount
                 ?? $this->subcountOut?->surat_jalan_subcount

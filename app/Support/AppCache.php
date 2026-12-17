@@ -41,6 +41,8 @@ class AppCache
     public const KEY_MASTER_COA_CASH_BANK = 'ttc:master:coa_cash_bank_options';
     public const KEY_MASTER_COA_PAYMENT_SOURCE = 'ttc:master:coa_payment_source_options';
     public const KEY_MASTER_SUPPLIERS = 'ttc:master:supplier_options';
+    public const KEY_MASTER_PURCHASING_SUPPLIERS = 'ttc:master:purchasing_supplier_options';
+    public const KEY_MASTER_FINANCE_VENDORS = 'ttc:master:finance_vendor_options';
     public const KEY_MASTER_SUBCOUNT_VENDORS = 'ttc:master:subcount_vendor_options';
 
     /**
@@ -257,6 +259,7 @@ class AppCache
             self::KEY_MASTER_SUPPLIERS,
             self::TTL_MASTER,
             fn () => MasterSupplier::query()
+                ->active()
                 ->orderBy('nama_supplier')
                 ->pluck('nama_supplier', 'id')
                 ->all()
@@ -264,6 +267,48 @@ class AppCache
     }
 
     /**
+     * Supplier untuk Purchasing (prioritas MATERIAL & HYBRID di atas).
+     *
+     * @return array<int, string>
+     */
+    public static function purchasingSupplierOptions(): array
+    {
+        return self::remember(
+            self::KEY_MASTER_PURCHASING_SUPPLIERS,
+            self::TTL_MASTER,
+            fn () => MasterSupplier::query()
+                ->active()
+                ->orderByRaw("CASE kategori_vendor WHEN 'MATERIAL' THEN 0 WHEN 'HYBRID' THEN 1 WHEN 'SUBCOUNT' THEN 2 ELSE 3 END")
+                ->orderBy('nama_supplier')
+                ->get(['id', 'nama_supplier', 'kategori_vendor', 'jenis_supplier'])
+                ->mapWithKeys(fn (MasterSupplier $s): array => [$s->id => $s->display_label])
+                ->all()
+        );
+    }
+
+    /**
+     * Vendor untuk modul Finance (prioritas JASA & HYBRID di atas).
+     *
+     * @return array<int, string>
+     */
+    public static function financeVendorOptions(): array
+    {
+        return self::remember(
+            self::KEY_MASTER_FINANCE_VENDORS,
+            self::TTL_MASTER,
+            fn () => MasterSupplier::query()
+                ->active()
+                ->orderByRaw("CASE kategori_vendor WHEN 'JASA' THEN 0 WHEN 'HYBRID' THEN 1 WHEN 'SUBCOUNT' THEN 2 ELSE 3 END")
+                ->orderBy('nama_supplier')
+                ->get(['id', 'nama_supplier', 'kategori_vendor', 'jenis_supplier'])
+                ->mapWithKeys(fn (MasterSupplier $s): array => [$s->id => $s->display_label])
+                ->all()
+        );
+    }
+
+    /**
+     * Vendor untuk modul Subcount (prioritas SUBCOUNT, HYBRID, lalu JASA).
+     *
      * @return array<int, string>
      */
     public static function subcountVendorOptions(): array
@@ -272,17 +317,11 @@ class AppCache
             self::KEY_MASTER_SUBCOUNT_VENDORS,
             self::TTL_MASTER,
             fn () => MasterSupplier::query()
-                ->orderByRaw("CASE WHEN LOWER(COALESCE(jenis_supplier, '')) LIKE '%subcount%' OR LOWER(COALESCE(jenis_supplier, '')) LIKE '%maklo%' THEN 0 ELSE 1 END")
-                ->orderByDesc('id')
-                ->get(['id', 'nama_supplier', 'jenis_supplier'])
-                ->mapWithKeys(function (MasterSupplier $supplier): array {
-                    $label = $supplier->nama_supplier;
-                    if (filled($supplier->jenis_supplier)) {
-                        $label .= ' — ' . $supplier->jenis_supplier;
-                    }
-
-                    return [$supplier->id => $label];
-                })
+                ->active()
+                ->orderByRaw("CASE kategori_vendor WHEN 'SUBCOUNT' THEN 0 WHEN 'HYBRID' THEN 1 WHEN 'JASA' THEN 2 ELSE 3 END")
+                ->orderBy('nama_supplier')
+                ->get(['id', 'nama_supplier', 'kategori_vendor', 'jenis_supplier'])
+                ->mapWithKeys(fn (MasterSupplier $s): array => [$s->id => $s->display_label])
                 ->all()
         );
     }
@@ -332,6 +371,8 @@ class AppCache
     {
         self::forget(
             self::KEY_MASTER_SUPPLIERS,
+            self::KEY_MASTER_PURCHASING_SUPPLIERS,
+            self::KEY_MASTER_FINANCE_VENDORS,
             self::KEY_MASTER_SUBCOUNT_VENDORS
         );
     }

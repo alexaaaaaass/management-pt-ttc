@@ -20,6 +20,7 @@ class OperasionalPay extends Model
         'account_kas_id',
         'account_beban_id',
         'karyawan_id',
+        'supplier_id',
         'nominal',
         'nopol',
         'odometer',
@@ -60,5 +61,10 @@ class OperasionalPay extends Model
     public function karyawan()
     {
         return $this->belongsTo(Karyawan::class);
+    }
+
+    public function supplier()
+    {
+        return $this->belongsTo(MasterSupplier::class, 'supplier_id');
     }
 }

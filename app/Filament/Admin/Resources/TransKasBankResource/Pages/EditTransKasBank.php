@@ -23,7 +23,17 @@ class EditTransKasBank extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            Actions\Action::make('open_source')
+                ->label('Buka Transaksi Asal')
+                ->icon('heroicon-o-arrow-top-right-on-square')
+                ->color('info')
+                ->visible(fn (): bool => (bool) $this->record?->isMirror())
+                ->url(fn (): string => $this->record->mirror_source_type === 'TRANS_KAS'
+                    ? \App\Filament\Admin\Resources\TransKasResource::getUrl('edit', ['record' => $this->record->mirror_source_id])
+                    : TransKasBankResource::getUrl('edit', ['record' => $this->record->mirror_source_id])),
+
             Actions\DeleteAction::make()
+                ->hidden(fn ($record): bool => (bool) $record?->isMirror())
                 ->using(fn ($record) => app(TreasuryService::class)->deleteBank($record)),
         ];
     }

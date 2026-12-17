@@ -21,9 +21,11 @@ class EditPoBilling extends EditRecord
     {
         $this->record->loadMissing(['supplier', 'purchaseOrder.supplier', 'subcountIn.supplier', 'subcountOut.supplier', 'items']);
 
-        $data['source_type'] = $this->record->isSubcount()
-            ? PoBilling::SOURCE_SUBCOUNT_IN
-            : PoBilling::SOURCE_PO_LPB;
+        $data['source_type'] = $this->record->isVendorJasa()
+            ? PoBilling::SOURCE_VENDOR_JASA
+            : ($this->record->isSubcount()
+                ? PoBilling::SOURCE_SUBCOUNT_IN
+                : PoBilling::SOURCE_PO_LPB);
 
         $data['supplier_name_display'] = $this->record->supplier?->nama_supplier
             ?? $this->record->purchaseOrder?->supplier?->nama_supplier
@@ -32,7 +34,7 @@ class EditPoBilling extends EditRecord
 
         $ppnRate = $this->record->ppn_rate;
         if ($ppnRate === null) {
-            $ppnRate = $this->record->isSubcount()
+            $ppnRate = ($this->record->isSubcount() || $this->record->isVendorJasa())
                 ? ((float) $this->record->ppn > 0 ? 11.0 : 0.0)
                 : ((float) ($this->record->purchaseOrder?->ppn ?? 11.0));
         }

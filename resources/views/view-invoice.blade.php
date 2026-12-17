@@ -5,6 +5,9 @@
     $invoice->loadMissing([
         'items',
         'customer',
+        'creator',
+        'approver',
+        'logs.user',
         'salesOrder.customer',
         'salesOrder.itemable',
         'suratJalan.salesOrder.customer',
@@ -13,7 +16,17 @@
         'payments.metodeBayar',
         'payments.coa',
         'payments.karyawan',
+        'payments.creator',
     ]);
+
+    $auditTimeline = $invoice->buildAuditTimeline();
+    $tzWib = config('app.timezone', 'Asia/Jakarta') ?: 'Asia/Jakarta';
+    $issuedAtLabel = $invoice->created_at
+        ? \Carbon\Carbon::parse($invoice->created_at)->timezone($tzWib)->locale('id')->translatedFormat('d M Y · H:i') . ' WIB'
+        : ($invoice->tanggal_invoice ? \Carbon\Carbon::parse($invoice->tanggal_invoice)->locale('id')->translatedFormat('d M Y') : '-');
+    $approvedAtLabel = $invoice->approved_at
+        ? \Carbon\Carbon::parse($invoice->approved_at)->timezone($tzWib)->locale('id')->translatedFormat('d M Y · H:i') . ' WIB'
+        : null;
 
     $sj = $invoice->suratJalan;
     $so = $invoice->salesOrder ?? $sj?->salesOrder;
@@ -57,6 +70,12 @@
                         >
                             {{ strtoupper($invoice->status ?? 'DRAFT') }}
                         </x-filament::badge>
+                        <x-filament::badge
+                            :color="$invoice->is_approved ? 'success' : 'gray'"
+                            size="md"
+                        >
+                            {{ $invoice->is_approved ? 'APPROVED' : 'MENUNGGU APPROVAL' }}
+                        </x-filament::badge>
                     </div>
 
                     <p class="text-gray-500">
@@ -98,6 +117,27 @@
                 <div>
                     <p class="text-sm text-gray-500">No Sales Order</p>
                     <p class="font-bold">{{ $so?->no_sales_order ?? '-' }}</p>
+                </div>
+
+                <div>
+                    <p class="text-sm text-gray-500">Diterbitkan Oleh</p>
+                    <p class="font-semibold text-gray-900 dark:text-white">{{ $invoice->issuer_name }}</p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 tabular-nums">{{ $issuedAtLabel }}</p>
+                </div>
+
+                <div class="sm:col-span-2">
+                    <p class="text-sm text-gray-500">Approval Invoice</p>
+                    @if ($invoice->is_approved)
+                        <p class="font-semibold text-emerald-700 dark:text-emerald-400">
+                            Disetujui oleh {{ $invoice->approver?->name ?: 'Direktur / Super Admin' }}
+                        </p>
+                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 tabular-nums">
+                            {{ $approvedAtLabel }}@if($invoice->approval_note) · {{ $invoice->approval_note }}@endif
+                        </p>
+                    @else
+                        <p class="font-medium text-gray-600 dark:text-gray-300">Menunggu Approval Direktur / Super Admin</p>
+                        <p class="text-xs text-gray-400 dark:text-gray-500 mt-0.5">Soft approval — cetak PDF & pembayaran tetap dapat berjalan</p>
+                    @endif
                 </div>
             </div>
         </x-filament::section>
@@ -301,6 +341,119 @@
                     @endif
                 </table>
             </div>
+        </x-filament::section>
+
+        {{-- RIWAYAT & AUDIT LOG INVOICE (MINIMALIS TIMELINE) --}}
+        <x-filament::section>
+            <style>
+                .inv-tl-list {
+                    position: relative;
+                    list-style: none;
+                    margin: 0;
+                    padding: 0 0 0 22px;
+                    border-left: 1px solid #e5e7eb;
+                    margin-left: 6px;
+                }
+                .dark .inv-tl-list {
+                    border-left-color: rgba(255, 255, 255, 0.12);
+                }
+                .inv-tl-item {
+                    position: relative;
+                    padding-bottom: 18px;
+                }
+                .inv-tl-item:last-child {
+                    padding-bottom: 0;
+                }
+                .inv-tl-dot {
+                    box-sizing: border-box;
+                    position: absolute;
+                    left: -28px;
+                    top: 4px;
+                    width: 11px;
+                    height: 11px;
+                    border-radius: 999px;
+                    border: 2px solid #ffffff;
+                }
+                .dark .inv-tl-dot {
+                    border-color: #18181b;
+                }
+                .inv-tl-dot.tone-blue { background: #3b82f6; }
+                .inv-tl-dot.tone-emerald { background: #10b981; }
+                .inv-tl-dot.tone-amber { background: #f59e0b; }
+                .inv-tl-dot.tone-rose { background: #f43f5e; }
+                .inv-tl-dot.tone-gray { background: #94a3b8; }
+                .inv-tl-head {
+                    display: flex;
+                    flex-wrap: wrap;
+                    align-items: baseline;
+                    justify-content: space-between;
+                    gap: 4px 12px;
+                }
+                .inv-tl-title {
+                    font-size: 13.5px;
+                    font-weight: 600;
+                    color: #0f172a;
+                }
+                .dark .inv-tl-title { color: #f8fafc; }
+                .inv-tl-time {
+                    font-size: 11.5px;
+                    color: #64748b;
+                    font-variant-numeric: tabular-nums;
+                    white-space: nowrap;
+                }
+                .dark .inv-tl-time { color: #94a3b8; }
+                .inv-tl-meta {
+                    margin-top: 3px;
+                    font-size: 12.5px;
+                    line-height: 1.45;
+                    color: #475569;
+                }
+                .dark .inv-tl-meta { color: #cbd5e1; }
+                .inv-tl-actor {
+                    font-weight: 600;
+                    color: #0f172a;
+                }
+                .dark .inv-tl-actor { color: #f1f5f9; }
+            </style>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+                <div>
+                    <h2 class="text-base sm:text-lg font-semibold text-gray-900 dark:text-white">
+                        Riwayat &amp; Log Aktivitas Invoice
+                    </h2>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                        Jejak penerbitan, persetujuan, perubahan, dan pembayaran invoice
+                    </p>
+                </div>
+                <span class="text-xs font-medium text-gray-500 dark:text-gray-400 tabular-nums">
+                    {{ count($auditTimeline) }} aktivitas
+                </span>
+            </div>
+
+            @if (count($auditTimeline) > 0)
+                <ol class="inv-tl-list">
+                    @foreach ($auditTimeline as $entry)
+                        <li class="inv-tl-item">
+                            <span class="inv-tl-dot tone-{{ $entry['tone'] ?? 'gray' }}"></span>
+
+                            <div class="inv-tl-head">
+                                <span class="inv-tl-title">{{ $entry['title'] }}</span>
+                                <time class="inv-tl-time">{{ $entry['timestamp'] }}</time>
+                            </div>
+
+                            <div class="inv-tl-meta">
+                                <span>Oleh <span class="inv-tl-actor">{{ $entry['actor'] }}</span></span>
+                                @if (! empty($entry['description']))
+                                    <span style="opacity: 0.45; margin: 0 5px;">·</span>
+                                    <span>{{ $entry['description'] }}</span>
+                                @endif
+                            </div>
+                        </li>
+                    @endforeach
+                </ol>
+            @else
+                <p class="text-sm text-gray-400 text-center py-4">Belum ada catatan aktivitas.</p>
+            @endif
         </x-filament::section>
 
     </div>

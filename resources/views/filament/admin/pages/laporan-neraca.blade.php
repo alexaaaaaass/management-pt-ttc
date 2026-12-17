@@ -7,11 +7,53 @@
         $tetapPct = round(((float) $data['total_aset_tetap'] / $aktivaBase) * 100, 1);
         $utangPct = round(((float) $data['total_kewajiban'] / $aktivaBase) * 100, 1);
         $modalPct = round(((float) $data['total_ekuitas'] / $aktivaBase) * 100, 1);
+        $aktivaCount = count($data['aset_lancar'] ?? []) + count($data['aset_tetap'] ?? []) + count($data['aset_lainnya'] ?? []);
+        $pasivaCount = count($data['kewajiban_lancar'] ?? []) + count($data['kewajiban_jangka_panjang'] ?? []) + count($data['ekuitas_items'] ?? []);
     @endphp
 
     @include('filament.admin.partials.finance-report-styles')
 
-    <div class="fr-page">
+    <style>
+        .nr-collapse-btn {
+            width: 100%;
+            text-align: left;
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+        .nr-collapse-btn:hover {
+            background: var(--fr-hover);
+        }
+        .nr-collapse-btn.is-closed {
+            border-bottom: none;
+        }
+        .nr-collapse-right {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+        .nr-collapse-total {
+            font-size: 13.5px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+        .nr-chevron {
+            width: 16px;
+            height: 16px;
+            color: var(--fr-text-muted);
+            transition: transform 0.2s ease;
+            flex-shrink: 0;
+        }
+        .nr-chevron.is-open {
+            transform: rotate(180deg);
+        }
+        [x-cloak] { display: none !important; }
+    </style>
+
+    <div class="fr-page" x-data="{ openAktiva: false, openPasiva: false }">
         @include('filament.admin.partials.finance-report-tabs')
 
         {{-- Compact Cut-Off Bar --}}
@@ -26,6 +68,13 @@
                 <button type="button" wire:click="setPresetDate('end_of_month')" class="fr-chip-btn">Akhir Bulan Ini</button>
                 <button type="button" wire:click="setPresetDate('last_month')" class="fr-chip-btn">Akhir Bulan Lalu</button>
                 <button type="button" wire:click="setPresetDate('end_of_year')" class="fr-chip-btn">Akhir Tahun Ini</button>
+                <button
+                    type="button"
+                    class="fr-chip-btn"
+                    :class="(openAktiva && openPasiva) ? 'is-active' : ''"
+                    @click="const expand = !(openAktiva && openPasiva); openAktiva = expand; openPasiva = expand;"
+                    x-text="(openAktiva && openPasiva) ? 'Tutup Semua' : 'Buka Semua'"
+                >Buka Semua</button>
             </div>
         </div>
 
@@ -82,19 +131,31 @@
             </div>
         </div>
 
-        {{-- 2 Balanced Columns: AKTIVA & PASIVA --}}
-        <div class="fr-grid-2">
+        {{-- 2 Balanced Collapsible Columns: AKTIVA & PASIVA (Default Tertutup) --}}
+        <div class="fr-grid-2" style="align-items: start;">
             {{-- AKTIVA --}}
-            <div class="fr-card" style="display: flex; flex-direction: column; justify-content: space-between;">
-                <div>
-                    <div class="fr-card-head">
-                        <div>
-                            <div class="fr-card-title">Aktiva (Aset Perusahaan)</div>
-                            <div class="fr-card-sub">Kelompok Akun 100 · Harta &amp; Kekayaan</div>
-                        </div>
-                        <span class="fr-pill fr-p-blue">DEBIT</span>
+            <div class="fr-card">
+                <button
+                    type="button"
+                    class="fr-card-head nr-collapse-btn"
+                    :class="!openAktiva && 'is-closed'"
+                    @click="openAktiva = !openAktiva"
+                    :aria-expanded="openAktiva.toString()"
+                >
+                    <div>
+                        <div class="fr-card-title">Aktiva (Aset Perusahaan)</div>
+                        <div class="fr-card-sub">Kelompok Akun 100 · {{ $aktivaCount }} akun</div>
                     </div>
+                    <div class="nr-collapse-right">
+                        <span x-show="!openAktiva" class="nr-collapse-total fr-t-blue">{{ $fmt($data['total_aktiva']) }}</span>
+                        <span class="fr-pill fr-p-blue">DEBIT</span>
+                        <svg class="nr-chevron" :class="openAktiva && 'is-open'" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M5 7.5L10 12.5L15 7.5" />
+                        </svg>
+                    </div>
+                </button>
 
+                <div x-show="openAktiva" x-collapse x-cloak>
                     <div class="fr-table-wrap">
                         <table class="fr-table">
                             <tbody>
@@ -145,25 +206,36 @@
                             </tbody>
                         </table>
                     </div>
-                </div>
-
-                <div class="fr-col-foot">
-                    <span>Total Aktiva</span>
-                    <span class="fr-t-blue" style="font-size: 16px;">{{ $fmt($data['total_aktiva']) }}</span>
+                    <div class="fr-col-foot">
+                        <span>Total Aktiva</span>
+                        <span class="fr-t-blue" style="font-size: 16px;">{{ $fmt($data['total_aktiva']) }}</span>
+                    </div>
                 </div>
             </div>
 
             {{-- PASIVA --}}
-            <div class="fr-card" style="display: flex; flex-direction: column; justify-content: space-between;">
-                <div>
-                    <div class="fr-card-head">
-                        <div>
-                            <div class="fr-card-title">Pasiva (Kewajiban &amp; Ekuitas)</div>
-                            <div class="fr-card-sub">Kelompok Akun 200 &amp; 300 · Utang &amp; Modal</div>
-                        </div>
-                        <span class="fr-pill fr-p-violet">KREDIT</span>
+            <div class="fr-card">
+                <button
+                    type="button"
+                    class="fr-card-head nr-collapse-btn"
+                    :class="!openPasiva && 'is-closed'"
+                    @click="openPasiva = !openPasiva"
+                    :aria-expanded="openPasiva.toString()"
+                >
+                    <div>
+                        <div class="fr-card-title">Pasiva (Kewajiban &amp; Ekuitas)</div>
+                        <div class="fr-card-sub">Kelompok Akun 200 &amp; 300 · {{ $pasivaCount }} akun</div>
                     </div>
+                    <div class="nr-collapse-right">
+                        <span x-show="!openPasiva" class="nr-collapse-total fr-t-violet">{{ $fmt($data['total_pasiva']) }}</span>
+                        <span class="fr-pill fr-p-violet">KREDIT</span>
+                        <svg class="nr-chevron" :class="openPasiva && 'is-open'" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M5 7.5L10 12.5L15 7.5" />
+                        </svg>
+                    </div>
+                </button>
 
+                <div x-show="openPasiva" x-collapse x-cloak>
                     <div class="fr-table-wrap">
                         <table class="fr-table">
                             <tbody>
@@ -219,11 +291,10 @@
                             </tbody>
                         </table>
                     </div>
-                </div>
-
-                <div class="fr-col-foot">
-                    <span>Total Pasiva (Kewajiban + Ekuitas)</span>
-                    <span class="fr-t-violet" style="font-size: 16px;">{{ $fmt($data['total_pasiva']) }}</span>
+                    <div class="fr-col-foot">
+                        <span>Total Pasiva (Kewajiban + Ekuitas)</span>
+                        <span class="fr-t-violet" style="font-size: 16px;">{{ $fmt($data['total_pasiva']) }}</span>
+                    </div>
                 </div>
             </div>
         </div>

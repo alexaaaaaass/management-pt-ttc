@@ -3,9 +3,12 @@
 namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\OperasionalPayResource\Pages;
+use App\Models\MasterSupplier;
 use App\Models\OperasionalPay;
 use App\Services\Finance\TreasuryService;
+use App\Support\AppCache;
 use App\Support\Filament\FinanceBulkActions;
+use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Grid;
@@ -14,6 +17,8 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
+use Filament\Forms\Get;
+use Filament\Forms\Set;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -129,7 +134,7 @@ class OperasionalPayResource extends Resource
                                     ->required(),
                             ]),
 
-                        Grid::make(2)
+                        Grid::make(3)
                             ->schema([
                                 Select::make('karyawan_id')
                                     ->label('Karyawan Pemohon / PIC')
@@ -138,13 +143,46 @@ class OperasionalPayResource extends Resource
                                     ->preload()
                                     ->required(),
 
+                                Select::make('supplier_id')
+                                    ->label('Vendor Pelaksana Jasa (Opsional)')
+                                    ->options(function (?OperasionalPay $record): array {
+                                        $opts = AppCache::financeVendorOptions();
+                                        if ($record?->supplier_id && ! array_key_exists($record->supplier_id, $opts)) {
+                                            $s = MasterSupplier::find($record->supplier_id);
+                                            if ($s) {
+                                                $opts[$s->id] = $s->display_label;
+                                            }
+                                        }
+
+                                        return $opts;
+                                    })
+                                    ->searchable()
+                                    ->preload()
+                                    ->live()
+                                    ->placeholder('Pilih Vendor Jasa / Teknisi...')
+                                    ->afterStateUpdated(function ($state, Get $get, Set $set): void {
+                                        if (! $state || filled($get('account_beban_id'))) {
+                                            return;
+                                        }
+                                        $coaId = MasterSupplier::where('id', $state)->value('default_coa_beban_id');
+                                        if ($coaId) {
+                                            $set('account_beban_id', $coaId);
+                                        }
+                                    })
+                                    ->createOptionAction(fn (FormAction $action) => $action
+                                        ->modalHeading('Tambah Vendor Jasa Baru')
+                                        ->modalSubmitActionLabel('Simpan Vendor')
+                                        ->modalWidth('lg'))
+                                    ->createOptionForm(MasterSupplierResource::quickCreateOptionForm(MasterSupplier::KATEGORI_JASA))
+                                    ->createOptionUsing(fn (array $data): int => MasterSupplierResource::quickCreateOptionUsing($data, MasterSupplier::KATEGORI_JASA)),
+
                                 TextInput::make('nominal')
                                     ->label('Nominal Biaya')
                                     ->prefix('Rp')
                                     ->currencyMask(2)
                                     ->placeholder('0.00')
                                     ->required()
-                                    ->helperText('💡 Otomatis diberi pemisah ribuan saat diketik.'),
+                                    ->helperText('Otomatis diberi pemisah ribuan saat diketik.'),
                             ]),
 
                         Section::make('Detail Kendaraan / Mesin (Opsional)')
@@ -265,6 +303,13 @@ class OperasionalPayResource extends Resource
                     ->color('info')
                     ->searchable(),
 
+                Tables\Columns\TextColumn::make('supplier.nama_supplier')
+                    ->label('Vendor Jasa')
+                    ->placeholder('-')
+                    ->limit(26)
+                    ->searchable()
+                    ->toggleable(),
+
                 Tables\Columns\TextColumn::make('keterangan')
                     ->label('Uraian / Keterangan')
                     ->limit(45)
@@ -312,6 +357,11 @@ class OperasionalPayResource extends Resource
                     ]),
             ])
             ->filters([
+                Tables\Filters\SelectFilter::make('supplier_id')
+                    ->label('Vendor Jasa')
+                    ->options(fn () => AppCache::financeVendorOptions())
+                    ->searchable(),
+
                 Tables\Filters\SelectFilter::make('mesin')
                     ->label('Filter Mesin / Unit')
                     ->options([
@@ -396,6 +446,11 @@ class OperasionalPayResource extends Resource
                     ->button()
                     ->dropdownPlacement('bottom-end'),
             ]);
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->with(['accountKas', 'accountBeban', 'supplier', 'karyawan']);
     }
 
     public static function getRelations(): array

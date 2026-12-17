@@ -22,9 +22,13 @@ class TransKas extends Model
         'account_bank_id',
         'account_kas_id',
         'customer_id',
+        'supplier_id',
         'nominal',
         'status',
         'keterangan',
+        'mirror_source_type',
+        'mirror_source_id',
+        'mirror_source_code',
     ];
 
     protected $casts = [
@@ -46,6 +50,21 @@ class TransKas extends Model
     public function customer()
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function supplier()
+    {
+        return $this->belongsTo(MasterSupplier::class, 'supplier_id');
+    }
+
+    public function isMirror(): bool
+    {
+        return filled($this->mirror_source_type) && filled($this->mirror_source_id);
+    }
+
+    public function scopeNonMirror($query)
+    {
+        return $query->whereNull('mirror_source_type');
     }
 
     public function accountBank()

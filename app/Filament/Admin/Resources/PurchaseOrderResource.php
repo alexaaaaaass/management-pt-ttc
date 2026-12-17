@@ -35,11 +35,18 @@ class PurchaseOrderResource extends Resource
 
     protected static function getSupplierNameMap(?int $mustIncludeId = null): array
     {
-        $map = \App\Support\AppCache::supplierOptions();
+        $map = \App\Support\AppCache::purchasingSupplierOptions();
 
         if ($mustIncludeId && ! array_key_exists($mustIncludeId, $map)) {
             \App\Support\AppCache::forgetMasterSuppliers();
-            $map = \App\Support\AppCache::supplierOptions();
+            $map = \App\Support\AppCache::purchasingSupplierOptions();
+
+            if (! array_key_exists($mustIncludeId, $map)) {
+                $supplier = MasterSupplier::find($mustIncludeId);
+                if ($supplier) {
+                    $map[$supplier->id] = $supplier->display_label;
+                }
+            }
         }
 
         return $map;

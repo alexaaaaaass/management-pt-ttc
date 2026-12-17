@@ -58,7 +58,13 @@ class SubcountOutResource extends Resource
                             ->searchable()
                             ->preload()
                             ->required()
-                            ->placeholder('Pilih vendor subcount / maklon'),
+                            ->placeholder('Pilih vendor subcount / maklon')
+                            ->createOptionAction(fn (Forms\Components\Actions\Action $action) => $action
+                                ->modalHeading('Tambah Vendor Subcount Baru')
+                                ->modalSubmitActionLabel('Simpan Vendor')
+                                ->modalWidth('lg'))
+                            ->createOptionForm(MasterSupplierResource::quickCreateOptionForm(MasterSupplier::KATEGORI_SUBCOUNT))
+                            ->createOptionUsing(fn (array $data): int => MasterSupplierResource::quickCreateOptionUsing($data, MasterSupplier::KATEGORI_SUBCOUNT)),
 
                         Forms\Components\Select::make('jenis_proses')
                             ->label('Jenis Proses Pengerjaan')

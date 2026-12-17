@@ -44,7 +44,7 @@ class PiutangJatuhTempoWidget extends TableWidget
             ->emptyStateIcon('heroicon-o-check-circle')
             ->columns([
                 Tables\Columns\TextColumn::make('kode_invoice')
-                    ->label('No. Faktur')
+                    ->label('No. Invoice')
                     ->searchable()
                     ->weight('bold')
                     ->copyable()

@@ -637,6 +637,25 @@ class InvoiceResource extends Resource
                         'unpaid' => 'danger',
                         default => 'gray',
                     }),
+
+                Tables\Columns\TextColumn::make('approval_status')
+                    ->label('Approval')
+                    ->badge()
+                    ->getStateUsing(fn (Invoice $record): string => $record->is_approved ? 'APPROVED' : 'PENDING')
+                    ->color(fn (string $state): string => $state === 'APPROVED' ? 'success' : 'gray')
+                    ->description(function (Invoice $record): string {
+                        if ($record->is_approved) {
+                            $who = $record->approver?->name ?: 'Direktur';
+                            $when = $record->approved_at
+                                ? $record->approved_at->timezone(config('app.timezone', 'Asia/Jakarta'))->format('d/m/Y H:i')
+                                : '';
+
+                            return trim("{$who}" . ($when ? " · {$when}" : ''));
+                        }
+
+                        return 'Terbit: ' . $record->issuer_name;
+                    })
+                    ->toggleable(),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('pajak_type')
@@ -654,6 +673,25 @@ class InvoiceResource extends Resource
                                 $q->whereNull('ppn')->orWhere('ppn', '<=', 0);
                             });
                         }
+                        return $query;
+                    }),
+
+                Tables\Filters\SelectFilter::make('approval_status')
+                    ->label('Status Approval')
+                    ->options([
+                        'APPROVED' => 'Sudah Di-Approve',
+                        'PENDING'  => 'Menunggu Approval',
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        if ($data['value'] === 'APPROVED') {
+                            return $query->where('approval_status', 'APPROVED');
+                        }
+                        if ($data['value'] === 'PENDING') {
+                            return $query->where(function (Builder $q) {
+                                $q->whereNull('approval_status')->orWhere('approval_status', '!=', 'APPROVED');
+                            });
+                        }
+
                         return $query;
                     }),
             ])
@@ -703,8 +741,66 @@ class InvoiceResource extends Resource
                         ->visible(fn ($record) => (float) ($record->sisa_tagihan ?? 0) > 0)
                         ->url(fn ($record) => InvPaymentResource::getUrl('create', ['invoice' => $record->id])),
 
+                    Tables\Actions\Action::make('approve_invoice')
+                        ->label('Approve Invoice')
+                        ->icon('heroicon-o-check-badge')
+                        ->color('success')
+                        ->visible(fn (Invoice $record): bool => ! $record->is_approved
+                            && app(InvoiceService::class)->canApproveInvoice(auth()->user()))
+                        ->modalHeading('Approve Invoice')
+                        ->modalDescription(fn (Invoice $record): string => "Setujui penerbitan invoice {$record->kode_invoice} senilai Rp " . number_format((float) ($record->grand_total ?? 0), 0, ',', '.') . '?')
+                        ->modalSubmitActionLabel('Ya, Setujui')
+                        ->form([
+                            Forms\Components\Textarea::make('approval_note')
+                                ->label('Catatan Approval (Opsional)')
+                                ->placeholder('Contoh: Sudah dicek sesuai Surat Jalan & PO customer')
+                                ->rows(2)
+                                ->maxLength(500),
+                        ])
+                        ->action(function (Invoice $record, array $data): void {
+                            app(InvoiceService::class)->approveInvoice(
+                                $record,
+                                auth()->user(),
+                                $data['approval_note'] ?? null
+                            );
+
+                            \Filament\Notifications\Notification::make()
+                                ->title("Invoice {$record->kode_invoice} disetujui")
+                                ->body('Status approval dan riwayat audit log telah diperbarui.')
+                                ->success()
+                                ->send();
+                        }),
+
+                    Tables\Actions\Action::make('revoke_approval')
+                        ->label('Batalkan Approval')
+                        ->icon('heroicon-o-arrow-uturn-left')
+                        ->color('warning')
+                        ->visible(fn (Invoice $record): bool => $record->is_approved
+                            && app(InvoiceService::class)->canApproveInvoice(auth()->user()))
+                        ->requiresConfirmation()
+                        ->modalHeading('Batalkan Approval Invoice')
+                        ->modalDescription('Status approval akan dikembalikan ke Menunggu Approval dan pembatalan ini tercatat di log audit.')
+                        ->form([
+                            Forms\Components\Textarea::make('reason')
+                                ->label('Alasan Pembatalan (Opsional)')
+                                ->rows(2)
+                                ->maxLength(500),
+                        ])
+                        ->action(function (Invoice $record, array $data): void {
+                            app(InvoiceService::class)->revokeApproval(
+                                $record,
+                                auth()->user(),
+                                $data['reason'] ?? null
+                            );
+
+                            \Filament\Notifications\Notification::make()
+                                ->title("Approval {$record->kode_invoice} dibatalkan")
+                                ->warning()
+                                ->send();
+                        }),
+
                     Tables\Actions\Action::make('detail')
-                        ->label('Detail Invoice')
+                        ->label('Detail & Log Invoice')
                         ->icon('heroicon-o-eye')
                         ->url(fn ($record) => static::getUrl('view', [
                             'record' => $record,
@@ -721,15 +817,12 @@ class InvoiceResource extends Resource
                         ->modalHeading(fn ($record) => ((float) ($record->ppn ?? 0)) > 0 ? 'Ubah Invoice ke Non-PPN' : 'Terapkan PPN 11% pada Invoice')
                         ->modalDescription('Perubahan ini akan otomatis menghitung ulang Grand Total & Sisa Tagihan serta menyinkronkan Jurnal Akuntansi (Piutang & Utang PPN Keluaran).')
                         ->action(function ($record) {
-                            $isPpn = ((float) ($record->ppn ?? 0)) > 0;
-                            $record->ppn = $isPpn ? 0 : 11;
-                            app(\App\Services\Finance\InvoiceService::class)->syncInvoiceFinancials($record);
-                            $record->save();
-                            app(\App\Services\Finance\TreasuryService::class)->syncInvoice($record);
+                            $wasPpn = ((float) ($record->ppn ?? 0)) > 0;
+                            app(\App\Services\Finance\InvoiceService::class)->togglePpn($record, auth()->user());
 
                             \Filament\Notifications\Notification::make()
-                                ->title($isPpn ? 'Status diubah ke Non-PPN (0%)' : 'PPN 11% berhasil diterapkan!')
-                                ->body('Grand Total dan Jurnal Keuangan telah disinkronkan.')
+                                ->title($wasPpn ? 'Status diubah ke Non-PPN (0%)' : 'PPN 11% berhasil diterapkan!')
+                                ->body('Grand Total, Jurnal Keuangan, dan Audit Log telah disinkronkan.')
                                 ->success()
                                 ->send();
                         }),
@@ -761,6 +854,8 @@ class InvoiceResource extends Resource
     {
         return parent::getEloquentQuery()
             ->with([
+                'creator',
+                'approver',
                 'salesOrder.orderConfirmation',
                 'suratJalan.salesOrder.customer',
                 'suratJalan.salesOrder.orderConfirmation',

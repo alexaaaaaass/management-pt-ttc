@@ -39,6 +39,7 @@ class PemasukanChart extends ChartWidget
         $kasMasuks = [];
         if (Schema::hasTable('trans_kas')) {
             $kasMasuks = TransKas::query()
+                ->nonMirror()
                 ->selectRaw('MONTH(tanggal_transaksi) as bulan, SUM(nominal) as total')
                 ->where('tipe_transaksi', 'KAS_MASUK')
                 ->whereYear('tanggal_transaksi', $currentYear)
