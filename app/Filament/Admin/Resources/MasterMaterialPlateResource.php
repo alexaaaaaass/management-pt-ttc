@@ -4,7 +4,10 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\MasterMaterialPlateResource\Pages;
 use App\Filament\Admin\Resources\MasterMaterialPlateResource\RelationManagers\MovementsRelationManager;
+use App\Filament\Admin\Resources\MasterSupplierResource;
 use App\Models\MasterMaterialPlate;
+use App\Models\MasterSupplier;
+use App\Support\AppCache;
 use App\Support\MoneyHelper;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -141,10 +144,21 @@ class MasterMaterialPlateResource extends Resource
                     Forms\Components\Grid::make(2)->schema([
                         Forms\Components\Select::make('supplier_id')
                             ->label('Supplier')
-                            ->relationship('supplier', 'nama_supplier')
+                            ->options(function ($state) {
+                                $opts = AppCache::purchasingSupplierOptions();
+                                if ($state && ! isset($opts[(int) $state])) {
+                                    $cur = MasterSupplier::find((int) $state);
+                                    if ($cur) {
+                                        $opts[$cur->id] = $cur->display_label;
+                                    }
+                                }
+
+                                return $opts;
+                            })
                             ->searchable()
-                            ->preload()
-                            ->placeholder('Pilih supplier (opsional)'),
+                            ->placeholder('Pilih supplier aktif (opsional)')
+                            ->createOptionForm(fn () => MasterSupplierResource::quickCreateOptionForm(MasterSupplier::KATEGORI_MATERIAL))
+                            ->createOptionUsing(fn (array $data): int => MasterSupplierResource::quickCreateOptionUsing($data, MasterSupplier::KATEGORI_MATERIAL)),
 
                         Forms\Components\Select::make('status')
                             ->label('Status')

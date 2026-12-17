@@ -2,11 +2,13 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Filament\Admin\Resources\MasterSupplierResource;
 use App\Filament\Admin\Resources\PracetakPenerimaanResource\Pages;
 use App\Models\MasterMaterialPlate;
 use App\Models\MasterSupplier;
 use App\Models\PracetakPenerimaan;
 use App\Services\Pracetak\PracetakStockService;
+use App\Support\AppCache;
 use App\Support\MoneyHelper;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -54,9 +56,21 @@ class PracetakPenerimaanResource extends Resource
 
                     Forms\Components\Select::make('supplier_id')
                         ->label('Supplier')
-                        ->options(MasterSupplier::query()->orderBy('nama_supplier')->pluck('nama_supplier', 'id'))
+                        ->options(function ($state) {
+                            $opts = AppCache::purchasingSupplierOptions();
+                            if ($state && ! isset($opts[(int) $state])) {
+                                $cur = MasterSupplier::find((int) $state);
+                                if ($cur) {
+                                    $opts[$cur->id] = $cur->display_label;
+                                }
+                            }
+
+                            return $opts;
+                        })
                         ->searchable()
                         ->nullable()
+                        ->createOptionForm(fn () => MasterSupplierResource::quickCreateOptionForm(MasterSupplier::KATEGORI_MATERIAL))
+                        ->createOptionUsing(fn (array $data): int => MasterSupplierResource::quickCreateOptionUsing($data, MasterSupplier::KATEGORI_MATERIAL))
                         ->disabled(fn (?PracetakPenerimaan $record) => $record && $record->isPosted()),
 
                     Forms\Components\TextInput::make('no_surat_jalan')

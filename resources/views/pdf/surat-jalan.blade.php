@@ -188,7 +188,16 @@ body {
 <!-- TOP HEADER -->
 <table class="top-table">
 <tr>
-    <td width="70%">
+    <td style="width: 74px; vertical-align: middle; padding-right: 10px;">
+        @if(!empty($logoBase64))
+            <img src="{{ $logoBase64 }}" style="max-height: 60px; width: auto;" alt="Logo TTC">
+        @elseif(file_exists(public_path('images/Logo PT Teknografi.png')))
+            <img src="{{ public_path('images/Logo PT Teknografi.png') }}" style="max-height: 60px; width: auto;" alt="Logo TTC">
+        @elseif(file_exists(public_path('images/logo.png')))
+            <img src="{{ public_path('images/logo.png') }}" style="max-height: 60px; width: auto;" alt="Logo TTC">
+        @endif
+    </td>
+    <td style="vertical-align: middle;">
         <div class="company-title">PT Teknografi Tri Cawanaska</div>
         <div class="company-desc">
             Pergudangan Sentral Singosari<br>
@@ -196,15 +205,6 @@ body {
             teknografitricawanaska@gmail.com<br>
             +62895 3391 07709
         </div>
-    </td>
-    <td width="30%" align="right">
-        @if(!empty($logoBase64))
-            <img src="{{ $logoBase64 }}" style="max-height: 65px; width: auto;" alt="Logo TTC">
-        @elseif(file_exists(public_path('images/Logo PT Teknografi.png')))
-            <img src="{{ public_path('images/Logo PT Teknografi.png') }}" style="max-height: 65px; width: auto;" alt="Logo TTC">
-        @elseif(file_exists(public_path('images/logo.png')))
-            <img src="{{ public_path('images/logo.png') }}" style="max-height: 65px; width: auto;" alt="Logo TTC">
-        @endif
     </td>
 </tr>
 </table>

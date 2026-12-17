@@ -11,7 +11,7 @@
         .letterhead td { border: 0; vertical-align: top; padding: 0; }
         .company { font-size: 11px; font-weight: bold; margin-bottom: 2px; }
         .company-details { color: #444; font-size: 8px; line-height: 1.45; }
-        .logo { width: 105px; max-height: 65px; }
+        .logo { width: 62px; max-height: 58px; height: auto; }
         .title-box { width: 100%; border: 2px solid #111; margin-bottom: 8px; }
         .title { border-bottom: 2px solid #111; text-align: center; font-size: 14px; font-weight: bold; font-style: italic; padding: 5px; }
         .meta { width: 100%; }
@@ -52,7 +52,10 @@
 <body>
     <table class="letterhead">
         <tr>
-            <td width="70%">
+            <td style="width: 72px; vertical-align: middle; padding-right: 10px;">
+                @if ($logo)<img class="logo" src="{{ $logo }}" alt="Logo PT Teknografi">@endif
+            </td>
+            <td style="vertical-align: middle;">
                 <div class="company">PT Teknografi Tri Cawanaska</div>
                 <div class="company-details">
                     Pergudangan Sentral Singosari<br>
@@ -60,9 +63,6 @@
                     teknografitricawanaska@gmail.com<br>
                     +62895 3391 07709
                 </div>
-            </td>
-            <td width="30%" style="text-align:right">
-                @if ($logo)<img class="logo" src="{{ $logo }}" alt="Logo PT Teknografi">@endif
             </td>
         </tr>
     </table>

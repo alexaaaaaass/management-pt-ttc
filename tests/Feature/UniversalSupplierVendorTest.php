@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Admin\Resources\MasterSupplierResource;
 use App\Filament\Admin\Resources\MasterSupplierResource\Pages\ListMasterSuppliers;
+use App\Filament\Admin\Resources\PoBillPayResource\Pages\CreatePoBillPay;
 use App\Filament\Admin\Resources\TransKasBankResource\Pages\CreateTransKasBank;
 use App\Models\CoaMovement;
 use App\Models\MasterCOA;
@@ -11,7 +12,9 @@ use App\Models\MasterSupplier;
 use App\Models\PoBilling;
 use App\Models\TransKasBank;
 use App\Models\User;
+use App\Services\Finance\FinancialReportService;
 use App\Services\Finance\PoBillingService;
+use App\Services\Finance\PoBillPayService;
 use App\Services\Finance\TreasuryService;
 use App\Support\AppCache;
 use Filament\Facades\Filament;
@@ -271,5 +274,139 @@ class UniversalSupplierVendorTest extends TestCase
         // Hapus tagihan unpaid -> seluruh mutasi jurnal harus bersih
         $billingService->deleteBilling($billing);
         $this->assertEquals(0, CoaMovement::where('reference_type', 'PO_BILLING')->where('reference_id', $billing->id)->count());
+    }
+
+    public function test_vendor_jasa_integrates_across_ap_report_po_bill_pay_gl_remarks_and_vouchers(): void
+    {
+        $finance = $this->makeRoleUser('finance', 'Finance Integrasi');
+        $this->actingAs($finance);
+
+        $expCoa = MasterCOA::where('status', 'aktif')
+            ->where('kode_akun', 'like', '602.%')
+            ->firstOrFail();
+        $bankCoa = MasterCOA::where('status', 'aktif')
+            ->where('kode_akun', 'like', '101.1%')
+            ->firstOrFail();
+
+        $vendor = MasterSupplier::create([
+            'kode_supplier'        => 'VND-INT-' . rand(100, 999),
+            'nama_supplier'        => 'CV Kalibrasi Presisi Malang',
+            'kategori_vendor'      => MasterSupplier::KATEGORI_JASA,
+            'jenis_supplier'       => 'Kalibrasi & Servis',
+            'nama_bank'            => 'BCA',
+            'atas_nama_rekening'   => 'CV Kalibrasi Presisi Malang',
+            'no_rekening'          => '7788990011',
+            'default_coa_beban_id' => $expCoa->id,
+            'is_active'            => true,
+        ]);
+
+        // 1. Tagihan Vendor Jasa muncul dengan source_type VENDOR_JASA & ref_label Jasa di Laporan Hutang Piutang
+        $billing = app(PoBillingService::class)->createBilling([
+            'source_type'         => PoBilling::SOURCE_VENDOR_JASA,
+            'supplier_id'         => $vendor->id,
+            'coa_beban_id'        => $expCoa->id,
+            'invoice_vendor'      => 'INV-KAL-2026-01',
+            'tanggal_transaksi'   => now()->toDateString(),
+            'tanggal_jatuh_tempo' => now()->addDays(14)->toDateString(),
+            'items'               => [[
+                'item_name' => 'Jasa Kalibrasi Mesin',
+                'qty'       => 1,
+                'harga'     => 2500000,
+                'diskon'    => 0,
+            ]],
+        ]);
+
+        $report = app(FinancialReportService::class)->getDebtReceivableReport(now()->toDateString());
+        $found = collect($report['open_po_billings'])->firstWhere('id', $billing->id);
+        $this->assertNotNull($found);
+        $this->assertSame(PoBilling::SOURCE_VENDOR_JASA, $found['source_type']);
+        $this->assertSame('Jasa: INV-KAL-2026-01', $found['ref_label']);
+
+        // 2. Payment Order (CreatePoBillPay) auto-fill rekening bank vendor & gudang TTC
+        Livewire::withQueryParams(['po_billing_id' => $billing->id])
+            ->test(CreatePoBillPay::class)
+            ->assertFormSet(function (array $state): bool {
+                $firstItem = collect($state['items'] ?? [])->first();
+
+                return ($state['gudang'] ?? null) === 'TTC'
+                    && ($firstItem['nama_bank'] ?? null) === 'BCA'
+                    && ($firstItem['no_rekening'] ?? null) === '7788990011'
+                    && ($firstItem['atas_nama'] ?? null) === 'CV Kalibrasi Presisi Malang';
+            });
+
+        // 3. Pembayaran Tagihan Vendor Jasa menyertakan nama vendor di GL remarks + Voucher PDF sukses
+        $payment = app(PoBillPayService::class)->recordPayment([
+            'po_billing_id'      => $billing->id,
+            'tanggal_pembayaran' => now()->toDateString(),
+            'gudang'             => 'TTC',
+            'periode'            => now()->format('Y'),
+            'items'              => [[
+                'nominal_pembayaran' => 2500000,
+                'coa_debit_id'       => app(TreasuryService::class)->resolveHutangUsahaCoa()?->id,
+                'coa_kredit_id'      => $bankCoa->id,
+                'nama_bank'          => 'BCA',
+                'no_rekening'        => '7788990011',
+                'atas_nama'          => 'CV Kalibrasi Presisi Malang',
+            ]],
+        ]);
+
+        $payRemark = CoaMovement::where('reference_type', 'PO_BILL_PAY')
+            ->where('reference_id', $payment->id)
+            ->value('remarks');
+        $this->assertStringContainsString('Tagihan Vendor Jasa', (string) $payRemark);
+        $this->assertStringContainsString('CV Kalibrasi Presisi Malang', (string) $payRemark);
+
+        $this->get(route('finance.voucher.po-bill-pay.preview', $payment))->assertOk();
+
+        // 4. Transaksi Bank Keluar dengan supplier_id menyertakan nama vendor di GL remarks + Voucher PDF sukses
+        $bankTx = app(TreasuryService::class)->recordBank([
+            'tipe_transaksi'    => 'BANK_KELUAR',
+            'tanggal_transaksi' => now()->toDateString(),
+            'account_bank_id'   => $bankCoa->id,
+            'account_lawan_id'  => $expCoa->id,
+            'supplier_id'       => $vendor->id,
+            'nominal'           => 750000,
+            'keterangan'        => 'Biaya kunjungan teknisi',
+        ]);
+
+        $bankRemark = CoaMovement::where('reference_type', 'TRANS_BANK')
+            ->where('reference_id', $bankTx->id)
+            ->where('movement_type', 'KREDIT')
+            ->value('remarks');
+        $this->assertStringContainsString('[CV Kalibrasi Presisi Malang]', (string) $bankRemark);
+
+        $this->get(route('finance.voucher.bank.preview', $bankTx))->assertOk();
+    }
+
+    public function test_all_pdf_letterhead_templates_position_ttc_logo_on_top_left(): void
+    {
+        $pdfFiles = glob(resource_path('views/pdf/*.blade.php')) ?: [];
+        $checked = 0;
+
+        foreach ($pdfFiles as $file) {
+            $content = file_get_contents($file);
+            if ($content === false || ! str_contains($content, '<img')) {
+                continue;
+            }
+
+            $bodyPos = stripos($content, '<body');
+            $body = $bodyPos !== false ? substr($content, $bodyPos) : $content;
+            // Abaikan blok @php ... @endphp agar pengecekan fokus pada urutan HTML kop surat
+            $htmlOnly = preg_replace('/@php.*?@endphp/s', '', $body) ?? $body;
+
+            $imgPos = stripos($htmlOnly, '<img');
+            $companyPos = stripos($htmlOnly, 'Teknografi');
+
+            $this->assertNotFalse($imgPos, basename($file) . ' harus memuat tag <img> logo.');
+            $this->assertNotFalse($companyPos, basename($file) . ' harus memuat nama perusahaan PT Teknografi.');
+            $this->assertLessThan(
+                $companyPos,
+                $imgPos,
+                basename($file) . ': logo TTC harus berada di sisi kiri atas (sebelum teks PT Teknografi).'
+            );
+            $checked++;
+        }
+
+        $this->assertGreaterThanOrEqual(27, $checked);
     }
 }

@@ -75,7 +75,7 @@
                     <span class="fr-pill fr-p-blue">{{ $openDocsCount }} dok</span>
                 </div>
                 <div class="fr-kpi-val" style="color: var(--fr-blue);">{{ $fmt0($data['total_open_invoice_ar']) }}</div>
-                <div class="fr-kpi-sub">{{ count($data['open_invoices']) }} Invoice AR · {{ count($data['open_po_billings']) }} PO AP ({{ $fmt0($data['total_open_po_ap']) }})</div>
+                <div class="fr-kpi-sub">{{ count($data['open_invoices']) }} Invoice AR · {{ count($data['open_po_billings']) }} Tagihan AP ({{ $fmt0($data['total_open_po_ap']) }})</div>
             </div>
         </div>
 
@@ -206,6 +206,8 @@
                                     <td>
                                         @if (($bill['source_type'] ?? 'PO_LPB') === 'SUBCOUNT_IN')
                                             <span class="fr-pill fr-p-amber">Subcount AP</span>
+                                        @elseif (($bill['source_type'] ?? 'PO_LPB') === 'VENDOR_JASA')
+                                            <span class="fr-pill fr-p-violet">Vendor Jasa AP</span>
                                         @else
                                             <span class="fr-pill fr-p-rose">Hutang AP</span>
                                         @endif
@@ -240,7 +242,7 @@
                             @endforeach
 
                             @if ($openDocsCount === 0)
-                                <tr><td colspan="9" class="fr-empty">Seluruh Invoice AR, Tagihan PO Supplier, dan Kasbon Karyawan sudah lunas.</td></tr>
+                                <tr><td colspan="9" class="fr-empty">Seluruh Invoice AR, Tagihan Supplier/Vendor, dan Kasbon Karyawan sudah lunas.</td></tr>
                             @endif
                         </tbody>
                     </table>

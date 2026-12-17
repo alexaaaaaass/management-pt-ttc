@@ -148,7 +148,14 @@
     <!-- TOP HEADER -->
     <table class="header-table">
         <tr>
-            <td style="width: 70%;">
+            <td style="width: 78px; vertical-align: middle; padding-right: 12px;">
+                @if(!empty($logoBase64))
+                    <img src="{{ $logoBase64 }}" style="max-height: 64px; width: auto;" alt="TTC Logo">
+                @elseif(file_exists(public_path('images/logo.png')))
+                    <img src="{{ public_path('images/logo.png') }}" style="max-height: 64px; width: auto;" alt="TTC Logo">
+                @endif
+            </td>
+            <td style="vertical-align: middle;">
                 <div class="company-name">PT Teknografi Tri Cawanaska</div>
                 <div class="company-address">
                     Pergudangan Sentral Singosari<br>
@@ -156,13 +163,6 @@
                     teknografitricawanaska@gmail.com<br>
                     +62812 3339 0799
                 </div>
-            </td>
-            <td style="width: 30%; text-align: right;">
-                @if(!empty($logoBase64))
-                    <img src="{{ $logoBase64 }}" style="max-height: 75px; width: auto;" alt="TTC Logo">
-                @elseif(file_exists(public_path('images/logo.png')))
-                    <img src="{{ public_path('images/logo.png') }}" style="max-height: 75px; width: auto;" alt="TTC Logo">
-                @endif
             </td>
         </tr>
     </table>

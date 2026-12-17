@@ -25,15 +25,16 @@ class CreatePoBillPay extends CreateRecord
             return;
         }
 
-        $bill = PoBilling::find($billingId);
+        $bill = PoBilling::with('supplier')->find($billingId);
         if (! $bill || $bill->sisa_tagihan <= 0) {
             return;
         }
 
+        $supplier = $bill->supplier;
         $sisaFormatted = MoneyHelper::format($bill->sisa_tagihan, 2) ?? '0';
         $data = $this->form->getState();
         $data['po_billing_id'] = $bill->id;
-        $data['gudang'] = $data['gudang'] ?: 'UGRMS';
+        $data['gudang'] = $data['gudang'] ?: 'TTC';
         $data['periode'] = $bill->periode;
         $data['total_tagihan'] = $sisaFormatted;
         $data['total_pembayaran'] = $sisaFormatted;
@@ -44,10 +45,10 @@ class CreatePoBillPay extends CreateRecord
                 'coa_debit_id'       => null,
                 'coa_kredit_id'      => null,
                 'mata_uang'          => 'IDR',
-                'nama_bank'          => null,
-                'no_rekening'        => null,
-                'atas_nama'          => null,
-                'memo'               => 'Pelunasan sisa tagihan ' . $bill->kode_tagihan,
+                'nama_bank'          => $supplier?->nama_bank ?: null,
+                'no_rekening'        => $supplier?->no_rekening ?: null,
+                'atas_nama'          => $supplier?->atas_nama_rekening ?: null,
+                'memo'               => 'Pelunasan sisa tagihan ' . $bill->kode_tagihan . ($supplier ? ' — ' . $supplier->nama_supplier : ''),
             ],
         ];
 

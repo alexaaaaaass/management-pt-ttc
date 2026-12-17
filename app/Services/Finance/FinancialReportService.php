@@ -1150,7 +1150,7 @@ class FinancialReportService
             ->values()
             ->all();
 
-        $openPoBillings = PoBilling::with(['supplier', 'purchaseOrder', 'subcountIn'])
+        $openPoBillings = PoBilling::with(['supplier', 'purchaseOrder', 'subcountIn', 'coaBeban'])
             ->withSum('payments', 'total_pembayaran')
             ->orderByDesc('tanggal_transaksi')
             ->get()
@@ -1159,17 +1159,24 @@ class FinancialReportService
                 $grand = round((float) $bill->grand_total, 2);
                 $sisa = max(0.0, round($grand - $paid, 2));
                 $isSubcount = $bill->isSubcount();
+                $isVendorJasa = $bill->isVendorJasa();
+                $sourceType = $isVendorJasa
+                    ? PoBilling::SOURCE_VENDOR_JASA
+                    : ($isSubcount ? PoBilling::SOURCE_SUBCOUNT_IN : PoBilling::SOURCE_PO_LPB);
+                $refLabel = $isVendorJasa
+                    ? 'Jasa: ' . $bill->source_reference
+                    : ($isSubcount
+                        ? 'Subcount: ' . ($bill->subcountIn?->no_subcount ?? '-')
+                        : 'PO: ' . ($bill->purchaseOrder?->no_po ?? '-'));
 
                 return [
                     'id'                 => $bill->id,
-                    'source_type'        => $isSubcount ? PoBilling::SOURCE_SUBCOUNT_IN : PoBilling::SOURCE_PO_LPB,
+                    'source_type'        => $sourceType,
                     'source_label'       => $bill->source_label,
                     'kode_tagihan'       => $bill->kode_tagihan,
                     'supplier'           => $bill->supplier?->nama_supplier ?? '-',
                     'no_po'              => $bill->purchaseOrder?->no_po ?? '-',
-                    'ref_label'          => $isSubcount
-                        ? 'Subcount: ' . ($bill->subcountIn?->no_subcount ?? '-')
-                        : 'PO: ' . ($bill->purchaseOrder?->no_po ?? '-'),
+                    'ref_label'          => $refLabel,
                     'tanggal_transaksi'  => $bill->tanggal_transaksi ? Carbon::parse($bill->tanggal_transaksi)->format('d/m/Y') : '-',
                     'tanggal_jatuh_tempo'=> $bill->tanggal_jatuh_tempo ? Carbon::parse($bill->tanggal_jatuh_tempo)->format('d/m/Y') : '-',
                     'grand_total'        => $grand,

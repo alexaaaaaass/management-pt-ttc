@@ -78,7 +78,12 @@
     {{-- Kop Perusahaan --}}
     <table class="kop-table">
         <tr>
-            <td style="width: 75%; vertical-align: top;">
+            <td style="width: 68px; vertical-align: middle; padding-right: 10px;">
+                @if(! empty($logoBase64))
+                    <img src="{{ $logoBase64 }}" style="width: 58px; height: auto;" alt="Logo TTC">
+                @endif
+            </td>
+            <td style="vertical-align: middle;">
                 <div class="kop-company">PT Teknografi Tri Cawanaska</div>
                 <div class="kop-detail">
                     Pergudangan Sentral Singosari<br>
@@ -86,11 +91,6 @@
                     teknografitricawanaska@gmail.com<br>
                     +62812 3339 0799
                 </div>
-            </td>
-            <td style="width: 25%; text-align: right; vertical-align: top;">
-                @if(! empty($logoBase64))
-                    <img src="{{ $logoBase64 }}" style="width: 86px; height: auto;" alt="Logo TTC">
-                @endif
             </td>
         </tr>
     </table>

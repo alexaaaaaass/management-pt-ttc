@@ -94,7 +94,7 @@ class FinancePdfController extends Controller
 
     protected function buildKasPdf(TransKas $transKas)
     {
-        $transKas->loadMissing(['accountKas', 'accountBank', 'karyawan', 'customer']);
+        $transKas->loadMissing(['accountKas', 'accountBank', 'karyawan', 'customer', 'supplier']);
         $isMasuk = $transKas->tipe_transaksi === 'KAS_MASUK';
 
         $lines = [];
@@ -146,7 +146,9 @@ class FinancePdfController extends Controller
             'tanggal'        => $transKas->tanggal_transaksi ? $transKas->tanggal_transaksi->format('d/m/Y') : now()->format('d/m/Y'),
             'periode'        => $transKas->periode ?? '-',
             'gudang'         => $transKas->gudang ?? 'TTC',
-            'pihak_terkait'  => $transKas->customer?->nama_customer ?? ($transKas->karyawan?->nama ?? '-'),
+            'pihak_terkait'  => $isMasuk
+                ? ($transKas->customer?->nama_customer ?? $transKas->supplier?->nama_supplier ?? ($transKas->karyawan?->nama ?? '-'))
+                : ($transKas->supplier?->nama_supplier ?? $transKas->customer?->nama_customer ?? ($transKas->karyawan?->nama ?? '-')),
             'label_pihak'    => $isMasuk ? 'Diterima Dari' : 'Dibayarkan Kepada',
             'keterangan'     => $transKas->keterangan ?? '-',
             'nominal'        => (float) $transKas->nominal,
@@ -177,6 +179,8 @@ class FinancePdfController extends Controller
         $poBillPay->loadMissing([
             'poBilling.supplier',
             'poBilling.purchaseOrder',
+            'poBilling.subcountIn',
+            'poBilling.coaBeban',
             'karyawan',
             'items.metodeBayar',
             'items.coaDebit',
@@ -186,7 +190,11 @@ class FinancePdfController extends Controller
         $billing = $poBillPay->poBilling;
         $supplierName = $billing?->supplier?->nama_supplier ?? '-';
         $billCode = $billing?->kode_tagihan ?? '-';
-        $poNo = $billing?->purchaseOrder?->no_po ?? '-';
+        $refLabel = $billing?->isVendorJasa()
+            ? ('Jasa: ' . $billing->source_reference)
+            : ($billing?->isSubcount()
+                ? ('Subcount: ' . ($billing->subcountIn?->no_subcount ?? '-'))
+                : ('PO: ' . ($billing?->purchaseOrder?->no_po ?? '-')));
 
         $lines = [];
         foreach ($poBillPay->items as $item) {
@@ -201,8 +209,8 @@ class FinancePdfController extends Controller
 
             $lines[] = [
                 'kode_akun'  => trim((string) ($item->coaDebit?->kode_akun ?? '201.101')),
-                'nama_akun'  => $item->coaDebit?->nama_akun ?? 'Utang Usaha Supplier',
-                'keterangan' => "Pelunasan {$billCode} (PO: {$poNo})" . ($bankNote ? " — {$bankNote}" : ''),
+                'nama_akun'  => $item->coaDebit?->nama_akun ?? 'Utang Usaha Supplier / Vendor',
+                'keterangan' => "Pelunasan {$billCode} ({$refLabel})" . ($bankNote ? " — {$bankNote}" : ''),
                 'debit'      => $nominal,
                 'kredit'     => 0.0,
             ];
@@ -221,12 +229,12 @@ class FinancePdfController extends Controller
 
         return Pdf::loadView('pdf.voucher-finance', [
             'logoBase64'     => $this->getLogoBase64(),
-            'judul'          => 'BUKTI PEMBAYARAN SUPPLIER',
-            'subjudul'       => "PAYMENT ORDER · {$billCode} (PO: {$poNo})",
+            'judul'          => $billing?->isVendorJasa() ? 'BUKTI PEMBAYARAN VENDOR JASA' : 'BUKTI PEMBAYARAN SUPPLIER',
+            'subjudul'       => "PAYMENT ORDER · {$billCode} ({$refLabel})",
             'no_bukti'       => $poBillPay->kode_pembayaran ?: ('PAY-' . $poBillPay->id),
             'tanggal'        => $poBillPay->tanggal_pembayaran ? $poBillPay->tanggal_pembayaran->format('d/m/Y') : now()->format('d/m/Y'),
             'periode'        => $poBillPay->periode ?? '-',
-            'gudang'         => $poBillPay->gudang ?? 'UGRMS',
+            'gudang'         => $poBillPay->gudang ?? 'TTC',
             'pihak_terkait'  => $supplierName,
             'label_pihak'    => 'Dibayarkan Kepada',
             'keterangan'     => trim(($poBillPay->keterangan ? $poBillPay->keterangan . ' · ' : '') . $statusText),
@@ -259,7 +267,7 @@ class FinancePdfController extends Controller
 
     protected function buildBankPdf(TransKasBank $transKasBank)
     {
-        $transKasBank->loadMissing(['accountBank', 'accountLawan', 'customer']);
+        $transKasBank->loadMissing(['accountBank', 'accountLawan', 'customer', 'supplier']);
         $isMasuk = $transKasBank->tipe_transaksi === 'BANK_MASUK';
 
         $lines = [];
@@ -304,6 +312,13 @@ class FinancePdfController extends Controller
         }
 
         $infoBank = trim(($transKasBank->bank ?? '') . ' ' . ($transKasBank->no_rekening ?? '') . ' ' . ($transKasBank->atas_nama ? 'a/n ' . $transKasBank->atas_nama : ''));
+        $vendorName = $transKasBank->supplier?->nama_supplier;
+        $customerName = $transKasBank->customer?->nama_customer;
+        $pihakTerkait = $isMasuk
+            ? ($customerName ?: ($vendorName ?: ($infoBank ?: '-')))
+            : ($vendorName
+                ? ($infoBank ? "{$vendorName} ({$infoBank})" : $vendorName)
+                : ($customerName ?: ($infoBank ?: '-')));
 
         return Pdf::loadView('pdf.voucher-finance', [
             'logoBase64'     => $this->getLogoBase64(),
@@ -313,7 +328,7 @@ class FinancePdfController extends Controller
             'tanggal'        => $transKasBank->tanggal_transaksi ? $transKasBank->tanggal_transaksi->format('d/m/Y') : now()->format('d/m/Y'),
             'periode'        => $transKasBank->periode ?? '-',
             'gudang'         => $transKasBank->gudang ?? 'TTC',
-            'pihak_terkait'  => $transKasBank->customer?->nama_customer ?: ($infoBank ?: '-'),
+            'pihak_terkait'  => $pihakTerkait,
             'label_pihak'    => $isMasuk ? 'Diterima Dari' : 'Ditujukan Kepada',
             'keterangan'     => $transKasBank->keterangan ?? '-',
             'nominal'        => (float) $transKasBank->nominal,
@@ -501,9 +516,10 @@ class FinancePdfController extends Controller
             return $this->buildCommissionRequestPdf((string) $orderKey, $operasionalPay);
         }
 
-        $operasionalPay->loadMissing(['accountKas', 'accountBeban', 'karyawan']);
+        $operasionalPay->loadMissing(['accountKas', 'accountBeban', 'karyawan', 'supplier']);
 
         $extraInfo = array_filter([
+            $operasionalPay->supplier?->nama_supplier ? "Vendor: {$operasionalPay->supplier->nama_supplier}" : null,
             $operasionalPay->mesin ? "Mesin: {$operasionalPay->mesin}" : null,
             $operasionalPay->nopol ? "Nopol: {$operasionalPay->nopol}" : null,
             $operasionalPay->odometer ? "KM: {$operasionalPay->odometer}" : null,
@@ -539,8 +555,11 @@ class FinancePdfController extends Controller
             'tanggal'        => $operasionalPay->tanggal_transaksi ? $operasionalPay->tanggal_transaksi->format('d/m/Y') : now()->format('d/m/Y'),
             'periode'        => $operasionalPay->periode ?? '-',
             'gudang'         => $operasionalPay->gudang ?? 'TTC',
-            'pihak_terkait'  => $operasionalPay->karyawan?->nama ?? '-',
-            'label_pihak'    => 'PIC / Pemohon',
+            'pihak_terkait'  => collect([
+                $operasionalPay->supplier?->nama_supplier,
+                $operasionalPay->karyawan?->nama ? 'PIC: ' . $operasionalPay->karyawan->nama : null,
+            ])->filter()->implode(' · ') ?: '-',
+            'label_pihak'    => $operasionalPay->supplier ? 'Vendor / PIC' : 'PIC / Pemohon',
             'keterangan'     => $ketLengkap ?: '-',
             'nominal'        => (float) $operasionalPay->nominal,
             'terbilang'      => $this->terbilang((float) $operasionalPay->nominal),

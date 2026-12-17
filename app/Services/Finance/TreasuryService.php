@@ -866,6 +866,20 @@ class TreasuryService
         });
     }
 
+    protected function appendVendorToRemarks(string $remarks, ?string $vendorName): string
+    {
+        $vendor = trim((string) $vendorName);
+        if ($vendor === '') {
+            return $remarks;
+        }
+
+        if (stripos($remarks, $vendor) !== false) {
+            return $remarks;
+        }
+
+        return trim($remarks) . " [{$vendor}]";
+    }
+
     protected function syncKasMovements(TransKas $kas): void
     {
         // Hapus mutasi lama bila ada
@@ -876,10 +890,14 @@ class TreasuryService
             return;
         }
 
+        $kas->loadMissing('supplier');
         $nominal = (float) $kas->nominal;
         $tanggal = $kas->tanggal_transaksi ? Carbon::parse($kas->tanggal_transaksi)->toDateString() : now()->toDateString();
         $refNo = $kas->kode_transaksi;
-        $desc = $kas->keterangan ?? "Transaksi {$kas->tipe_transaksi} {$refNo}";
+        $desc = $this->appendVendorToRemarks(
+            $kas->keterangan ?: "Transaksi {$kas->tipe_transaksi} {$refNo}",
+            $kas->supplier?->nama_supplier
+        );
 
         $lawanCoaId = $kas->account_bank_id;
         if (! $lawanCoaId || (int) $lawanCoaId === (int) $kas->account_kas_id) {
@@ -1051,10 +1069,14 @@ class TreasuryService
             return;
         }
 
+        $bank->loadMissing('supplier');
         $nominal = (float) $bank->nominal;
         $tanggal = $bank->tanggal_transaksi ? Carbon::parse($bank->tanggal_transaksi)->toDateString() : now()->toDateString();
         $refNo = $bank->kode_transaksi;
-        $desc = $bank->keterangan ?? "Transaksi {$bank->tipe_transaksi} {$refNo}";
+        $desc = $this->appendVendorToRemarks(
+            $bank->keterangan ?: "Transaksi {$bank->tipe_transaksi} {$refNo}",
+            $bank->supplier?->nama_supplier
+        );
 
         if ($bank->tipe_transaksi === 'BANK_MASUK') {
             // Rekening Bank bertambah (DEBIT)
@@ -1500,10 +1522,14 @@ class TreasuryService
     {
         $this->deleteMovementsFor('OPERASIONAL_PAY', $op->id);
 
+        $op->loadMissing('supplier');
         $nominal = (float) $op->nominal;
         $tanggal = $op->tanggal_transaksi ? Carbon::parse($op->tanggal_transaksi)->toDateString() : now()->toDateString();
         $refNo = $op->kode_transaksi;
-        $desc = $op->keterangan ?? "Biaya Operasional {$refNo}";
+        $desc = $this->appendVendorToRemarks(
+            $op->keterangan ?: "Biaya Operasional {$refNo}",
+            $op->supplier?->nama_supplier
+        );
 
         // Kas berkurang (KREDIT)
         $this->postMovement([
@@ -1841,10 +1867,14 @@ class TreasuryService
 
     public function postPoBillPay(PoBillPay $payment): void
     {
+        $payment->loadMissing('poBilling.supplier');
         $refNo = $payment->kode_pembayaran;
         $tanggal = $payment->tanggal_pembayaran ? Carbon::parse($payment->tanggal_pembayaran)->toDateString() : now()->toDateString();
         $billing = $payment->poBilling;
         $billNo = $billing?->kode_tagihan ?? 'BILL-' . $payment->po_billing_id;
+        $vendorName = $billing?->supplier?->nama_supplier;
+        $payLabel = $billing?->isVendorJasa() ? 'Tagihan Vendor Jasa' : 'Tagihan Supplier';
+        $debtLabel = $billing?->isVendorJasa() ? 'Hutang Vendor Jasa' : 'Hutang Supplier';
 
         foreach ($payment->items as $item) {
             $nominal = (float) $item->nominal_pembayaran;
@@ -1852,7 +1882,7 @@ class TreasuryService
                 continue;
             }
 
-            // 1. KREDIT: Kas/Bank berkurang membayar supplier
+            // 1. KREDIT: Kas/Bank berkurang membayar supplier / vendor
             if ($item->coa_kredit_id) {
                 $this->postMovement([
                     'coa_id'         => $item->coa_kredit_id,
@@ -1862,7 +1892,7 @@ class TreasuryService
                     'reference_no'   => $refNo,
                     'movement_type'  => 'KREDIT',
                     'nominal'        => $nominal,
-                    'remarks'        => "Pembayaran Tagihan Supplier {$billNo} ({$refNo})",
+                    'remarks'        => $this->appendVendorToRemarks("Pembayaran {$payLabel} {$billNo} ({$refNo})", $vendorName),
                 ]);
             }
 
@@ -1881,7 +1911,7 @@ class TreasuryService
                     'reference_no'   => $refNo,
                     'movement_type'  => 'DEBIT',
                     'nominal'        => $nominal,
-                    'remarks'        => "Pelunasan Hutang Supplier {$billNo} ({$refNo})",
+                    'remarks'        => $this->appendVendorToRemarks("Pelunasan {$debtLabel} {$billNo} ({$refNo})", $vendorName),
                 ]);
             }
         }

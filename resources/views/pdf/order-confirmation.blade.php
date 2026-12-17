@@ -187,7 +187,12 @@ body {
 <!-- TOP HEADER -->
 <table class="header-table">
 <tr>
-    <td width="70%">
+    <td style="width: 72px; vertical-align: middle; padding-right: 10px;">
+        @if(file_exists(public_path('images/logo.png')))
+            <img src="{{ public_path('images/logo.png') }}" style="max-height: 58px; width: auto;" alt="Logo TTC">
+        @endif
+    </td>
+    <td style="vertical-align: middle;">
         <div class="company-title">PT Teknografi Tri Cawanaska</div>
         <div class="company-info">
             Pergudangan Sentral Singosari<br>
@@ -195,11 +200,6 @@ body {
             teknografitricawanaska@gmail.com<br>
             +6281233390799
         </div>
-    </td>
-    <td width="30%" align="right">
-        @if(file_exists(public_path('images/logo.png')))
-            <img src="{{ public_path('images/logo.png') }}" style="max-height: 60px; width: auto;">
-        @endif
     </td>
 </tr>
 </table>

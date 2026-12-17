@@ -221,14 +221,15 @@ class RoleDashboardService
             'kpis' => [
                 ['label' => 'Total Saldo Kas & Bank', 'value' => $fmtRp((float) $cb), 'sub' => 'Posisi gabungan Kas Kecil & Bank', 'accent' => 'emerald', 'url' => url('/admin/coa-ledgers')],
                 ['label' => 'Invoice AR Belum Lunas', 'value' => "{$openInv} invoice", 'sub' => 'Tagihan customer berjalan', 'accent' => 'blue', 'url' => url('/admin/invoices')],
-                ['label' => 'Tagihan PO & Subcount AP', 'value' => "{$openAp} tagihan", 'sub' => 'Kewajiban ke supplier & subcount', 'accent' => 'rose', 'url' => url('/admin/po-billings')],
+                ['label' => 'Tagihan Supplier, Jasa & Subcount', 'value' => "{$openAp} tagihan", 'sub' => 'Kewajiban ke supplier, vendor jasa & subcount', 'accent' => 'rose', 'url' => url('/admin/po-billings')],
                 ['label' => 'NPB Menunggu Approval', 'value' => "{$npbPending} dok", 'sub' => 'Pengajuan & pencairan dana NPB', 'accent' => $npbPending > 0 ? 'amber' : 'emerald', 'url' => url('/admin/npb-requests')],
             ],
             'shortcuts' => [
                 ['label' => 'General Ledger', 'url' => url('/admin/coa-ledgers')],
                 ['label' => 'Laporan Laba Rugi', 'url' => url('/admin/laporan-laba-rugi')],
                 ['label' => 'Neraca & Hutang Piutang', 'url' => url('/admin/laporan-neraca')],
-                ['label' => 'Tagihan Supplier & Subcount', 'url' => url('/admin/po-billings')],
+                ['label' => 'Tagihan Supplier & Vendor', 'url' => url('/admin/po-billings')],
+                ['label' => 'Master Supplier & Vendor', 'url' => url('/admin/master-suppliers')],
                 ['label' => 'Operasional & Komisi', 'url' => url('/admin/operasional-pays')],
                 ['label' => 'NPB & LPJ', 'url' => url('/admin/npb-requests')],
             ],
@@ -263,21 +264,22 @@ class RoleDashboardService
     {
         $prMonth = $this->safe(fn () => PurchaseRequest::whereDate('created_at', '>=', $monthStart)->count(), 0);
         $poMonth = $this->safe(fn () => PurchaseOrder::whereDate('created_at', '>=', $monthStart)->count(), 0);
-        $suppliers = $this->safe(fn () => MasterSupplier::count(), 0);
+        $suppliers = $this->safe(fn () => MasterSupplier::active()->count(), 0);
+        $materialSuppliers = $this->safe(fn () => MasterSupplier::forPurchasing()->count(), 0);
         $lpbMonth = $this->safe(fn () => PenerimaanBarang::whereDate('created_at', '>=', $monthStart)->count(), 0);
 
         return [
             'kpis' => [
                 ['label' => 'Purchase Request Bulan Ini', 'value' => "{$prMonth} PR", 'sub' => 'Permintaan pembelian bahan baku', 'accent' => 'amber', 'url' => url('/admin/purchase-requests')],
                 ['label' => 'Purchase Order Bulan Ini', 'value' => "{$poMonth} PO", 'sub' => 'Order ke supplier bulan ini', 'accent' => 'blue', 'url' => url('/admin/purchase-orders')],
-                ['label' => 'Master Supplier', 'value' => "{$suppliers} vendor", 'sub' => 'Supplier & vendor terdaftar', 'accent' => 'violet', 'url' => url('/admin/master-suppliers')],
+                ['label' => 'Master Supplier & Vendor', 'value' => "{$materialSuppliers} material", 'sub' => "Total {$suppliers} supplier & vendor aktif", 'accent' => 'violet', 'url' => url('/admin/master-suppliers')],
                 ['label' => 'Penerimaan Barang (LPB)', 'value' => "{$lpbMonth} LPB", 'sub' => 'Kedatangan barang bulan ini', 'accent' => 'emerald', 'url' => url('/admin/penerimaan-barangs')],
             ],
             'shortcuts' => [
                 ['label' => 'Purchase Request', 'url' => url('/admin/purchase-requests')],
                 ['label' => 'Purchase Order', 'url' => url('/admin/purchase-orders')],
                 ['label' => 'Report PO vs PB', 'url' => url('/admin/report-po-vs-pbs')],
-                ['label' => 'Master Supplier', 'url' => url('/admin/master-suppliers')],
+                ['label' => 'Master Supplier & Vendor', 'url' => url('/admin/master-suppliers')],
             ],
         ];
     }

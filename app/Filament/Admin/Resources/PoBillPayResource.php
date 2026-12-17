@@ -66,9 +66,9 @@ class PoBillPayResource extends Resource
 
                 Select::make('po_billing_id')
                     ->label('Billing Reference')
-                    ->placeholder('Pilih tagihan PO / Subcount yang belum lunas...')
+                    ->placeholder('Pilih tagihan PO / Subcount / Vendor Jasa yang belum lunas...')
                     ->options(function (?PoBillPay $record) {
-                        return PoBilling::with(['supplier', 'purchaseOrder', 'subcountIn'])
+                        return PoBilling::with(['supplier', 'purchaseOrder', 'subcountIn', 'coaBeban'])
                             ->withSum('payments', 'total_pembayaran')
                             ->orderByDesc('created_at')
                             ->orderByDesc('id')
@@ -90,9 +90,11 @@ class PoBillPayResource extends Resource
                                 $grandTotal = (float) ($bill->grand_total ?? 0);
                                 $paid = (float) ($bill->payments_sum_total_pembayaran ?? 0);
                                 $sisa = max(0.0, round($grandTotal - $paid, 2));
-                                $refPart = $bill->isSubcount()
-                                    ? ('Subcount: ' . ($bill->subcountIn?->no_subcount ?? '-') . ' · ')
-                                    : ($bill->purchaseOrder?->no_po ? "PO: {$bill->purchaseOrder->no_po} · " : '');
+                                $refPart = $bill->isVendorJasa()
+                                    ? ('Jasa: ' . $bill->source_reference . ' · ')
+                                    : ($bill->isSubcount()
+                                        ? ('Subcount: ' . ($bill->subcountIn?->no_subcount ?? '-') . ' · ')
+                                        : ($bill->purchaseOrder?->no_po ? "PO: {$bill->purchaseOrder->no_po} · " : ''));
                                 $statusPart = $sisa <= 0
                                     ? 'LUNAS'
                                     : 'Sisa: Rp ' . number_format($sisa, 0, ',', '.');
@@ -109,7 +111,7 @@ class PoBillPayResource extends Resource
                     ->live()
                     ->columnSpanFull()
                     ->afterStateUpdated(function ($state, Get $get, Set $set) {
-                        $bill = PoBilling::find($state);
+                        $bill = PoBilling::with('supplier')->find($state);
                         if (! $bill) {
                             return;
                         }
@@ -120,13 +122,34 @@ class PoBillPayResource extends Resource
                         $set('periode', $bill->periode);
                         $set('total_tagihan', $sisaFormatted);
 
+                        $supplier = $bill->supplier;
                         $items = $get('items') ?? [];
                         if (count($items) === 1) {
                             $firstKey = array_key_first($items);
-                            if ($firstKey !== null && empty($items[$firstKey]['nominal_pembayaran'])) {
-                                $items[$firstKey]['nominal_pembayaran'] = $sisaFormatted;
-                                $set('items', $items);
-                                $set('total_pembayaran', $sisaFormatted);
+                            if ($firstKey !== null) {
+                                $updated = false;
+                                if (empty($items[$firstKey]['nominal_pembayaran'])) {
+                                    $items[$firstKey]['nominal_pembayaran'] = $sisaFormatted;
+                                    $set('total_pembayaran', $sisaFormatted);
+                                    $updated = true;
+                                }
+                                if ($supplier) {
+                                    if (empty($items[$firstKey]['nama_bank']) && filled($supplier->nama_bank)) {
+                                        $items[$firstKey]['nama_bank'] = $supplier->nama_bank;
+                                        $updated = true;
+                                    }
+                                    if (empty($items[$firstKey]['no_rekening']) && filled($supplier->no_rekening)) {
+                                        $items[$firstKey]['no_rekening'] = $supplier->no_rekening;
+                                        $updated = true;
+                                    }
+                                    if (empty($items[$firstKey]['atas_nama']) && filled($supplier->atas_nama_rekening)) {
+                                        $items[$firstKey]['atas_nama'] = $supplier->atas_nama_rekening;
+                                        $updated = true;
+                                    }
+                                }
+                                if ($updated) {
+                                    $set('items', $items);
+                                }
                             }
                         }
                     }),
@@ -320,13 +343,22 @@ class PoBillPayResource extends Resource
 {
     return $table
         ->defaultSort('created_at', 'desc')
-        ->searchPlaceholder('Cari No Billing, No PO, No Bukti, Supplier...')
+        ->searchPlaceholder('Cari No Billing, No PO/Subcount/Inv Vendor, No Bukti, Supplier...')
         ->groups([
             Tables\Grouping\Group::make('poBilling.kode_tagihan')
                 ->label('No Billing')
-                ->getDescriptionFromRecordUsing(fn (PoBillPay $record): string => ($record->poBilling?->supplier?->nama_supplier ?? '-')
-                    . ($record->poBilling?->purchaseOrder?->no_po ? ' · PO: ' . $record->poBilling->purchaseOrder->no_po : '')
-                    . ' · Status: ' . ($record->poBilling?->status ?? '-'))
+                ->getDescriptionFromRecordUsing(function (PoBillPay $record): string {
+                    $bill = $record->poBilling;
+                    $refDesc = $bill?->isVendorJasa()
+                        ? ' · Jasa: ' . $bill->source_reference
+                        : ($bill?->isSubcount()
+                            ? ' · Subcount: ' . ($bill->subcountIn?->no_subcount ?? '-')
+                            : ($bill?->purchaseOrder?->no_po ? ' · PO: ' . $bill->purchaseOrder->no_po : ''));
+
+                    return ($bill?->supplier?->nama_supplier ?? '-')
+                        . $refDesc
+                        . ' · Status: ' . ($bill?->status ?? '-');
+                })
                 ->collapsible(),
         ])
         ->columns([
@@ -341,19 +373,32 @@ class PoBillPayResource extends Resource
 
             Tables\Columns\TextColumn::make('poBilling.kode_tagihan')
                 ->label('Billing Ref')
-                ->description(fn (PoBillPay $record): ?string => $record->poBilling?->purchaseOrder?->no_po
-                    ? 'PO: ' . $record->poBilling->purchaseOrder->no_po
-                    : null)
+                ->description(function (PoBillPay $record): ?string {
+                    $bill = $record->poBilling;
+                    if (! $bill) {
+                        return null;
+                    }
+                    if ($bill->isVendorJasa()) {
+                        return 'Jasa: ' . $bill->source_reference;
+                    }
+                    if ($bill->isSubcount()) {
+                        return 'Subcount: ' . ($bill->subcountIn?->no_subcount ?? '-');
+                    }
+
+                    return $bill->purchaseOrder?->no_po ? 'PO: ' . $bill->purchaseOrder->no_po : null;
+                })
                 ->searchable(query: function (\Illuminate\Database\Eloquent\Builder $query, string $search): \Illuminate\Database\Eloquent\Builder {
                     return $query->whereHas('poBilling', function ($q) use ($search) {
                         $q->where('kode_tagihan', 'like', "%{$search}%")
-                            ->orWhereHas('purchaseOrder', fn ($poQ) => $poQ->where('no_po', 'like', "%{$search}%"));
+                            ->orWhere('invoice_vendor', 'like', "%{$search}%")
+                            ->orWhereHas('purchaseOrder', fn ($poQ) => $poQ->where('no_po', 'like', "%{$search}%"))
+                            ->orWhereHas('subcountIn', fn ($subQ) => $subQ->where('no_subcount', 'like', "%{$search}%"));
                     });
                 })
                 ->sortable(),
 
             Tables\Columns\TextColumn::make('poBilling.supplier.nama_supplier')
-                ->label('Supplier')
+                ->label('Supplier / Vendor')
                 ->searchable(),
 
             Tables\Columns\TextColumn::make('gudang')
@@ -424,16 +469,20 @@ class PoBillPayResource extends Resource
             Tables\Filters\SelectFilter::make('po_billing_id')
                 ->label('No Billing (Billing Ref)')
                 ->options(function () {
-                    return PoBilling::with(['supplier', 'purchaseOrder'])
+                    return PoBilling::with(['supplier', 'purchaseOrder', 'subcountIn', 'coaBeban'])
                         ->orderByDesc('created_at')
                         ->orderByDesc('id')
                         ->get()
                         ->mapWithKeys(function ($bill) {
-                            $poNo = $bill->purchaseOrder?->no_po;
+                            $ref = $bill->isVendorJasa()
+                                ? ('Jasa: ' . $bill->source_reference)
+                                : ($bill->isSubcount()
+                                    ? ('Subcount: ' . ($bill->subcountIn?->no_subcount ?? '-'))
+                                    : ($bill->purchaseOrder?->no_po ?: null));
                             $sup = $bill->supplier?->nama_supplier ?? '-';
 
                             return [
-                                $bill->id => $bill->kode_tagihan . ' • ' . $sup . ($poNo ? " ({$poNo})" : ''),
+                                $bill->id => $bill->kode_tagihan . ' • ' . $sup . ($ref ? " ({$ref})" : ''),
                             ];
                         });
                 })
@@ -441,7 +490,7 @@ class PoBillPayResource extends Resource
                 ->preload(),
 
             Tables\Filters\SelectFilter::make('supplier')
-                ->label('Supplier')
+                ->label('Supplier / Vendor')
                 ->relationship('poBilling.supplier', 'nama_supplier')
                 ->searchable()
                 ->preload(),
@@ -467,9 +516,11 @@ class PoBillPayResource extends Resource
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Tutup')
                     ->modalContent(function (PoBillPay $record): \Illuminate\Support\HtmlString {
-                        $record->loadMissing(['poBilling.supplier', 'poBilling.purchaseOrder', 'karyawan', 'items.metodeBayar', 'items.coaDebit', 'items.coaKredit']);
+                        $record->loadMissing(['poBilling.supplier', 'poBilling.purchaseOrder', 'poBilling.subcountIn', 'poBilling.coaBeban', 'karyawan', 'items.metodeBayar', 'items.coaDebit', 'items.coaKredit']);
                         $fmt = fn (float $n) => 'Rp ' . number_format($n, 0, ',', '.');
                         $bill = $record->poBilling;
+                        $refTitle = $bill?->isVendorJasa() ? 'Vendor Jasa' : ($bill?->isSubcount() ? 'No Subcount' : 'No PO');
+                        $refValue = $bill ? $bill->source_reference : '-';
                         $sisaTahap = max(0.0, round((float) $record->total_tagihan - (float) $record->total_pembayaran, 2));
                         $sisaKini = (float) ($bill?->sisa_tagihan ?? 0);
 
@@ -494,8 +545,8 @@ class PoBillPayResource extends Resource
                         $html = '<div style="font-size:13px;line-height:1.6;">'
                             . '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(148,163,184,0.08);margin-bottom:12px;">'
                             . '<div><span style="opacity:0.7;">Billing Ref:</span> <strong>' . e($bill?->kode_tagihan ?? '-') . '</strong></div>'
-                            . '<div><span style="opacity:0.7;">No PO:</span> <strong>' . e($bill?->purchaseOrder?->no_po ?? '-') . '</strong></div>'
-                            . '<div><span style="opacity:0.7;">Supplier:</span> <strong>' . e($bill?->supplier?->nama_supplier ?? '-') . '</strong></div>'
+                            . '<div><span style="opacity:0.7;">' . e($refTitle) . ':</span> <strong>' . e($refValue) . '</strong></div>'
+                            . '<div><span style="opacity:0.7;">Supplier / Vendor:</span> <strong>' . e($bill?->supplier?->nama_supplier ?? '-') . '</strong></div>'
                             . '<div><span style="opacity:0.7;">PIC:</span> <strong>' . e($record->karyawan?->nama ?? '-') . '</strong></div>'
                             . '<div><span style="opacity:0.7;">Tagihan Awal Tahap:</span> <strong>' . $fmt((float) $record->total_tagihan) . '</strong></div>'
                             . '<div><span style="opacity:0.7;">Dibayar Tahap Ini:</span> <strong style="color:#10b981;">' . $fmt((float) $record->total_pembayaran) . '</strong></div>'
@@ -585,6 +636,8 @@ class PoBillPayResource extends Resource
         return parent::getEloquentQuery()->with([
             'poBilling.supplier',
             'poBilling.purchaseOrder',
+            'poBilling.subcountIn',
+            'poBilling.coaBeban',
             'poBilling.payments',
             'karyawan',
             'items.metodeBayar',

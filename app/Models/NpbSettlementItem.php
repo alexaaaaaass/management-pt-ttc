@@ -39,6 +39,7 @@ class NpbSettlementItem extends Model
         'metode_pembayaran',
         'coa_beban_id',
         'coa_sumber_id',
+        'supplier_id',
         'no_referensi_bukti',
         'lampiran_bukti',
         'status_item',
@@ -71,5 +72,10 @@ class NpbSettlementItem extends Model
     public function coaSumber()
     {
         return $this->belongsTo(MasterCOA::class, 'coa_sumber_id');
+    }
+
+    public function supplier()
+    {
+        return $this->belongsTo(MasterSupplier::class, 'supplier_id');
     }
 }

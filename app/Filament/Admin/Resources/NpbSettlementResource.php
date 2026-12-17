@@ -2,8 +2,10 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Filament\Admin\Resources\MasterSupplierResource;
 use App\Filament\Admin\Resources\NpbSettlementResource\Pages;
 use App\Models\MasterCOA;
+use App\Models\MasterSupplier;
 use App\Models\NpbRequest;
 use App\Models\NpbSettlement;
 use App\Models\NpbSettlementItem;
@@ -386,8 +388,36 @@ class NpbSettlementResource extends Resource
                                                         }),
                                                 ]),
 
-                                            Grid::make(4)
+                                            Grid::make(5)
                                                 ->schema([
+                                                    Select::make('supplier_id')
+                                                        ->label('Vendor / Supplier (Opsional)')
+                                                        ->options(function ($state) {
+                                                            $opts = \App\Support\AppCache::financeVendorOptions();
+                                                            if ($state && ! isset($opts[(int) $state])) {
+                                                                $cur = MasterSupplier::find((int) $state);
+                                                                if ($cur) {
+                                                                    $opts[$cur->id] = $cur->display_label;
+                                                                }
+                                                            }
+
+                                                            return $opts;
+                                                        })
+                                                        ->searchable()
+                                                        ->nullable()
+                                                        ->live()
+                                                        ->afterStateUpdated(function ($state, Set $set, Get $get) {
+                                                            if (! $state || filled($get('coa_beban_id'))) {
+                                                                return;
+                                                            }
+                                                            $sup = MasterSupplier::find((int) $state);
+                                                            if ($sup?->default_coa_beban_id) {
+                                                                $set('coa_beban_id', $sup->default_coa_beban_id);
+                                                            }
+                                                        })
+                                                        ->createOptionForm(fn () => MasterSupplierResource::quickCreateOptionForm(MasterSupplier::KATEGORI_JASA))
+                                                        ->createOptionUsing(fn (array $data): int => MasterSupplierResource::quickCreateOptionUsing($data, MasterSupplier::KATEGORI_JASA)),
+
                                                     Select::make('coa_beban_id')
                                                         ->label('Akun COA Beban / Aset (Debit)')
                                                         ->options($allCoa)

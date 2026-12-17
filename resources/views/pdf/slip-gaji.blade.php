@@ -54,17 +54,19 @@
         {{-- KOP SURAT --}}
         <table class="kop">
             <tr>
-                <td style="width: 60%; vertical-align: top;">
+                <td style="width: 60px; vertical-align: middle; padding-right: 8px;">
+                    @if(! empty($logoBase64))
+                        <img src="{{ $logoBase64 }}" style="width: 52px; height: auto;" alt="Logo TTC">
+                    @endif
+                </td>
+                <td style="vertical-align: middle;">
                     <div class="company">PT. TEKNOGRAFI TRI CAWANASKA</div>
                     <div class="sub">
                         Pergudangan Sentral Singosari, Ardimulyo, Singosari, Malang<br>
                         Email: teknografitricawanaska@gmail.com | Telp/WA: +62812 3339 0799
                     </div>
                 </td>
-                <td style="width: 40%; vertical-align: top; text-align: right;">
-                    @if(! empty($logoBase64))
-                        <img src="{{ $logoBase64 }}" style="width: 65px; height: auto; margin-bottom: 3px;" alt="Logo TTC"><br>
-                    @endif
+                <td style="width: 36%; vertical-align: middle; text-align: right;">
                     <div class="doc-title">SLIP GAJI KARYAWAN</div>
                     <div class="doc-meta">
                         No. Slip: <strong>{{ $gaji->kode_slip }}</strong> | 

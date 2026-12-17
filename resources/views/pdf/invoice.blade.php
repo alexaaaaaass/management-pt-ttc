@@ -30,10 +30,13 @@
             font-size: 10px;
         }
         .logo {
-            text-align: right;
+            text-align: left;
+            width: 72px;
+            padding-right: 10px;
+            vertical-align: middle !important;
         }
         .logo img {
-            max-height: 65px;
+            max-height: 60px;
             width: auto;
             object-fit: contain;
         }
@@ -384,16 +387,7 @@
 
 <table class="header">
     <tr>
-        <td style="width:70%">
-            <div class="company">
-                <strong>PT Teknografi Tri Cawanaska</strong><br>
-                Pergudangan Sentra Singosari<br>
-                Ardimulyo, Singosari, Malang<br>
-                teknografitricawanaska@gmail.com<br>
-                +62895 3391 07709
-            </div>
-        </td>
-        <td class="logo" style="width:30%">
+        <td class="logo">
             @if(!empty($logoBase64))
                 <img src="{{ $logoBase64 }}" alt="Logo TTC">
             @elseif(file_exists(public_path('images/Logo PT Teknografi.png')))
@@ -401,6 +395,15 @@
             @elseif(file_exists(public_path('images/logo.png')))
                 <img src="{{ public_path('images/logo.png') }}" alt="Logo TTC">
             @endif
+        </td>
+        <td style="vertical-align: middle;">
+            <div class="company">
+                <strong>PT Teknografi Tri Cawanaska</strong><br>
+                Pergudangan Sentra Singosari<br>
+                Ardimulyo, Singosari, Malang<br>
+                teknografitricawanaska@gmail.com<br>
+                +62895 3391 07709
+            </div>
         </td>
     </tr>
 </table>

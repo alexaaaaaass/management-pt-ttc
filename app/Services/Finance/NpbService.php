@@ -446,7 +446,7 @@ class NpbService
             $indigamaItems = [];
             $userId = auth()->id() ?? $settlement->created_by;
 
-            foreach ($settlement->items as $item) {
+            foreach ($settlement->items()->with('supplier')->get() as $item) {
                 $real = round((float) $item->nominal_realisasi, 2);
                 if ($real <= 0 || $item->metode_pembayaran === 'BELUM_DIBAYAR' || in_array($item->status_item, ['DITUNDA', 'DIBATALKAN'], true)) {
                     continue;
@@ -473,7 +473,8 @@ class NpbService
                     ? Carbon::parse($item->tanggal_realisasi)->toDateString()
                     : ($settlement->tanggal_penyelesaian ? Carbon::parse($settlement->tanggal_penyelesaian)->toDateString() : now()->toDateString());
                 $refNo = $item->no_referensi_bukti ?: $settlement->nomor_penyelesaian;
-                $ket = "[LPJ {$settlement->nomor_penyelesaian}] {$item->uraian}" . ($item->keterangan ? " — {$item->keterangan}" : '');
+                $vendorSuffix = $item->supplier?->nama_supplier ? " [{$item->supplier->nama_supplier}]" : '';
+                $ket = "[LPJ {$settlement->nomor_penyelesaian}] {$item->uraian}" . ($item->keterangan ? " — {$item->keterangan}" : '') . $vendorSuffix;
 
                 $treasury->postMovement([
                     'coa_id'         => $debitCoaId,
