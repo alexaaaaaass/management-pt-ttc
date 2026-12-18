@@ -18,7 +18,28 @@ class PoBillPay extends Model
         'total_tagihan',
         'total_pembayaran',
         'keterangan',
+        'bukti_pembayaran',
     ];
+
+    public function hasProof(): bool
+    {
+        return filled($this->bukti_pembayaran);
+    }
+
+    public function isProofPdf(): bool
+    {
+        return strtolower((string) pathinfo((string) $this->bukti_pembayaran, PATHINFO_EXTENSION)) === 'pdf';
+    }
+
+    public function proofUrl(): ?string
+    {
+        return $this->hasProof() ? route('po-bill-pay.proof.show', $this) : null;
+    }
+
+    public function proofDownloadUrl(): ?string
+    {
+        return $this->hasProof() ? route('po-bill-pay.proof.download', $this) : null;
+    }
 
     protected $casts = [
         'tanggal_pembayaran' => 'date',

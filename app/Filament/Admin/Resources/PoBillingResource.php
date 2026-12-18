@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\PoBillingResource\Pages;
 use App\Filament\Admin\Resources\PoBillingResource\RelationManagers;
+use App\Models\MasterCOA;
 use App\Models\MasterSupplier;
 use App\Models\PenerimaanBarang;
 use App\Models\PoBilling;
@@ -17,6 +18,7 @@ use App\Support\MoneyHelper;
 use Filament\Forms;
 use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
@@ -28,6 +30,7 @@ use Filament\Forms\Components\Wizard;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
 use Filament\Forms\Set;
+use Filament\Infolists\Components\Actions\Action as InfolistAction;
 use Filament\Infolists\Components\Grid as InfoGrid;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\Section as InfoSection;
@@ -115,6 +118,62 @@ class PoBillingResource extends Resource
         $set('ppn', MoneyHelper::format($ppn, 2) ?? '0');
         $set('pph23', MoneyHelper::format($pph23, 2) ?? '0');
         $set('grand_total', MoneyHelper::format($grandTotal, 2) ?? '0');
+    }
+
+    /**
+     * Daftar akun COA untuk posisi kredit Uang Muka / DP (dikelompokkan agar jelas antara offset vs potong langsung).
+     *
+     * @return array<string, array<int, string>>
+     */
+    protected static function dpSourceCoaOptions(?int $includeId = null): array
+    {
+        $advanceCoas = MasterCOA::query()
+            ->where('status', 'aktif')
+            ->where(function (Builder $q) {
+                $q->where('kode_akun', 'like', '101.6%')
+                    ->orWhere('nama_akun', 'like', '%UANG MUKA PEMBELIAN%');
+            })
+            ->orderBy('kode_akun')
+            ->get(['id', 'kode_akun', 'nama_akun'])
+            ->mapWithKeys(fn (MasterCOA $c): array => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
+            ->all();
+
+        $cashBankCoas = MasterCOA::query()
+            ->where('status', 'aktif')
+            ->where(function (Builder $q) {
+                $q->where('kode_akun', 'like', '101.0%')
+                    ->orWhere('kode_akun', 'like', '101.1%')
+                    ->orWhere('account_class', 'like', '%Cash%')
+                    ->orWhere('account_class', 'like', '%Bank%');
+            })
+            ->where(function (Builder $q) {
+                $q->where('posting', 'Yes')
+                    ->orWhereNull('posting')
+                    ->orWhere('posting', '');
+            })
+            ->orderBy('kode_akun')
+            ->get(['id', 'kode_akun', 'nama_akun'])
+            ->mapWithKeys(fn (MasterCOA $c): array => [$c->id => trim((string) $c->kode_akun) . ' - ' . $c->nama_akun])
+            ->all();
+
+        $groups = [];
+        if (! empty($advanceCoas)) {
+            $groups['Offset Uang Muka (Jika DP sudah dicatat di Bank/Kas Keluar)'] = $advanceCoas;
+        }
+        if (! empty($cashBankCoas)) {
+            $groups['Potong Kas / Bank Langsung (Jika DP belum dicatat di Bank/Kas Keluar)'] = $cashBankCoas;
+        }
+
+        if ($includeId && ! isset($advanceCoas[$includeId]) && ! isset($cashBankCoas[$includeId])) {
+            $current = MasterCOA::find($includeId);
+            if ($current) {
+                $groups['Akun Terpilih'] = [
+                    $current->id => trim((string) $current->kode_akun) . ' - ' . $current->nama_akun,
+                ];
+            }
+        }
+
+        return $groups;
     }
 
     public static function form(Form $form): Form
@@ -413,6 +472,19 @@ class PoBillingResource extends Resource
                                 ->label('Keterangan / Catatan Tagihan')
                                 ->rows(2)
                                 ->columnSpanFull(),
+
+                            FileUpload::make('bukti_tagihan')
+                                ->label('Lampiran Invoice / Nota / Faktur Vendor (Opsional)')
+                                ->disk('public')
+                                ->directory('po-billing-docs')
+                                ->visibility('public')
+                                ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+                                ->maxSize(5120)
+                                ->imagePreviewHeight('150')
+                                ->openable()
+                                ->downloadable()
+                                ->helperText('Unggah foto atau PDF tagihan/faktur pajak dari supplier/vendor (maks. 5 MB).')
+                                ->columnSpanFull(),
                         ]),
 
                     // ==========================================
@@ -559,15 +631,30 @@ class PoBillingResource extends Resource
                                                 ->default(0)
                                                 ->helperText('Otomatis mengurangi tagihan netto')
                                                 ->live(onBlur: true)
-                                                ->afterStateUpdated(fn (Set $set, Get $get) => static::recalculateRootTotals($set, $get)),
+                                                ->afterStateUpdated(function ($state, Set $set, Get $get): void {
+                                                    if ((float) (MoneyHelper::clean($state) ?? 0) <= 0) {
+                                                        $set('coa_dp_id', null);
+                                                        $set('bukti_dp', null);
+                                                    }
+                                                    static::recalculateRootTotals($set, $get);
+                                                }),
+
+                                            Select::make('coa_dp_id')
+                                                ->label('Akun COA Sumber / Pos DP (Kredit)')
+                                                ->placeholder('Pilih Uang Muka atau Kas/Bank...')
+                                                ->options(fn ($state): array => static::dpSourceCoaOptions($state ? (int) $state : null))
+                                                ->searchable()
+                                                ->live()
+                                                ->visible(fn (Get $get): bool => (float) (MoneyHelper::clean($get('dp')) ?? 0) > 0)
+                                                ->required(fn (Get $get): bool => (float) (MoneyHelper::clean($get('dp')) ?? 0) > 0)
+                                                ->helperText('Pilih 101.601/101.602 jika DP sudah diinput di Bank/Kas Keluar, atau pilih Kas/Bank untuk potong langsung.'),
 
                                             TextInput::make('grand_total')
                                                 ->label('Grand Total Tagihan Netto (Hutang ke Vendor)')
                                                 ->prefix('Rp')
                                                 ->currencyMask(2)
                                                 ->disabled()
-                                                ->dehydrated()
-                                                ->extraAttributes(['class' => 'font-bold text-primary-600']),
+                                                ->dehydrated(),
                                         ]),
 
                                     Forms\Components\Placeholder::make('kalkulasi_ringkasan')
@@ -583,20 +670,38 @@ class PoBillingResource extends Resource
 
                                             $fmt = fn (float $n) => 'Rp ' . number_format($n, 0, ',', '.');
 
-                                            $pphPart = $pph23 > 0
-                                                ? ' − <span style="color:#ec4899;font-weight:600;">PPh 23 ' . $fmt($pph23) . '</span>'
-                                                : '';
-                                            $dpPart = $dp > 0
-                                                ? ' − <span style="color:#f59e0b;font-weight:600;">DP ' . $fmt($dp) . '</span>'
-                                                : '';
+                                            $dpCoaLabel = '';
+                                            if ($dp > 0 && filled($get('coa_dp_id'))) {
+                                                $dpCoa = MasterCOA::find((int) $get('coa_dp_id'));
+                                                if ($dpCoa) {
+                                                    $dpCoaLabel = ' (' . e(trim((string) $dpCoa->kode_akun) . ' ' . $dpCoa->nama_akun) . ')';
+                                                }
+                                            }
+
+                                            $pphPart = $pph23 > 0 ? ' − PPh 23 <strong>' . $fmt($pph23) . '</strong>' : '';
+                                            $dpPart = $dp > 0 ? ' − DP <strong>' . $fmt($dp) . '</strong><span style="opacity:0.7;">' . $dpCoaLabel . '</span>' : '';
 
                                             return new HtmlString(
-                                                '<div style="border-radius:0.5rem;border:1px solid rgba(148,163,184,0.28);background:rgba(148,163,184,0.08);padding:0.75rem 1rem;font-size:0.8125rem;line-height:1.6;">'
-                                                . '<div>DPP <strong>' . $fmt($dpp) . '</strong> + PPN <strong>' . $fmt($ppn) . '</strong> + Ongkir <strong>' . $fmt($ongkir) . '</strong> = Total Bruto <strong>' . $fmt($bruto) . '</strong></div>'
-                                                . '<div style="margin-top:0.25rem;">Total Bruto <strong>' . $fmt($bruto) . '</strong>' . $pphPart . $dpPart . ' = <span style="font-size:0.9375rem;font-weight:700;color:#10b981;">Tagihan Netto ke Vendor ' . $fmt($netto) . '</span></div>'
+                                                '<div style="border-radius:0.5rem;border:1px solid rgba(148,163,184,0.22);padding:0.75rem 1rem;font-size:0.8125rem;line-height:1.65;font-variant-numeric:tabular-nums;">'
+                                                . '<div style="opacity:0.85;">DPP <strong>' . $fmt($dpp) . '</strong> + PPN <strong>' . $fmt($ppn) . '</strong> + Ongkir <strong>' . $fmt($ongkir) . '</strong> = Total Bruto <strong>' . $fmt($bruto) . '</strong></div>'
+                                                . '<div style="margin-top:0.2rem;">Total Bruto <strong>' . $fmt($bruto) . '</strong>' . $pphPart . $dpPart . ' = <strong style="font-size:0.875rem;">Tagihan Netto ' . $fmt($netto) . '</strong></div>'
                                                 . '</div>'
                                             );
                                         })
+                                        ->columnSpanFull(),
+
+                                    FileUpload::make('bukti_dp')
+                                        ->label('Bukti Transfer Uang Muka / DP (Opsional)')
+                                        ->disk('public')
+                                        ->directory('po-billing-dp')
+                                        ->visibility('public')
+                                        ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+                                        ->maxSize(5120)
+                                        ->imagePreviewHeight('150')
+                                        ->openable()
+                                        ->downloadable()
+                                        ->visible(fn (Get $get): bool => (float) (MoneyHelper::clean($get('dp')) ?? 0) > 0)
+                                        ->helperText('Unggah foto bukti transfer atau PDF pembayaran DP ke supplier/vendor (maks. 5 MB).')
                                         ->columnSpanFull(),
                                 ]),
                         ]),
@@ -776,6 +881,35 @@ class PoBillingResource extends Resource
                             ->placeholder('-')
                             ->visible(fn (PoBilling $record): bool => filled($record->keterangan))
                             ->columnSpanFull(),
+
+                        TextEntry::make('bukti_tagihan')
+                            ->label('Lampiran Invoice / Nota Vendor')
+                            ->state(fn (PoBilling $record): string => $record->hasTagihanProof()
+                                ? ($record->isTagihanProofPdf() ? 'Buka PDF Lampiran' : 'Lihat Foto Lampiran')
+                                : '+ Lampirkan File')
+                            ->badge(fn (PoBilling $record): bool => $record->hasTagihanProof())
+                            ->color('gray')
+                            ->icon(fn (PoBilling $record): ?string => $record->hasTagihanProof()
+                                ? ($record->isTagihanProofPdf() ? 'heroicon-o-document-text' : 'heroicon-o-photo')
+                                : null)
+                            ->url(fn (PoBilling $record): ?string => match (true) {
+                                $record->hasTagihanProof() && $record->isTagihanProofPdf() => $record->tagihanProofUrl(),
+                                ! $record->hasTagihanProof() => static::getUrl('edit', ['record' => $record]),
+                                default => null,
+                            }, shouldOpenInNewTab: fn (PoBilling $record): bool => $record->hasTagihanProof() && $record->isTagihanProofPdf())
+                            ->action(
+                                InfolistAction::make('preview_bukti_tagihan')
+                                    ->visible(fn (PoBilling $record): bool => $record->hasTagihanProof() && ! $record->isTagihanProofPdf())
+                                    ->modalHeading(fn (PoBilling $record): string => 'Lampiran Invoice Vendor · ' . $record->kode_tagihan)
+                                    ->modalWidth('3xl')
+                                    ->modalSubmitAction(false)
+                                    ->modalCancelActionLabel('Tutup')
+                                    ->modalContent(fn (PoBilling $record): HtmlString => static::renderProofModalHtml(
+                                        (string) $record->tagihanProofUrl(),
+                                        (string) $record->tagihanProofDownloadUrl(),
+                                        $record->supplier?->nama_supplier ?: $record->kode_tagihan
+                                    ))
+                            ),
                     ]),
 
                 InfoSection::make('Ringkasan Keuangan & Sisa Hutang')
@@ -784,7 +918,7 @@ class PoBillingResource extends Resource
                         InfoGrid::make(4)
                             ->schema([
                                 TextEntry::make('total_barang')
-                                    ->label(fn (PoBilling $record): string => $record->isSubcount() ? 'Total Jasa (DPP)' : 'Total Barang (DPP)')
+                                    ->label(fn (PoBilling $record): string => ($record->isSubcount() || $record->isVendorJasa()) ? 'Total Jasa (DPP)' : 'Total Barang (DPP)')
                                     ->money('IDR', locale: 'id'),
 
                                 TextEntry::make('ppn')
@@ -805,8 +939,40 @@ class PoBillingResource extends Resource
                                 TextEntry::make('dp')
                                     ->label('Uang Muka / DP')
                                     ->money('IDR', locale: 'id')
-                                    ->color('warning')
+                                    ->helperText(fn (PoBilling $record): ?string => $record->coaDp
+                                        ? trim((string) $record->coaDp->kode_akun) . ' - ' . $record->coaDp->nama_akun
+                                        : null)
                                     ->visible(fn (PoBilling $record): bool => (float) ($record->dp ?? 0) > 0),
+
+                                TextEntry::make('bukti_dp')
+                                    ->label('Bukti Transfer DP')
+                                    ->state(fn (PoBilling $record): string => $record->hasDpProof()
+                                        ? ($record->isDpProofPdf() ? 'Buka PDF DP' : 'Lihat Foto DP')
+                                        : '+ Lampirkan')
+                                    ->badge(fn (PoBilling $record): bool => $record->hasDpProof())
+                                    ->color('gray')
+                                    ->icon(fn (PoBilling $record): ?string => $record->hasDpProof()
+                                        ? ($record->isDpProofPdf() ? 'heroicon-o-document-text' : 'heroicon-o-photo')
+                                        : null)
+                                    ->visible(fn (PoBilling $record): bool => (float) ($record->dp ?? 0) > 0)
+                                    ->url(fn (PoBilling $record): ?string => match (true) {
+                                        $record->hasDpProof() && $record->isDpProofPdf() => $record->dpProofUrl(),
+                                        ! $record->hasDpProof() => static::getUrl('edit', ['record' => $record]),
+                                        default => null,
+                                    }, shouldOpenInNewTab: fn (PoBilling $record): bool => $record->hasDpProof() && $record->isDpProofPdf())
+                                    ->action(
+                                        InfolistAction::make('preview_bukti_dp')
+                                            ->visible(fn (PoBilling $record): bool => $record->hasDpProof() && ! $record->isDpProofPdf())
+                                            ->modalHeading(fn (PoBilling $record): string => 'Bukti Transfer DP · ' . $record->kode_tagihan)
+                                            ->modalWidth('3xl')
+                                            ->modalSubmitAction(false)
+                                            ->modalCancelActionLabel('Tutup')
+                                            ->modalContent(fn (PoBilling $record): HtmlString => static::renderProofModalHtml(
+                                                (string) $record->dpProofUrl(),
+                                                (string) $record->dpProofDownloadUrl(),
+                                                'DP Rp ' . number_format((float) $record->dp, 0, ',', '.') . ($record->supplier ? ' · ' . $record->supplier->nama_supplier : '')
+                                            ))
+                                    ),
 
                                 TextEntry::make('grand_total')
                                     ->label('Total Tagihan (Netto)')
@@ -975,6 +1141,18 @@ class PoBillingResource extends Resource
                         default   => 'gray',
                     }),
 
+                Tables\Columns\TextColumn::make('bukti_tagihan')
+                    ->label('Lampiran')
+                    ->alignCenter()
+                    ->placeholder('—')
+                    ->formatStateUsing(fn (?string $state, PoBilling $record): ?string => $record->hasTagihanProof()
+                        ? ($record->isTagihanProofPdf() ? 'PDF' : 'Foto')
+                        : null)
+                    ->badge()
+                    ->color('gray')
+                    ->url(fn (PoBilling $record): ?string => $record->tagihanProofUrl(), shouldOpenInNewTab: true)
+                    ->toggleable(),
+
                 Tables\Columns\TextColumn::make('tanggal_transaksi')
                     ->label('Tgl Transaksi')
                     ->date('d M Y')
@@ -991,6 +1169,14 @@ class PoBillingResource extends Resource
                         ->label('Lihat & Riwayat Bayar')
                         ->icon('heroicon-o-eye')
                         ->color('info'),
+
+                    Tables\Actions\Action::make('lihat_lampiran')
+                        ->label('Lihat Invoice Vendor')
+                        ->icon('heroicon-o-paper-clip')
+                        ->color('gray')
+                        ->visible(fn (PoBilling $record): bool => $record->hasTagihanProof())
+                        ->url(fn (PoBilling $record): string => (string) $record->tagihanProofUrl())
+                        ->openUrlInNewTab(),
 
                     Tables\Actions\Action::make('bayar_tagihan')
                         ->label('Bayar Tagihan')
@@ -1037,6 +1223,26 @@ class PoBillingResource extends Resource
             ]);
     }
 
+    public static function renderProofModalHtml(string $url, string $downloadUrl, string $subtitle = ''): HtmlString
+    {
+        $safeUrl = e($url);
+        $safeDl = e($downloadUrl);
+        $safeSub = e($subtitle);
+
+        return new HtmlString(
+            '<div style="display:flex;flex-direction:column;gap:12px;">'
+            . ($safeSub !== '' ? '<div style="font-size:12px;opacity:0.7;">' . $safeSub . '</div>' : '')
+            . '<div style="display:flex;align-items:center;justify-content:center;padding:12px;border-radius:8px;border:1px solid rgba(148,163,184,0.22);background:rgba(15,23,42,0.04);">'
+            . '<img src="' . $safeUrl . '" alt="Lampiran Bukti" style="max-width:100%;max-height:66vh;border-radius:6px;object-fit:contain;" />'
+            . '</div>'
+            . '<div style="display:flex;justify-content:flex-end;gap:12px;font-size:12px;">'
+            . '<a href="' . $safeUrl . '" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;opacity:0.85;">Buka di Tab Baru</a>'
+            . '<a href="' . $safeDl . '" style="font-weight:600;text-decoration:underline;">Unduh File</a>'
+            . '</div>'
+            . '</div>'
+        );
+    }
+
     public static function getRelations(): array
     {
         return [
@@ -1053,6 +1259,7 @@ class PoBillingResource extends Resource
             'subcountOut',
             'supplier',
             'coaBeban',
+            'coaDp',
         ]);
     }
 

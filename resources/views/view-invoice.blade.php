@@ -221,125 +221,334 @@
 
         {{-- RIWAYAT TRANSAKSI PEMBAYARAN (DP & PELUNASAN) --}}
         <x-filament::section>
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
-                <div>
-                    <h2 class="text-base sm:text-xl font-bold text-gray-900 dark:text-white">
-                        Rincian Transaksi Pembayaran (DP & Pelunasan)
-                    </h2>
-                    <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                        Riwayat pembayaran transaksi yang masuk untuk invoice ini
-                    </p>
+            <style>
+                .inv-proof-btn {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 5px;
+                    padding: 3px 9px;
+                    font-size: 12px;
+                    font-weight: 500;
+                    border-radius: 6px;
+                    border: 1px solid #e5e7eb;
+                    background: #ffffff;
+                    color: #374151;
+                    text-decoration: none;
+                    cursor: pointer;
+                    transition: border-color 0.15s ease, background-color 0.15s ease;
+                    white-space: nowrap;
+                }
+                .inv-proof-btn:hover {
+                    border-color: #9ca3af;
+                    background: #f9fafb;
+                }
+                .dark .inv-proof-btn {
+                    border-color: rgba(255, 255, 255, 0.14);
+                    background: rgba(255, 255, 255, 0.04);
+                    color: #e5e7eb;
+                }
+                .dark .inv-proof-btn:hover {
+                    border-color: rgba(255, 255, 255, 0.28);
+                    background: rgba(255, 255, 255, 0.08);
+                }
+                .inv-proof-attach {
+                    font-size: 12px;
+                    color: #9ca3af;
+                    text-decoration: none;
+                    white-space: nowrap;
+                    transition: color 0.15s ease;
+                }
+                .inv-proof-attach:hover {
+                    color: #4b5563;
+                    text-decoration: underline;
+                }
+                .dark .inv-proof-attach {
+                    color: #6b7280;
+                }
+                .dark .inv-proof-attach:hover {
+                    color: #d1d5db;
+                }
+                .inv-proof-backdrop {
+                    position: fixed;
+                    inset: 0;
+                    z-index: 60;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    padding: 20px;
+                    background: rgba(15, 23, 42, 0.72);
+                }
+                .inv-proof-dialog {
+                    width: 100%;
+                    max-width: 760px;
+                    border-radius: 10px;
+                    border: 1px solid #e5e7eb;
+                    background: #ffffff;
+                    overflow: hidden;
+                    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.25);
+                }
+                .dark .inv-proof-dialog {
+                    border-color: rgba(255, 255, 255, 0.12);
+                    background: #18181b;
+                }
+                .inv-proof-head {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 12px;
+                    padding: 14px 18px;
+                    border-bottom: 1px solid #e5e7eb;
+                }
+                .dark .inv-proof-head {
+                    border-bottom-color: rgba(255, 255, 255, 0.1);
+                }
+                .inv-proof-body {
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    padding: 18px;
+                    background: #f8fafc;
+                    max-height: 76vh;
+                    overflow: auto;
+                }
+                .dark .inv-proof-body {
+                    background: #09090b;
+                }
+                .inv-proof-img {
+                    max-width: 100%;
+                    max-height: 70vh;
+                    border-radius: 6px;
+                    object-fit: contain;
+                }
+            </style>
+
+            <div
+                x-data="{ proofModal: null }"
+                @keydown.escape.window="proofModal = null"
+            >
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
+                    <div>
+                        <h2 class="text-base sm:text-xl font-bold text-gray-900 dark:text-white">
+                            Rincian Transaksi Pembayaran (DP & Pelunasan)
+                        </h2>
+                        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                            Riwayat pembayaran transaksi yang masuk untuk invoice ini
+                        </p>
+                    </div>
+
+                    @if($invoice->sisa_tagihan > 0)
+                        <div>
+                            <a
+                                href="{{ \App\Filament\Admin\Resources\InvPaymentResource::getUrl('create', ['invoice' => $invoice->id]) }}"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white bg-primary-600 rounded-lg hover:bg-primary-500 transition shadow-sm"
+                            >
+                                <x-heroicon-m-plus class="w-4 h-4" />
+                                Tambah Pembayaran / DP
+                            </a>
+                        </div>
+                    @endif
                 </div>
 
-                @if($invoice->sisa_tagihan > 0)
-                    <div>
-                        <a
-                            href="{{ \App\Filament\Admin\Resources\InvPaymentResource::getUrl('create', ['invoice' => $invoice->id]) }}"
-                            class="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white bg-primary-600 rounded-lg hover:bg-primary-500 transition shadow-sm"
-                        >
-                            <x-heroicon-m-plus class="w-4 h-4" />
-                            Tambah Pembayaran / DP
-                        </a>
-                    </div>
-                @endif
-            </div>
+                @php
+                    $canEditPaymentProof = auth()->user()?->hasAnyRole(['super_admin', 'direktur', 'finance'])
+                        || auth()->user()?->can('update_inv::payment');
+                @endphp
 
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead>
-                        <tr class="border-b border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 font-semibold bg-gray-50 dark:bg-gray-800/40">
-                            <th class="text-left py-3 px-3">No</th>
-                            <th class="text-left py-3 px-3">Tanggal Bayar</th>
-                            <th class="text-left py-3 px-3">Metode Bayar</th>
-                            <th class="text-left py-3 px-3">Akun Kas / Bank</th>
-                            <th class="text-left py-3 px-3">Diterima Oleh</th>
-                            <th class="text-left py-3 px-3">Keterangan</th>
-                            <th class="text-center py-3 px-3">Status</th>
-                            <th class="text-right py-3 px-3">Nominal Bayar</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
-                        @forelse($invoice->payments as $index => $payment)
-                            <tr class="hover:bg-gray-50/50 dark:hover:bg-gray-800/20">
-                                <td class="py-3 px-3 font-medium">{{ $index + 1 }}</td>
-                                <td class="py-3 px-3 font-medium">
-                                    {{ \Carbon\Carbon::parse($payment->tanggal_bayar)->format('d/m/Y') }}
-                                </td>
-                                <td class="py-3 px-3">
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
-                                        {{ $payment->metodeBayar?->metode_pembayaran ?? '-' }}
-                                    </span>
-                                </td>
-                                <td class="py-3 px-3 text-gray-700 dark:text-gray-300">
-                                    {{ $payment->coa?->nama_akun ?? '-' }}
-                                </td>
-                                <td class="py-3 px-3 text-gray-700 dark:text-gray-300">
-                                    {{ $payment->karyawan?->nama ?? '-' }}
-                                </td>
-                                <td class="py-3 px-3 text-xs text-gray-500 dark:text-gray-400">
-                                    {{ $payment->keterangan ?: '-' }}
-                                </td>
-                                <td class="py-3 px-3 text-center">
-                                    <x-filament::badge
-                                        :color="match($payment->status){
-                                            'SUCCESS' => 'success',
-                                            'PENDING' => 'warning',
-                                            'FAILED' => 'danger',
-                                            default => 'gray',
-                                        }"
-                                        size="sm"
-                                    >
-                                        {{ $payment->status ?? 'SUCCESS' }}
-                                    </x-filament::badge>
-                                </td>
-                                <td class="py-3 px-3 text-right font-bold text-gray-900 dark:text-white">
-                                    Rp {{ number_format($payment->nominal_bayar, 0, ',', '.') }}
-                                </td>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="border-b border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 font-semibold bg-gray-50 dark:bg-gray-800/40">
+                                <th class="text-left py-3 px-3">No</th>
+                                <th class="text-left py-3 px-3">Tanggal Bayar</th>
+                                <th class="text-left py-3 px-3">Metode Bayar</th>
+                                <th class="text-left py-3 px-3">Akun Kas / Bank</th>
+                                <th class="text-left py-3 px-3">Diterima Oleh</th>
+                                <th class="text-left py-3 px-3">Keterangan</th>
+                                <th class="text-center py-3 px-3">Bukti</th>
+                                <th class="text-center py-3 px-3">Status</th>
+                                <th class="text-right py-3 px-3">Nominal Bayar</th>
                             </tr>
-                        @empty
-                            @if(($invoice->uang_muka ?? 0) > 0)
+                        </thead>
+                        <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                            @forelse($invoice->payments as $index => $payment)
+                                @php
+                                    $tglBayarFormatted = \Carbon\Carbon::parse($payment->tanggal_bayar)->format('d/m/Y');
+                                    $nominalFormatted = 'Rp ' . number_format((float) $payment->nominal_bayar, 0, ',', '.');
+                                    $proofMeta = trim($tglBayarFormatted . ' · ' . $nominalFormatted . ($payment->metodeBayar?->metode_pembayaran ? ' · ' . $payment->metodeBayar->metode_pembayaran : ''));
+                                @endphp
                                 <tr class="hover:bg-gray-50/50 dark:hover:bg-gray-800/20">
-                                    <td class="py-3 px-3 font-medium">1</td>
+                                    <td class="py-3 px-3 font-medium">{{ $index + 1 }}</td>
                                     <td class="py-3 px-3 font-medium">
-                                        {{ \Carbon\Carbon::parse($invoice->tanggal_invoice)->format('d/m/Y') }}
+                                        {{ $tglBayarFormatted }}
                                     </td>
                                     <td class="py-3 px-3">
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
-                                            Uang Muka (DP)
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+                                            {{ $payment->metodeBayar?->metode_pembayaran ?? '-' }}
                                         </span>
                                     </td>
-                                    <td class="py-3 px-3 text-gray-500">-</td>
-                                    <td class="py-3 px-3 text-gray-500">-</td>
-                                    <td class="py-3 px-3 text-xs text-gray-500">Dicatat saat pembuatan invoice</td>
+                                    <td class="py-3 px-3 text-gray-700 dark:text-gray-300">
+                                        {{ $payment->coa?->nama_akun ?? '-' }}
+                                    </td>
+                                    <td class="py-3 px-3 text-gray-700 dark:text-gray-300">
+                                        {{ $payment->karyawan?->nama ?? '-' }}
+                                    </td>
+                                    <td class="py-3 px-3 text-xs text-gray-500 dark:text-gray-400">
+                                        {{ $payment->keterangan ?: '-' }}
+                                    </td>
                                     <td class="py-3 px-3 text-center">
-                                        <x-filament::badge color="success" size="sm">SUCCESS</x-filament::badge>
+                                        @if($payment->hasProof())
+                                            @if($payment->isProofPdf())
+                                                <a
+                                                    href="{{ $payment->proofUrl() }}"
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    class="inv-proof-btn"
+                                                >
+                                                    <x-heroicon-o-document-text class="w-3.5 h-3.5" />
+                                                    <span>PDF</span>
+                                                </a>
+                                            @else
+                                                <button
+                                                    type="button"
+                                                    class="inv-proof-btn"
+                                                    x-on:click="proofModal = {{ \Illuminate\Support\Js::from([
+                                                        'url' => $payment->proofUrl(),
+                                                        'downloadUrl' => $payment->proofDownloadUrl(),
+                                                        'subtitle' => $proofMeta,
+                                                    ]) }}"
+                                                >
+                                                    <x-heroicon-o-photo class="w-3.5 h-3.5" />
+                                                    <span>Lihat</span>
+                                                </button>
+                                            @endif
+                                        @elseif($canEditPaymentProof)
+                                            <a
+                                                href="{{ \App\Filament\Admin\Resources\InvPaymentResource::getUrl('edit', ['record' => $payment->id]) }}"
+                                                class="inv-proof-attach"
+                                                title="Lengkapi foto / PDF bukti pembayaran"
+                                            >
+                                                + Lampirkan
+                                            </a>
+                                        @else
+                                            <span class="text-xs text-gray-400">—</span>
+                                        @endif
+                                    </td>
+                                    <td class="py-3 px-3 text-center">
+                                        <x-filament::badge
+                                            :color="match($payment->status){
+                                                'SUCCESS' => 'success',
+                                                'PENDING' => 'warning',
+                                                'FAILED' => 'danger',
+                                                default => 'gray',
+                                            }"
+                                            size="sm"
+                                        >
+                                            {{ $payment->status ?? 'SUCCESS' }}
+                                        </x-filament::badge>
                                     </td>
                                     <td class="py-3 px-3 text-right font-bold text-gray-900 dark:text-white">
-                                        Rp {{ number_format($invoice->uang_muka, 0, ',', '.') }}
+                                        {{ $nominalFormatted }}
                                     </td>
                                 </tr>
-                            @else
-                                <tr>
-                                    <td colspan="8" class="text-center py-8 text-gray-400">
-                                        Belum ada riwayat transaksi pembayaran / DP untuk invoice ini.
+                            @empty
+                                @if(($invoice->uang_muka ?? 0) > 0)
+                                    <tr class="hover:bg-gray-50/50 dark:hover:bg-gray-800/20">
+                                        <td class="py-3 px-3 font-medium">1</td>
+                                        <td class="py-3 px-3 font-medium">
+                                            {{ \Carbon\Carbon::parse($invoice->tanggal_invoice)->format('d/m/Y') }}
+                                        </td>
+                                        <td class="py-3 px-3">
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
+                                                Uang Muka (DP)
+                                            </span>
+                                        </td>
+                                        <td class="py-3 px-3 text-gray-500">-</td>
+                                        <td class="py-3 px-3 text-gray-500">-</td>
+                                        <td class="py-3 px-3 text-xs text-gray-500">Dicatat saat pembuatan invoice</td>
+                                        <td class="py-3 px-3 text-center text-xs text-gray-400">—</td>
+                                        <td class="py-3 px-3 text-center">
+                                            <x-filament::badge color="success" size="sm">SUCCESS</x-filament::badge>
+                                        </td>
+                                        <td class="py-3 px-3 text-right font-bold text-gray-900 dark:text-white">
+                                            Rp {{ number_format($invoice->uang_muka, 0, ',', '.') }}
+                                        </td>
+                                    </tr>
+                                @else
+                                    <tr>
+                                        <td colspan="9" class="text-center py-8 text-gray-400">
+                                            Belum ada riwayat transaksi pembayaran / DP untuk invoice ini.
+                                        </td>
+                                    </tr>
+                                @endif
+                            @endforelse
+                        </tbody>
+                        @if($invoice->payments->count() > 0 || ($invoice->uang_muka ?? 0) > 0)
+                            <tfoot>
+                                <tr class="border-t-2 border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800/60 font-bold">
+                                    <td colspan="8" class="py-3 px-3 text-right text-gray-700 dark:text-gray-300">
+                                        Total Pembayaran Masuk (DP + Pelunasan):
+                                    </td>
+                                    <td class="py-3 px-3 text-right text-success-600 dark:text-success-400 text-base">
+                                        Rp {{ number_format($totalPaid, 0, ',', '.') }}
                                     </td>
                                 </tr>
-                            @endif
-                        @endforelse
-                    </tbody>
-                    @if($invoice->payments->count() > 0 || ($invoice->uang_muka ?? 0) > 0)
-                        <tfoot>
-                            <tr class="border-t-2 border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800/60 font-bold">
-                                <td colspan="7" class="py-3 px-3 text-right text-gray-700 dark:text-gray-300">
-                                    Total Pembayaran Masuk (DP + Pelunasan):
-                                </td>
-                                <td class="py-3 px-3 text-right text-success-600 dark:text-success-400 text-base">
-                                    Rp {{ number_format($totalPaid, 0, ',', '.') }}
-                                </td>
-                            </tr>
-                        </tfoot>
-                    @endif
-                </table>
+                            </tfoot>
+                        @endif
+                    </table>
+                </div>
+
+                {{-- Lightbox Preview Foto Bukti Pembayaran --}}
+                <div
+                    x-cloak
+                    x-show="proofModal !== null"
+                    x-transition.opacity.duration.150ms
+                    class="inv-proof-backdrop"
+                    @click.self="proofModal = null"
+                >
+                    <div class="inv-proof-dialog" x-show="proofModal !== null">
+                        <div class="inv-proof-head">
+                            <div>
+                                <div class="text-sm font-semibold text-gray-900 dark:text-white">
+                                    Bukti Pembayaran Customer
+                                </div>
+                                <div class="text-xs text-gray-500 dark:text-gray-400 mt-0.5" x-text="proofModal?.subtitle"></div>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:8px;">
+                                <a
+                                    :href="proofModal?.downloadUrl"
+                                    class="inv-proof-btn"
+                                >
+                                    <x-heroicon-o-arrow-down-tray class="w-3.5 h-3.5" />
+                                    <span>Unduh</span>
+                                </a>
+                                <a
+                                    :href="proofModal?.url"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inv-proof-btn"
+                                >
+                                    <x-heroicon-o-arrow-top-right-on-square class="w-3.5 h-3.5" />
+                                    <span>Tab Baru</span>
+                                </a>
+                                <button
+                                    type="button"
+                                    class="inv-proof-btn"
+                                    @click="proofModal = null"
+                                    aria-label="Tutup"
+                                >
+                                    <x-heroicon-m-x-mark class="w-4 h-4" />
+                                </button>
+                            </div>
+                        </div>
+                        <div class="inv-proof-body">
+                            <img
+                                :src="proofModal?.url"
+                                alt="Bukti Pembayaran"
+                                class="inv-proof-img"
+                            >
+                        </div>
+                    </div>
+                </div>
             </div>
         </x-filament::section>
 

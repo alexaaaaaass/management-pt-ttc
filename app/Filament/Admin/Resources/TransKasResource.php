@@ -221,60 +221,40 @@ class TransKasResource extends Resource
                                 : 'Contoh: Tarik tunai dari BCA untuk pengisian kas kecil...'
                             ),
 
-                        Section::make('Info Tambahan & Rekanan (Opsional)')
-                            ->description('Pilih Vendor Jasa / Supplier (saat Kas Keluar), karyawan penanggung jawab, atau customer.')
-                            ->collapsed(fn (Get $get, ?TransKas $record) => $get('tipe_transaksi') !== 'KAS_KELUAR' && blank($record?->supplier_id))
-                            ->columns(2)
-                            ->schema([
-                                Select::make('supplier_id')
-                                    ->label('Vendor Jasa / Supplier (Opsional)')
-                                    ->options(function (?TransKas $record): array {
-                                        $opts = AppCache::financeVendorOptions();
-                                        if ($record?->supplier_id && ! array_key_exists($record->supplier_id, $opts)) {
-                                            $s = MasterSupplier::find($record->supplier_id);
-                                            if ($s) {
-                                                $opts[$s->id] = $s->display_label;
-                                            }
-                                        }
+                        Select::make('supplier_id')
+                            ->label('Vendor Jasa / Supplier (Opsional)')
+                            ->options(function (?TransKas $record): array {
+                                $opts = AppCache::financeVendorOptions();
+                                if ($record?->supplier_id && ! array_key_exists($record->supplier_id, $opts)) {
+                                    $s = MasterSupplier::find($record->supplier_id);
+                                    if ($s) {
+                                        $opts[$s->id] = $s->display_label;
+                                    }
+                                }
 
-                                        return $opts;
-                                    })
-                                    ->searchable()
-                                    ->preload()
-                                    ->live()
-                                    ->placeholder('Pilih Vendor Jasa / Supplier...')
-                                    ->visible(fn (Get $get) => $get('tipe_transaksi') === 'KAS_KELUAR')
-                                    ->afterStateUpdated(function ($state, Get $get, Set $set): void {
-                                        if (! $state || filled($get('account_bank_id'))) {
-                                            return;
-                                        }
-                                        $coaId = MasterSupplier::where('id', $state)->value('default_coa_beban_id');
-                                        if ($coaId) {
-                                            $set('account_bank_id', $coaId);
-                                        }
-                                    })
-                                    ->createOptionAction(fn (FormAction $action) => $action
-                                        ->modalHeading('Tambah Vendor Jasa / Supplier Baru')
-                                        ->modalSubmitActionLabel('Simpan Vendor')
-                                        ->modalWidth('lg'))
-                                    ->createOptionForm(MasterSupplierResource::quickCreateOptionForm(MasterSupplier::KATEGORI_JASA))
-                                    ->createOptionUsing(fn (array $data): int => MasterSupplierResource::quickCreateOptionUsing($data, MasterSupplier::KATEGORI_JASA)),
-
-                                Select::make('karyawan_id')
-                                    ->label('Karyawan / Penanggung Jawab')
-                                    ->relationship('karyawan', 'nama')
-                                    ->searchable()
-                                    ->preload()
-                                    ->placeholder('Pilih karyawan (opsional)'),
-
-                                Select::make('customer_id')
-                                    ->label('Customer')
-                                    ->relationship('customer', 'nama_customer')
-                                    ->searchable()
-                                    ->preload()
-                                    ->placeholder('Pilih customer (opsional)')
-                                    ->visible(fn (Get $get) => $get('tipe_transaksi') !== 'KAS_KELUAR'),
-                            ]),
+                                return $opts;
+                            })
+                            ->searchable()
+                            ->preload()
+                            ->live()
+                            ->placeholder('Pilih Vendor Jasa / Supplier (opsional)...')
+                            ->helperText('Opsional — default COA beban otomatis terisi jika vendor memiliki pengaturan COA.')
+                            ->visible(fn (Get $get) => $get('tipe_transaksi') === 'KAS_KELUAR')
+                            ->afterStateUpdated(function ($state, Get $get, Set $set): void {
+                                if (! $state || filled($get('account_bank_id'))) {
+                                    return;
+                                }
+                                $coaId = MasterSupplier::where('id', $state)->value('default_coa_beban_id');
+                                if ($coaId) {
+                                    $set('account_bank_id', $coaId);
+                                }
+                            })
+                            ->createOptionAction(fn (FormAction $action) => $action
+                                ->modalHeading('Tambah Vendor Jasa / Supplier Baru')
+                                ->modalSubmitActionLabel('Simpan Vendor')
+                                ->modalWidth('lg'))
+                            ->createOptionForm(MasterSupplierResource::quickCreateOptionForm(MasterSupplier::KATEGORI_JASA))
+                            ->createOptionUsing(fn (array $data): int => MasterSupplierResource::quickCreateOptionUsing($data, MasterSupplier::KATEGORI_JASA)),
                     ]),
             ]);
     }
@@ -427,9 +407,11 @@ class TransKasResource extends Resource
                         ->icon('heroicon-o-arrow-top-right-on-square')
                         ->color('info')
                         ->visible(fn (TransKas $record): bool => $record->isMirror())
-                        ->url(fn (TransKas $record): string => $record->mirror_source_type === 'TRANS_BANK'
-                            ? TransKasBankResource::getUrl('edit', ['record' => $record->mirror_source_id])
-                            : static::getUrl('edit', ['record' => $record->mirror_source_id])),
+                        ->url(fn (TransKas $record): string => match ($record->mirror_source_type) {
+                            'TRANS_BANK'    => TransKasBankResource::getUrl('edit', ['record' => $record->mirror_source_id]),
+                            'PO_BILLING_DP' => PoBillingResource::getUrl('view', ['record' => $record->mirror_source_id]),
+                            default         => static::getUrl('edit', ['record' => $record->mirror_source_id]),
+                        }),
                     Tables\Actions\Action::make('preview_pdf')
                         ->label('Voucher PDF')
                         ->icon('heroicon-o-printer')

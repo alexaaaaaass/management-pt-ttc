@@ -32,9 +32,10 @@ class CreatePoBillPay extends CreateRecord
 
         $supplier = $bill->supplier;
         $sisaFormatted = MoneyHelper::format($bill->sisa_tagihan, 2) ?? '0';
-        $data = $this->form->getState();
+        $data = $this->form->getRawState();
         $data['po_billing_id'] = $bill->id;
-        $data['gudang'] = $data['gudang'] ?: 'TTC';
+        $data['tanggal_pembayaran'] = $data['tanggal_pembayaran'] ?? now()->toDateString();
+        $data['gudang'] = ! empty($data['gudang']) ? $data['gudang'] : 'TTC';
         $data['periode'] = $bill->periode;
         $data['total_tagihan'] = $sisaFormatted;
         $data['total_pembayaran'] = $sisaFormatted;
@@ -42,7 +43,7 @@ class CreatePoBillPay extends CreateRecord
             (string) Str::uuid() => [
                 'metode_bayar_id'    => null,
                 'nominal_pembayaran' => $sisaFormatted,
-                'coa_debit_id'       => null,
+                'coa_debit_id'       => PoBillPayResource::defaultHutangCoaId(),
                 'coa_kredit_id'      => null,
                 'mata_uang'          => 'IDR',
                 'nama_bank'          => $supplier?->nama_bank ?: null,
@@ -53,6 +54,7 @@ class CreatePoBillPay extends CreateRecord
         ];
 
         $this->form->fill($data);
+        $this->resetValidation();
     }
 
     protected function handleRecordCreation(array $data): Model

@@ -5,6 +5,7 @@ namespace App\Services\Finance;
 use App\Models\Invoice;
 use App\Models\InvPayment;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class InvoicePaymentService
@@ -113,7 +114,16 @@ class InvoicePaymentService
                 }
             }
 
+            $oldProof = $payment->bukti_pembayaran;
             $payment->update($data);
+
+            if (
+                filled($oldProof)
+                && array_key_exists('bukti_pembayaran', $data)
+                && $oldProof !== $payment->bukti_pembayaran
+            ) {
+                $this->deleteProofFileAfterCommit($oldProof);
+            }
 
             // Refresh invoice status & balance
             $this->invoiceService->refreshInvoicePayment($invoice);
@@ -136,13 +146,35 @@ class InvoicePaymentService
             // Hapus mutasi di Treasury
             $this->treasuryService->deleteInvPayment($payment);
 
+            $oldProof = $payment->bukti_pembayaran;
             $deleted = $payment->delete();
+
+            if ($deleted && filled($oldProof)) {
+                $this->deleteProofFileAfterCommit($oldProof);
+            }
 
             if ($invoice) {
                 $this->invoiceService->refreshInvoicePayment($invoice);
             }
 
             return (bool) $deleted;
+        });
+    }
+
+    protected function deleteProofFileAfterCommit(string $path): void
+    {
+        $relative = ltrim(str_replace('\\', '/', trim($path)), '/');
+        if ($relative === '' || str_contains($relative, '..')) {
+            return;
+        }
+
+        DB::afterCommit(function () use ($relative): void {
+            foreach (['public', 'local'] as $diskName) {
+                $disk = Storage::disk($diskName);
+                if ($disk->exists($relative)) {
+                    $disk->delete($relative);
+                }
+            }
         });
     }
 }

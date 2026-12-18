@@ -9,9 +9,11 @@ use App\Models\MetodeBayar;
 use App\Models\PoBilling;
 use App\Models\PoBillPay;
 use App\Services\Finance\PoBillPayService;
+use App\Services\Finance\TreasuryService;
 use App\Support\Filament\FinanceBulkActions;
 use Illuminate\Database\Eloquent\Builder;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Section;
@@ -33,14 +35,20 @@ class PoBillPayResource extends Resource
     protected static bool $shouldRegisterNavigation = false;
     protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
 
-    /**
-     * Ambil daftar opsi COA aktif (plus ID terpilih agar data historis tetap terbaca).
-     *
-     * @return array<int, string>
-     */
-    protected static function coaSelectOptions(?int $includeId = null): array
+    public static function defaultHutangCoaId(): ?int
     {
-        return MasterCOA::query()
+        return app(TreasuryService::class)->resolveHutangUsahaCoa()?->id;
+    }
+
+    /**
+     * Daftar COA untuk sisi DEBIT pembayaran tagihan: prioritaskan Hutang Usaha di atas,
+     * namun seluruh COA aktif tetap tersedia bila user ingin mengubah.
+     *
+     * @return array<string, array<int, string>>
+     */
+    protected static function coaDebitOptions(?int $includeId = null): array
+    {
+        $all = MasterCOA::query()
             ->where(function (Builder $q) use ($includeId) {
                 $q->where('status', 'aktif');
                 if ($includeId) {
@@ -48,9 +56,76 @@ class PoBillPayResource extends Resource
                 }
             })
             ->orderBy('kode_akun')
-            ->get(['id', 'kode_akun', 'nama_akun'])
-            ->mapWithKeys(fn ($coa) => [$coa->id => trim((string) $coa->kode_akun) . ' - ' . $coa->nama_akun])
-            ->toArray();
+            ->get(['id', 'kode_akun', 'nama_akun']);
+
+        $hutang = [];
+        $others = [];
+        foreach ($all as $coa) {
+            $kode = trim((string) $coa->kode_akun);
+            $label = "{$kode} - {$coa->nama_akun}";
+            if (str_starts_with($kode, '201.1') || str_starts_with($kode, '211') || stripos((string) $coa->nama_akun, 'HUTANG') !== false) {
+                $hutang[$coa->id] = $label;
+            } else {
+                $others[$coa->id] = $label;
+            }
+        }
+
+        $groups = [];
+        if (! empty($hutang)) {
+            $groups['Hutang Usaha & Kewajiban (Rekomendasi Debit)'] = $hutang;
+        }
+        if (! empty($others)) {
+            $groups['Akun COA Lainnya'] = $others;
+        }
+
+        return $groups;
+    }
+
+    /**
+     * Daftar COA untuk sisi KREDIT pembayaran tagihan: prioritaskan Rekening Kas & Bank di atas,
+     * namun seluruh COA aktif tetap tersedia bila user ingin mengubah.
+     *
+     * @return array<string, array<int, string>>
+     */
+    protected static function coaKreditOptions(?int $includeId = null): array
+    {
+        $all = MasterCOA::query()
+            ->where(function (Builder $q) use ($includeId) {
+                $q->where('status', 'aktif');
+                if ($includeId) {
+                    $q->orWhere('id', $includeId);
+                }
+            })
+            ->orderBy('kode_akun')
+            ->get(['id', 'kode_akun', 'nama_akun', 'account_class']);
+
+        $cashBank = [];
+        $others = [];
+        foreach ($all as $coa) {
+            $kode = trim((string) $coa->kode_akun);
+            $class = strtolower((string) $coa->account_class);
+            $label = "{$kode} - {$coa->nama_akun}";
+            if (
+                str_starts_with($kode, '101.0')
+                || str_starts_with($kode, '101.1')
+                || str_contains($class, 'cash')
+                || str_contains($class, 'bank')
+            ) {
+                $cashBank[$coa->id] = $label;
+            } else {
+                $others[$coa->id] = $label;
+            }
+        }
+
+        $groups = [];
+        if (! empty($cashBank)) {
+            $groups['Rekening Kas & Bank Pembayar (Rekomendasi Kredit)'] = $cashBank;
+        }
+        if (! empty($others)) {
+            $groups['Akun COA Lainnya'] = $others;
+        }
+
+        return $groups;
     }
 
   public static function form(Form $form): Form
@@ -132,6 +207,13 @@ class PoBillPayResource extends Resource
                                     $items[$firstKey]['nominal_pembayaran'] = $sisaFormatted;
                                     $set('total_pembayaran', $sisaFormatted);
                                     $updated = true;
+                                }
+                                if (empty($items[$firstKey]['coa_debit_id'])) {
+                                    $defaultHutangId = static::defaultHutangCoaId();
+                                    if ($defaultHutangId) {
+                                        $items[$firstKey]['coa_debit_id'] = $defaultHutangId;
+                                        $updated = true;
+                                    }
                                 }
                                 if ($supplier) {
                                     if (empty($items[$firstKey]['nama_bank']) && filled($supplier->nama_bank)) {
@@ -258,14 +340,21 @@ class PoBillPayResource extends Resource
                             ->schema([
 
                                 Select::make('coa_debit_id')
-                                    ->label('Akun Debit')
-                                    ->options(fn ($state) => static::coaSelectOptions($state ? (int) $state : null))
-                                    ->searchable(),
+                                    ->label('Akun Hutang Dilunasi (Debit)')
+                                    ->placeholder('Pilih akun hutang...')
+                                    ->default(fn () => static::defaultHutangCoaId())
+                                    ->options(fn ($state) => static::coaDebitOptions($state ? (int) $state : null))
+                                    ->searchable()
+                                    ->required()
+                                    ->helperText('Default: 201.101 Hutang Usaha (IDR). Boleh diubah bila melunasi akun hutang lain.'),
 
                                 Select::make('coa_kredit_id')
-                                    ->label('Akun Kredit')
-                                    ->options(fn ($state) => static::coaSelectOptions($state ? (int) $state : null))
-                                    ->searchable(),
+                                    ->label('Rekening Kas / Bank Pembayar (Kredit)')
+                                    ->placeholder('Pilih rekening Kas / Bank yang membayar...')
+                                    ->options(fn ($state) => static::coaKreditOptions($state ? (int) $state : null))
+                                    ->searchable()
+                                    ->required()
+                                    ->helperText('Pilih rekening sumber dana keluar (BCA / BRI / Kas Kecil). Boleh diubah ke akun lain bila diperlukan.'),
                             ]),
 
                         Grid::make(2)
@@ -307,20 +396,27 @@ class PoBillPayResource extends Resource
                     }),
             ]),
 
-            Section::make(
-                'Summary'
-            )
+            Section::make('Ringkasan & Bukti Pembayaran')
+                ->schema([
+                    TextInput::make('total_pembayaran')
+                        ->label('Total Pembayaran')
+                        ->prefix('Rp')
+                        ->currencyMask(2)
+                        ->disabled()
+                        ->dehydrated(),
 
-            ->schema([
-
-                TextInput::make(
-                    'total_pembayaran'
-                )
-                    ->prefix('Rp')
-                    ->currencyMask(2)
-                    ->disabled()
-                    ->dehydrated(),
-            ]),
+                    FileUpload::make('bukti_pembayaran')
+                        ->label('Bukti Transfer Pembayaran (Opsional)')
+                        ->disk('public')
+                        ->directory('po-bill-pay-proofs')
+                        ->visibility('public')
+                        ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+                        ->maxSize(5120)
+                        ->imagePreviewHeight('160')
+                        ->openable()
+                        ->downloadable()
+                        ->helperText('Unggah foto bukti transfer / m-Banking / slip giro atau PDF (maks. 5 MB). Boleh dikosongkan dan dilengkapi menyusul.'),
+                ]),
         ]);
 }
 
@@ -454,6 +550,18 @@ class PoBillPayResource extends Resource
                     return null;
                 }),
 
+            Tables\Columns\TextColumn::make('bukti_pembayaran')
+                ->label('Bukti')
+                ->alignCenter()
+                ->placeholder('—')
+                ->formatStateUsing(fn (?string $state, PoBillPay $record): ?string => $record->hasProof()
+                    ? ($record->isProofPdf() ? 'PDF' : 'Foto')
+                    : null)
+                ->badge()
+                ->color('gray')
+                ->url(fn (PoBillPay $record): ?string => $record->proofUrl(), shouldOpenInNewTab: true)
+                ->tooltip(fn (PoBillPay $record): ?string => $record->hasProof() ? 'Klik untuk membuka bukti transfer' : null),
+
             Tables\Columns\TextColumn::make('status_billing')
                 ->label('Status Billing')
                 ->getStateUsing(fn (PoBillPay $record): string => $record->poBilling?->status ?? '-')
@@ -494,6 +602,16 @@ class PoBillPayResource extends Resource
                 ->relationship('poBilling.supplier', 'nama_supplier')
                 ->searchable()
                 ->preload(),
+
+            Tables\Filters\TernaryFilter::make('bukti_pembayaran')
+                ->label('Bukti Pembayaran')
+                ->placeholder('Semua')
+                ->trueLabel('Sudah Ada Bukti')
+                ->falseLabel('Belum Ada Bukti')
+                ->queries(
+                    true: fn (Builder $query): Builder => $query->whereNotNull('bukti_pembayaran')->where('bukti_pembayaran', '!=', ''),
+                    false: fn (Builder $query): Builder => $query->where(fn (Builder $q) => $q->whereNull('bukti_pembayaran')->orWhere('bukti_pembayaran', '')),
+                ),
 
             Tables\Filters\Filter::make('tanggal_pembayaran')
                 ->form([
@@ -542,6 +660,18 @@ class PoBillPayResource extends Resource
                                 . '</tr>';
                         }
 
+                        $proofHtml = '';
+                        if ($record->hasProof()) {
+                            $pUrl = e((string) $record->proofUrl());
+                            $pDl = e((string) $record->proofDownloadUrl());
+                            $proofHtml = '<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.22);">'
+                                . '<div style="font-size:12px;font-weight:600;margin-bottom:8px;">Bukti Transfer Pembayaran</div>'
+                                . ($record->isProofPdf()
+                                    ? '<div style="font-size:12px;"><a href="' . $pUrl . '" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;margin-right:12px;">Buka PDF Bukti Transfer</a><a href="' . $pDl . '" style="font-weight:600;text-decoration:underline;">Unduh PDF</a></div>'
+                                    : '<div style="text-align:center;"><img src="' . $pUrl . '" alt="Bukti Pembayaran" style="max-width:100%;max-height:320px;border-radius:6px;object-fit:contain;" /></div><div style="text-align:right;margin-top:6px;font-size:12px;"><a href="' . $pUrl . '" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;margin-right:12px;">Tab Baru</a><a href="' . $pDl . '" style="font-weight:600;text-decoration:underline;">Unduh</a></div>')
+                                . '</div>';
+                        }
+
                         $html = '<div style="font-size:13px;line-height:1.6;">'
                             . '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(148,163,184,0.08);margin-bottom:12px;">'
                             . '<div><span style="opacity:0.7;">Billing Ref:</span> <strong>' . e($bill?->kode_tagihan ?? '-') . '</strong></div>'
@@ -561,6 +691,7 @@ class PoBillPayResource extends Resource
                             . '<th style="padding:6px 8px;text-align:left;">Memo</th>'
                             . '<th style="padding:6px 8px;text-align:right;">Nominal</th>'
                             . '</tr></thead><tbody>' . $rowsHtml . '</tbody></table>'
+                            . $proofHtml
                             . '</div>';
 
                         return new \Illuminate\Support\HtmlString($html);
@@ -572,6 +703,14 @@ class PoBillPayResource extends Resource
                     ->color('success')
                     ->visible(fn (PoBillPay $record): bool => (float) ($record->poBilling?->sisa_tagihan ?? 0) > 0)
                     ->url(fn (PoBillPay $record): string => static::getUrl('create', ['po_billing_id' => $record->po_billing_id])),
+
+                Tables\Actions\Action::make('lihat_bukti')
+                    ->label('Lihat Bukti Transfer')
+                    ->icon('heroicon-o-photo')
+                    ->color('gray')
+                    ->visible(fn (PoBillPay $record): bool => $record->hasProof())
+                    ->url(fn (PoBillPay $record): string => (string) $record->proofUrl())
+                    ->openUrlInNewTab(),
 
                 Tables\Actions\Action::make('preview_pdf')
                     ->label('Preview Bukti Bayar (PDF)')

@@ -180,4 +180,82 @@ class KasBankAutoMirrorTest extends TestCase
         $treasury->deleteBank($bankOut);
         $this->assertNull(TransKasBank::find($bankInMirror->id));
     }
+
+    public function test_backdated_movements_automatically_recalculate_running_balances_chronologically(): void
+    {
+        $treasury = app(TreasuryService::class);
+
+        $coa = $this->bankBca->replicate();
+        $coa->kode_akun = '101.998';
+        $coa->nama_akun = 'TEST BACKDATE BANK';
+        $coa->saldo_debit = 1000000;
+        $coa->saldo_kredit = 0;
+        $coa->save();
+
+        // 1. Transaksi tgl 15 Des: +500.000 -> 1.500.000
+        $mv15 = $treasury->postMovement([
+            'coa_id'         => $coa->id,
+            'tanggal'        => '2026-12-15',
+            'reference_type' => 'MANUAL',
+            'reference_id'   => 1,
+            'reference_no'   => 'TEST-15',
+            'movement_type'  => 'DEBIT',
+            'nominal'        => 500000,
+        ]);
+        $this->assertEquals(1000000.0, (float) $mv15->balance_before);
+        $this->assertEquals(1500000.0, (float) $mv15->balance_after);
+
+        // 2. Transaksi BACKDATE tgl 08 Des: -200.000 -> harus urut 08 Des (1jt -> 800rb), 15 Des (800rb -> 1,3jt)
+        $mv08 = $treasury->postMovement([
+            'coa_id'         => $coa->id,
+            'tanggal'        => '2026-12-08',
+            'reference_type' => 'MANUAL',
+            'reference_id'   => 2,
+            'reference_no'   => 'TEST-08',
+            'movement_type'  => 'KREDIT',
+            'nominal'        => 200000,
+        ]);
+
+        // 3. Transaksi BACKDATE kedua tgl 09 Des: -50.000 -> urut 08 Des (800rb), 09 Des (750rb), 15 Des (1,25jt)
+        $mv09 = $treasury->postMovement([
+            'coa_id'         => $coa->id,
+            'tanggal'        => '2026-12-09',
+            'reference_type' => 'MANUAL',
+            'reference_id'   => 3,
+            'reference_no'   => 'TEST-09',
+            'movement_type'  => 'KREDIT',
+            'nominal'        => 50000,
+        ]);
+
+        // 4. Transaksi tgl sama dgn terakhir (15 Des): +100.000 -> 1,25jt -> 1,35jt
+        $mv15b = $treasury->postMovement([
+            'coa_id'         => $coa->id,
+            'tanggal'        => '2026-12-15',
+            'reference_type' => 'MANUAL',
+            'reference_id'   => 4,
+            'reference_no'   => 'TEST-15B',
+            'movement_type'  => 'DEBIT',
+            'nominal'        => 100000,
+        ]);
+
+        $mv08->refresh();
+        $mv09->refresh();
+        $mv15->refresh();
+        $mv15b->refresh();
+
+        $this->assertEquals(1000000.0, (float) $mv08->balance_before);
+        $this->assertEquals(800000.0, (float) $mv08->balance_after);
+
+        $this->assertEquals(800000.0, (float) $mv09->balance_before);
+        $this->assertEquals(750000.0, (float) $mv09->balance_after);
+
+        $this->assertEquals(750000.0, (float) $mv15->balance_before);
+        $this->assertEquals(1250000.0, (float) $mv15->balance_after);
+
+        $this->assertEquals(1250000.0, (float) $mv15b->balance_before);
+        $this->assertEquals(1350000.0, (float) $mv15b->balance_after);
+
+        $this->assertEquals(1350000.0, $treasury->getCurrentBalance($coa->id));
+        $this->assertEquals(1350000.0, (float) $coa->fresh()->saldo_berjalan);
+    }
 }

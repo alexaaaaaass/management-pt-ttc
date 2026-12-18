@@ -166,6 +166,22 @@ class TreasuryService
         );
     }
 
+    public function resolveUangMukaPembelianCoa(): ?MasterCOA
+    {
+        return $this->resolveCoa(
+            ['101.601', '101.602', '1151'],
+            ['UANG MUKA PEMBELIAN BAHAN', 'UANG MUKA PEMBELIAN BAHAN LAIN', 'Uang Muka Pembelian'],
+            [
+                'kode_akun'           => '101.601',
+                'nama_akun'           => 'UANG MUKA PEMBELIAN BAHAN',
+                'account_type'        => 'Asset',
+                'account_class'       => 'Current - Advance',
+                'financial_statement' => 'Balance Sheet',
+                'normal_balance'      => 'Debit',
+            ]
+        );
+    }
+
     public function resolvePersediaanBahanCoa(): ?MasterCOA
     {
         return $this->resolveCoa(
@@ -581,9 +597,24 @@ class TreasuryService
         }
 
         // Lock row MasterCOA untuk memastikan konsistensi urutan saldo berjalan
-        MasterCOA::lockForUpdate()->find($coaId);
+        $coa = MasterCOA::lockForUpdate()->find($coaId);
 
-        $currentBalance = $this->getCurrentBalance($coaId);
+        $tanggalRaw = $data['tanggal'] ?? now()->toDateString();
+        $tanggal = $tanggalRaw instanceof \DateTimeInterface
+            ? Carbon::instance($tanggalRaw)->toDateString()
+            : Carbon::parse((string) $tanggalRaw)->toDateString();
+
+        $latestMovement = CoaMovement::where('coa_id', $coaId)
+            ->orderByDesc('tanggal')
+            ->orderByDesc('id')
+            ->first();
+
+        $latestDate = $latestMovement?->tanggal?->toDateString();
+        $isBackdated = $latestDate !== null && $tanggal < $latestDate;
+
+        $currentBalance = $latestMovement
+            ? (float) $latestMovement->balance_after
+            : ($coa ? ((float) $coa->saldo_debit - (float) $coa->saldo_kredit) : 0.0);
 
         if ($movementType === 'DEBIT') {
             $debit = $nominal;
@@ -595,9 +626,9 @@ class TreasuryService
             $balanceAfter = round($currentBalance - $nominal, 2);
         }
 
-        return CoaMovement::create([
+        $movement = CoaMovement::create([
             'coa_id'         => $coaId,
-            'tanggal'        => $data['tanggal'] ?? now()->toDateString(),
+            'tanggal'        => $tanggal,
             'reference_type' => $data['reference_type'],
             'reference_id'   => $data['reference_id'] ?? null,
             'reference_no'   => $data['reference_no'] ?? null,
@@ -610,6 +641,15 @@ class TreasuryService
             'remarks'        => $data['remarks'] ?? null,
             'created_by'     => $data['created_by'] ?? auth()->id(),
         ]);
+
+        // Bila transaksi bertanggal mundur (backdate) dibanding mutasi terakhir pada COA ini,
+        // hitung ulang saldo berjalan secara kronologis agar balance_before/balance_after selalu akurat.
+        if ($isBackdated) {
+            $this->recalculateRunningBalances((int) $coaId);
+            $movement->refresh();
+        }
+
+        return $movement;
     }
 
     /**
@@ -630,17 +670,23 @@ class TreasuryService
             ->get();
 
         foreach ($movements as $m) {
-            $before = $runningBalance;
+            $before = round($runningBalance, 2);
             if ($m->movement_type === 'DEBIT') {
                 $runningBalance += (float) $m->nominal;
             } else {
                 $runningBalance -= (float) $m->nominal;
             }
+            $after = round($runningBalance, 2);
 
-            $m->update([
-                'balance_before' => round($before, 2),
-                'balance_after'  => round($runningBalance, 2),
-            ]);
+            if (
+                abs((float) ($m->balance_before ?? 0) - $before) > 0.001
+                || abs((float) ($m->balance_after ?? 0) - $after) > 0.001
+            ) {
+                $m->updateQuietly([
+                    'balance_before' => $before,
+                    'balance_after'  => $after,
+                ]);
+            }
         }
     }
 
@@ -1731,13 +1777,18 @@ class TreasuryService
 
     public function postPoBilling(PoBilling $billing): void
     {
-        $billing->loadMissing(['supplier.defaultCoaBeban', 'coaBeban', 'subcountIn', 'purchaseOrder']);
+        $billing->loadMissing(['supplier.defaultCoaBeban', 'coaBeban', 'coaDp', 'subcountIn', 'purchaseOrder']);
 
         $grandTotal = max(0.0, round((float) ($billing->grand_total ?? 0), 2));
         $pph23Nominal = max(0.0, round((float) ($billing->pph23 ?? 0), 2));
         $hutangPph23Coa = $pph23Nominal > 0 ? $this->resolveHutangPph23Coa() : null;
         $effectivePph23 = $hutangPph23Coa ? $pph23Nominal : 0.0;
-        $totalGross = round($grandTotal + $effectivePph23, 2);
+
+        $dpNominal = max(0.0, round((float) ($billing->dp ?? 0), 2));
+        $dpCoa = $dpNominal > 0 ? ($billing->coaDp ?? $this->resolveUangMukaPembelianCoa()) : null;
+        $effectiveDp = $dpCoa ? $dpNominal : 0.0;
+
+        $totalGross = round($grandTotal + $effectivePph23 + $effectiveDp, 2);
 
         if ($totalGross <= 0) {
             return;
@@ -1833,7 +1884,7 @@ class TreasuryService
             ]);
         }
 
-        // 3. KREDIT: Hutang PPh 23 (201.303) bila ada pemotongan PPh 23 jasa maklon
+        // 3. KREDIT: Hutang PPh 23 (201.303) bila ada pemotongan PPh 23 jasa maklon / vendor jasa
         if ($hutangPph23Coa && $effectivePph23 > 0) {
             $this->postMovement([
                 'coa_id'         => $hutangPph23Coa->id,
@@ -1846,16 +1897,138 @@ class TreasuryService
                 'remarks'        => "Potongan Hutang PPh 23 Tagihan {$refNo}{$docSuffix} ({$namaSupplier})",
             ]);
         }
+
+        // 4. KREDIT: Uang Muka Pembelian (101.601/101.602) atau Kas/Bank bila ada Uang Muka / DP
+        if ($dpCoa && $effectiveDp > 0) {
+            $isDirectCashBank = $this->isCashAccountCoa($dpCoa) || $this->isBankAccountCoa($dpCoa);
+            $dpRemarks = $isDirectCashBank
+                ? "Pembayaran Uang Muka (DP) Tagihan {$refNo}{$docSuffix} ({$namaSupplier})"
+                : "Pengurangan / Offset Uang Muka (DP) Tagihan {$refNo}{$docSuffix} ({$namaSupplier})";
+
+            $this->postMovement([
+                'coa_id'         => $dpCoa->id,
+                'tanggal'        => $tanggal,
+                'reference_type' => 'PO_BILLING',
+                'reference_id'   => $billing->id,
+                'reference_no'   => $refNo,
+                'movement_type'  => 'KREDIT',
+                'nominal'        => $effectiveDp,
+                'remarks'        => $dpRemarks,
+            ]);
+        }
+    }
+
+    public function syncMirrorForPoBillingDp(PoBilling $billing): void
+    {
+        if (! $this->mirrorColumnsAvailable()) {
+            return;
+        }
+
+        $billing->load(['coaDp', 'coaBeban', 'supplier.defaultCoaBeban', 'subcountIn']);
+
+        $existingKas = TransKas::where('mirror_source_type', 'PO_BILLING_DP')
+            ->where('mirror_source_id', $billing->id)
+            ->first();
+        $existingBank = TransKasBank::where('mirror_source_type', 'PO_BILLING_DP')
+            ->where('mirror_source_id', $billing->id)
+            ->first();
+
+        $dp = max(0.0, round((float) ($billing->dp ?? 0), 2));
+        $dpCoa = $dp > 0 ? $billing->coaDp : null;
+
+        // Hanya mirror bila DP > 0 dan sumber DP memotong Kas/Bank langsung (bukan offset 101.601/602)
+        if ($dp <= 0 || ! $dpCoa || (! $this->isBankAccountCoa($dpCoa) && ! $this->isCashAccountCoa($dpCoa))) {
+            $existingKas?->delete();
+            $existingBank?->delete();
+
+            return;
+        }
+
+        $refNo = $billing->kode_tagihan ?: ('BILL-' . $billing->id);
+        $tanggal = $billing->tanggal_transaksi
+            ? Carbon::parse($billing->tanggal_transaksi)->toDateString()
+            : now()->toDateString();
+        $periode = Carbon::parse($tanggal)->format('F Y');
+        $vendorName = $billing->supplier?->nama_supplier;
+        $detailNote = $billing->keterangan
+            ?: ($vendorName ? "Uang Muka (DP) ke {$vendorName}" : "Uang Muka (DP) Tagihan {$refNo}");
+        $note = $this->buildMirrorNote('DP Tagihan', $refNo, $detailNote);
+
+        $debitBaseCoa = $billing->isVendorJasa()
+            ? ($billing->coaBeban ?? $billing->supplier?->defaultCoaBeban ?? $this->resolveBiayaSubcountCoa())
+            : ($billing->isSubcount()
+                ? $this->resolveBiayaSubcountCoa()
+                : $this->resolvePersediaanBahanCoa());
+
+        if ($this->isBankAccountCoa($dpCoa)) {
+            $existingKas?->delete();
+
+            $payload = [
+                'tipe_transaksi'     => 'BANK_KELUAR',
+                'gudang'             => 'TTC',
+                'tanggal_transaksi'  => $tanggal,
+                'periode'            => $periode,
+                'account_bank_id'    => $dpCoa->id,
+                'account_lawan_id'   => $debitBaseCoa?->id,
+                'supplier_id'        => $billing->supplier_id,
+                'nominal'            => $dp,
+                'bank'               => $this->extractBankShortName($dpCoa),
+                'atas_nama'          => $billing->supplier?->atas_nama_rekening,
+                'no_rekening'        => $billing->supplier?->no_rekening,
+                'keterangan'         => $note,
+                'status'             => 'ACTIVE',
+                'mirror_source_type' => 'PO_BILLING_DP',
+                'mirror_source_id'   => $billing->id,
+                'mirror_source_code' => $refNo,
+            ];
+
+            if ($existingBank) {
+                $existingBank->fill($payload)->saveQuietly();
+            } else {
+                $payload['kode_transaksi'] = $this->generateKodeBank(Carbon::parse($tanggal));
+                TransKasBank::create($payload);
+            }
+
+            return;
+        }
+
+        // Sumber DP adalah Kas Tunai (Petty Cash)
+        $existingBank?->delete();
+
+        $payload = [
+            'tipe_transaksi'     => 'KAS_KELUAR',
+            'gudang'             => 'TTC',
+            'tanggal_transaksi'  => $tanggal,
+            'periode'            => $periode,
+            'account_kas_id'     => $dpCoa->id,
+            'account_bank_id'    => $debitBaseCoa?->id,
+            'supplier_id'        => $billing->supplier_id,
+            'nominal'            => $dp,
+            'keterangan'         => $note,
+            'status'             => 'ACTIVE',
+            'mirror_source_type' => 'PO_BILLING_DP',
+            'mirror_source_id'   => $billing->id,
+            'mirror_source_code' => $refNo,
+        ];
+
+        if ($existingKas) {
+            $existingKas->fill($payload)->saveQuietly();
+        } else {
+            $payload['kode_transaksi'] = $this->generateKodeKas(Carbon::parse($tanggal));
+            TransKas::create($payload);
+        }
     }
 
     public function syncPoBilling(PoBilling $billing): void
     {
         $this->deleteMovementsFor('PO_BILLING', $billing->id);
         $this->postPoBilling($billing);
+        $this->syncMirrorForPoBillingDp($billing);
     }
 
     public function deletePoBilling(PoBilling $billing): void
     {
+        $this->deleteMirrorsFor('PO_BILLING_DP', $billing->id);
         $this->deleteMovementsFor('PO_BILLING', $billing->id);
     }
 

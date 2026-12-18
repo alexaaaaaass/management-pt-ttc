@@ -7,6 +7,7 @@ use App\Models\PoBillPay;
 use App\Models\PoBillPayItem;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class PoBillPayService
@@ -135,6 +136,7 @@ class PoBillPayService
             /** @var PoBilling $billing */
             $billing = PoBilling::lockForUpdate()->findOrFail($payment->po_billing_id);
 
+            $oldProof = $payment->bukti_pembayaran;
             $itemsData = $data['items'] ?? null;
             unset($data['items']);
 
@@ -187,6 +189,10 @@ class PoBillPayService
                 $payment->update($data);
             }
 
+            if (filled($oldProof) && array_key_exists('bukti_pembayaran', $data) && $oldProof !== $payment->bukti_pembayaran) {
+                $this->deleteProofFileAfterCommit($oldProof);
+            }
+
             $payment->load('items');
 
             // Sinkronkan mutasi kas/bank di Treasury
@@ -202,11 +208,36 @@ class PoBillPayService
     public function deletePayment(PoBillPay $payment): bool
     {
         return DB::transaction(function () use ($payment) {
+            $oldProof = $payment->bukti_pembayaran;
+
             // Hapus mutasi di Treasury
             $this->treasuryService->deletePoBillPay($payment);
 
             $payment->items()->delete();
-            return (bool) $payment->delete();
+            $deleted = (bool) $payment->delete();
+
+            if ($deleted && filled($oldProof)) {
+                $this->deleteProofFileAfterCommit($oldProof);
+            }
+
+            return $deleted;
+        });
+    }
+
+    protected function deleteProofFileAfterCommit(string $path): void
+    {
+        $relative = ltrim(str_replace('\\', '/', trim($path)), '/');
+        if ($relative === '' || str_contains($relative, '..')) {
+            return;
+        }
+
+        DB::afterCommit(function () use ($relative): void {
+            foreach (['public', 'local'] as $diskName) {
+                $disk = Storage::disk($diskName);
+                if ($disk->exists($relative)) {
+                    $disk->delete($relative);
+                }
+            }
         });
     }
 }

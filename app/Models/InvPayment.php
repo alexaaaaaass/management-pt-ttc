@@ -27,8 +27,30 @@ class InvPayment extends Model
 
         'keterangan',
 
+        'bukti_pembayaran',
+
         'status',
     ];
+
+    public function hasProof(): bool
+    {
+        return filled($this->bukti_pembayaran);
+    }
+
+    public function isProofPdf(): bool
+    {
+        return strtolower((string) pathinfo((string) $this->bukti_pembayaran, PATHINFO_EXTENSION)) === 'pdf';
+    }
+
+    public function proofUrl(): ?string
+    {
+        return $this->hasProof() ? route('inv-payment.proof.show', $this) : null;
+    }
+
+    public function proofDownloadUrl(): ?string
+    {
+        return $this->hasProof() ? route('inv-payment.proof.download', $this) : null;
+    }
 
     /*
     |--------------------------------------------------------------------------
@@ -108,6 +130,9 @@ class InvPayment extends Model
             if ($penerima) {
                 $parts[] = "Diterima oleh {$penerima}";
             }
+            if ($payment->hasProof()) {
+                $parts[] = 'Bukti pembayaran terlampir';
+            }
 
             InvoiceLog::record(
                 invoice: $invoice,
@@ -148,19 +173,26 @@ class InvPayment extends Model
 
             $invoice->refreshPayment();
 
-            if ($payment->wasChanged(['nominal_bayar', 'tanggal_bayar', 'status', 'metode_bayar_id', 'coa_id'])) {
+            if ($payment->wasChanged(['nominal_bayar', 'tanggal_bayar', 'status', 'metode_bayar_id', 'coa_id', 'bukti_pembayaran'])) {
                 $tglBayar = $payment->tanggal_bayar
                     ? \Carbon\Carbon::parse($payment->tanggal_bayar)->format('d/m/Y')
                     : '-';
+                $onlyProofChanged = $payment->wasChanged('bukti_pembayaran')
+                    && ! $payment->wasChanged(['nominal_bayar', 'tanggal_bayar', 'status', 'metode_bayar_id', 'coa_id']);
 
                 InvoiceLog::record(
                     invoice: $invoice,
                     action: InvoiceLog::ACTION_PAYMENT_UPDATED,
-                    title: 'Pembayaran diperbarui',
-                    description: 'Nominal Rp ' . number_format((float) ($payment->nominal_bayar ?? 0), 0, ',', '.') . " · Tgl bayar {$tglBayar} · Status {$payment->status}",
+                    title: $onlyProofChanged ? 'Bukti pembayaran diperbarui' : 'Pembayaran diperbarui',
+                    description: $onlyProofChanged
+                        ? ($payment->hasProof()
+                            ? 'Lampiran bukti pembayaran untuk nominal Rp ' . number_format((float) ($payment->nominal_bayar ?? 0), 0, ',', '.') . " (tgl {$tglBayar}) telah diunggah."
+                            : 'Lampiran bukti pembayaran untuk nominal Rp ' . number_format((float) ($payment->nominal_bayar ?? 0), 0, ',', '.') . " (tgl {$tglBayar}) dihapus.")
+                        : 'Nominal Rp ' . number_format((float) ($payment->nominal_bayar ?? 0), 0, ',', '.') . " · Tgl bayar {$tglBayar} · Status {$payment->status}",
                     meta: [
                         'payment_id'    => $payment->id,
                         'nominal_bayar' => (float) ($payment->nominal_bayar ?? 0),
+                        'has_proof'     => $payment->hasProof(),
                     ]
                 );
             }

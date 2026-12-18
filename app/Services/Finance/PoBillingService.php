@@ -9,6 +9,7 @@ use App\Models\SubcountIn;
 use App\Support\MoneyHelper;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class PoBillingService
@@ -134,6 +135,31 @@ class PoBillingService
         ];
     }
 
+    protected function validateAndNormalizeDp(array $totals, array &$data): void
+    {
+        $dp = (float) ($totals['dp'] ?? 0);
+        $maxDp = max(0.0, round(
+            (float) ($totals['total_barang'] ?? 0)
+            + (float) ($totals['ppn'] ?? 0)
+            + (float) ($totals['ongkir'] ?? 0)
+            - (float) ($totals['pph23'] ?? 0),
+            2
+        ));
+
+        if ($dp > $maxDp + 0.01) {
+            throw ValidationException::withMessages([
+                'dp' => 'Uang Muka / DP tidak boleh melebihi total tagihan setelah PPh 23 (Rp ' . number_format($maxDp, 0, ',', '.') . ').',
+            ]);
+        }
+
+        if ($dp <= 0) {
+            $data['coa_dp_id'] = null;
+            $data['bukti_dp'] = null;
+        } elseif (! empty($data['coa_dp_id'])) {
+            $data['coa_dp_id'] = (int) $data['coa_dp_id'];
+        }
+    }
+
     /**
      * Buat Tagihan baru dari LPB (PO) atau dari Penerimaan Subcount (Subcount In).
      */
@@ -223,6 +249,7 @@ class PoBillingService
                 $data['ongkir'] = $totals['ongkir'];
                 $data['dp'] = $totals['dp'];
                 $data['grand_total'] = $totals['grand_total'];
+                $this->validateAndNormalizeDp($totals, $data);
 
                 /** @var PoBilling $billing */
                 $billing = PoBilling::create($data);
@@ -335,6 +362,7 @@ class PoBillingService
                 $data['ongkir'] = $totals['ongkir'];
                 $data['dp'] = $totals['dp'];
                 $data['grand_total'] = $totals['grand_total'];
+                $this->validateAndNormalizeDp($totals, $data);
 
                 /** @var PoBilling $billing */
                 $billing = PoBilling::create($data);
@@ -415,6 +443,7 @@ class PoBillingService
             $data['ongkir'] = $totals['ongkir'];
             $data['dp'] = $totals['dp'];
             $data['grand_total'] = $totals['grand_total'];
+            $this->validateAndNormalizeDp($totals, $data);
 
             /** @var PoBilling $billing */
             $billing = PoBilling::create($data);
@@ -458,6 +487,9 @@ class PoBillingService
             $itemsData = $data['items'] ?? null;
             unset($data['items']);
 
+            $oldTagihanProof = $billing->bukti_tagihan;
+            $oldDpProof = $billing->bukti_dp;
+
             if ($itemsData !== null) {
                 $baseTotals = $this->calculateTotals(items: $itemsData);
                 $dpp = $baseTotals['total_barang'];
@@ -494,6 +526,7 @@ class PoBillingService
                 $data['ongkir'] = $totals['ongkir'];
                 $data['dp'] = $totals['dp'];
                 $data['grand_total'] = $totals['grand_total'];
+                $this->validateAndNormalizeDp($totals, $data);
 
                 $billing->update($data);
 
@@ -520,6 +553,13 @@ class PoBillingService
                 $billing->update($data);
             }
 
+            if (filled($oldTagihanProof) && array_key_exists('bukti_tagihan', $data) && $oldTagihanProof !== $billing->bukti_tagihan) {
+                $this->deleteProofFileAfterCommit($oldTagihanProof);
+            }
+            if (filled($oldDpProof) && array_key_exists('bukti_dp', $data) && $oldDpProof !== $billing->bukti_dp) {
+                $this->deleteProofFileAfterCommit($oldDpProof);
+            }
+
             app(TreasuryService::class)->syncPoBilling($billing);
 
             return $billing->load('items');
@@ -536,10 +576,41 @@ class PoBillingService
                 throw new \Exception('Tidak dapat menghapus Tagihan Supplier karena sudah memiliki riwayat pembayaran.');
             }
 
+            $oldTagihanProof = $billing->bukti_tagihan;
+            $oldDpProof = $billing->bukti_dp;
+
             app(TreasuryService::class)->deletePoBilling($billing);
             $billing->items()->delete();
 
-            return (bool) $billing->delete();
+            $deleted = (bool) $billing->delete();
+
+            if ($deleted) {
+                if (filled($oldTagihanProof)) {
+                    $this->deleteProofFileAfterCommit($oldTagihanProof);
+                }
+                if (filled($oldDpProof)) {
+                    $this->deleteProofFileAfterCommit($oldDpProof);
+                }
+            }
+
+            return $deleted;
+        });
+    }
+
+    protected function deleteProofFileAfterCommit(string $path): void
+    {
+        $relative = ltrim(str_replace('\\', '/', trim($path)), '/');
+        if ($relative === '' || str_contains($relative, '..')) {
+            return;
+        }
+
+        DB::afterCommit(function () use ($relative): void {
+            foreach (['public', 'local'] as $diskName) {
+                $disk = Storage::disk($diskName);
+                if ($disk->exists($relative)) {
+                    $disk->delete($relative);
+                }
+            }
         });
     }
 

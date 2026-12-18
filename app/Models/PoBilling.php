@@ -29,12 +29,15 @@ class PoBilling extends Model
         'subcount_out_id',
         'supplier_id',
         'coa_beban_id',
+        'coa_dp_id',
         'karyawan_id',
         'invoice_vendor',
         'periode',
         'tanggal_transaksi',
         'tanggal_jatuh_tempo',
         'keterangan',
+        'bukti_tagihan',
+        'bukti_dp',
         'total_barang',
         'ppn_rate',
         'ppn',
@@ -88,6 +91,11 @@ class PoBilling extends Model
         return $this->belongsTo(MasterCOA::class, 'coa_beban_id');
     }
 
+    public function coaDp()
+    {
+        return $this->belongsTo(MasterCOA::class, 'coa_dp_id');
+    }
+
     public function items()
     {
         return $this->hasMany(PoBillingItem::class);
@@ -96,6 +104,54 @@ class PoBilling extends Model
     public function payments()
     {
         return $this->hasMany(PoBillPay::class, 'po_billing_id');
+    }
+
+    public function hasTagihanProof(): bool
+    {
+        return filled($this->bukti_tagihan);
+    }
+
+    public function isTagihanProofPdf(): bool
+    {
+        return strtolower((string) pathinfo((string) $this->bukti_tagihan, PATHINFO_EXTENSION)) === 'pdf';
+    }
+
+    public function tagihanProofUrl(): ?string
+    {
+        return $this->hasTagihanProof()
+            ? route('po-billing.proof.show', ['poBilling' => $this, 'type' => 'tagihan'])
+            : null;
+    }
+
+    public function tagihanProofDownloadUrl(): ?string
+    {
+        return $this->hasTagihanProof()
+            ? route('po-billing.proof.download', ['poBilling' => $this, 'type' => 'tagihan'])
+            : null;
+    }
+
+    public function hasDpProof(): bool
+    {
+        return filled($this->bukti_dp);
+    }
+
+    public function isDpProofPdf(): bool
+    {
+        return strtolower((string) pathinfo((string) $this->bukti_dp, PATHINFO_EXTENSION)) === 'pdf';
+    }
+
+    public function dpProofUrl(): ?string
+    {
+        return $this->hasDpProof()
+            ? route('po-billing.proof.show', ['poBilling' => $this, 'type' => 'dp'])
+            : null;
+    }
+
+    public function dpProofDownloadUrl(): ?string
+    {
+        return $this->hasDpProof()
+            ? route('po-billing.proof.download', ['poBilling' => $this, 'type' => 'dp'])
+            : null;
     }
 
     public function isSubcount(): bool

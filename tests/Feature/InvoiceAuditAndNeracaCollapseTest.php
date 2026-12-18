@@ -22,6 +22,7 @@ use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -254,5 +255,91 @@ class InvoiceAuditAndNeracaCollapseTest extends TestCase
         $this->assertSame(InvoiceLog::ACTION_CREATED, $timeline[0]['action']);
         $this->assertTrue($timeline[0]['is_legacy']);
         $this->assertSame('Legacy Checker', $timeline[0]['actor']);
+    }
+
+    public function test_invoice_payment_proof_upload_preview_rbac_and_view_rendering(): void
+    {
+        Storage::fake('public');
+
+        $financeUser = $this->makeRoleUser('finance', 'Finance Bukti');
+        $karyawanUser = $this->makeRoleUser('karyawan', 'Karyawan Biasa');
+
+        $this->actingAs($financeUser);
+
+        $sj = $this->createFreshSuratJalan();
+        $invoice = app(InvoiceService::class)->createInvoice([
+            'surat_jalan_id'      => $sj->id,
+            'tanggal_invoice'     => now()->toDateString(),
+            'tanggal_jatuh_tempo' => now()->addDays(14)->toDateString(),
+            'subtotal'            => 1000000,
+            'ppn'                 => 0,
+        ]);
+
+        $metode = MetodeBayar::first() ?? MetodeBayar::create([
+            'kode_pembayaran'   => 'MB-PRF-' . rand(100, 999),
+            'metode_pembayaran' => 'Transfer Bank',
+        ]);
+        $coa = MasterCOA::where('status', 'aktif')->where('kode_akun', 'like', '101.%')->firstOrFail();
+        $karyawan = Karyawan::first() ?? Karyawan::create([
+            'nip'           => 'KRY-PRF-' . rand(100, 999),
+            'nama'          => 'Penerima Bukti',
+            'departemen_id' => MasterDepartemen::first()?->id,
+            'status'        => 'Aktif',
+        ]);
+
+        // Simpan file dummy JPG & PDF di disk public fake
+        $imgPath = 'invoice-payments/test-transfer-' . rand(1000, 9999) . '.jpg';
+        $pdfPath = 'invoice-payments/test-transfer-' . rand(1000, 9999) . '.pdf';
+        Storage::disk('public')->put($imgPath, "\xFF\xD8\xFF\xE0dummy-jpeg");
+        Storage::disk('public')->put($pdfPath, "%PDF-1.4\ndummy-pdf");
+
+        $paymentService = app(InvoicePaymentService::class);
+        $imgPayment = $paymentService->recordPayment([
+            'invoice_id'       => $invoice->id,
+            'metode_bayar_id'  => $metode->id,
+            'coa_id'           => $coa->id,
+            'karyawan_id'      => $karyawan->id,
+            'tanggal_bayar'    => now()->toDateString(),
+            'nominal_bayar'    => 400000,
+            'keterangan'       => 'DP 1 dengan bukti foto',
+            'bukti_pembayaran' => $imgPath,
+        ]);
+
+        $pdfPayment = $paymentService->recordPayment([
+            'invoice_id'       => $invoice->id,
+            'metode_bayar_id'  => $metode->id,
+            'coa_id'           => $coa->id,
+            'karyawan_id'      => $karyawan->id,
+            'tanggal_bayar'    => now()->toDateString(),
+            'nominal_bayar'    => 600000,
+            'keterangan'       => 'Pelunasan dengan bukti PDF',
+            'bukti_pembayaran' => $pdfPath,
+        ]);
+
+        $this->assertTrue($imgPayment->hasProof());
+        $this->assertFalse($imgPayment->isProofPdf());
+        $this->assertTrue($pdfPayment->hasProof());
+        $this->assertTrue($pdfPayment->isProofPdf());
+
+        // 1. Finance dapat mengakses preview & download bukti pembayaran
+        $this->actingAs($financeUser)
+            ->get(route('inv-payment.proof.show', $imgPayment))
+            ->assertOk();
+        $this->actingAs($financeUser)
+            ->get(route('inv-payment.proof.download', $pdfPayment))
+            ->assertOk();
+
+        // 2. Role karyawan biasa (tanpa akses Finance/Invoice) ditolak (403)
+        $this->actingAs($karyawanUser)
+            ->get(route('inv-payment.proof.show', $imgPayment))
+            ->assertForbidden();
+
+        // 3. ViewInvoice menampilkan kolom Bukti, tombol Lihat (foto) & PDF (pdf) serta audit log
+        $this->actingAs($financeUser);
+        Livewire::test(ViewInvoice::class, ['record' => $invoice->getRouteKey()])
+            ->assertSee('Bukti')
+            ->assertSee('Lihat')
+            ->assertSee('PDF')
+            ->assertSee('Bukti pembayaran terlampir');
     }
 }

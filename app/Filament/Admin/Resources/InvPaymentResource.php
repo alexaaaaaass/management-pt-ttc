@@ -11,6 +11,7 @@ use App\Support\Filament\FinanceBulkActions;
 use Carbon\Carbon;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Section;
@@ -50,11 +51,6 @@ class InvPaymentResource extends Resource
 
                     Section::make('Input Pembayaran')
                         ->description('Catat penerimaan pembayaran atau cicilan invoice customer.')
-                        ->icon('heroicon-o-credit-card')
-                        ->iconColor('primary')
-                        ->extraAttributes([
-                            'style' => 'border-left: 5px solid #3b82f6 !important;',
-                        ])
                         ->columnSpan([
                             'default' => 1,
                             'lg' => fn (Get $get) => filled($get('invoice_id')) ? 2 : 3,
@@ -255,8 +251,8 @@ class InvPaymentResource extends Resource
 
                             Textarea::make('keterangan')
                                 ->label('Keterangan / Catatan Pembayaran (Opsional)')
-                                ->placeholder('Otomatis: Pembayaran Invoice ... (Boleh dikosongkan jika tidak ada memo/bukti transfer khusus)')
-                                ->helperText('💡 Otomatis terisi saat invoice dipilih. Boleh diedit jika ingin mencatat no. referensi transfer / catatan bank.')
+                                ->placeholder('Otomatis: Pembayaran Invoice ... (Boleh dikosongkan jika tidak ada catatan khusus)')
+                                ->helperText('Otomatis terisi saat invoice dipilih. Boleh diedit untuk mencatat nomor referensi transfer atau catatan bank.')
                                 ->default(function () {
                                     if (request()->has('invoice')) {
                                         $inv = Invoice::with(['suratJalan.salesOrder.customer'])->find(request('invoice'));
@@ -267,7 +263,19 @@ class InvPaymentResource extends Resource
                                     }
                                     return null;
                                 })
-                                ->rows(3),
+                                ->rows(2),
+
+                            FileUpload::make('bukti_pembayaran')
+                                ->label('Bukti Pembayaran Customer (Opsional)')
+                                ->disk('public')
+                                ->directory('invoice-payments')
+                                ->visibility('public')
+                                ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+                                ->maxSize(5120)
+                                ->imagePreviewHeight('180')
+                                ->openable()
+                                ->downloadable()
+                                ->helperText('Unggah foto bukti transfer / m-Banking / slip giro atau PDF (maks. 5 MB). Boleh dikosongkan dan dilengkapi menyusul.'),
 
                         ]),
 
@@ -279,11 +287,6 @@ class InvPaymentResource extends Resource
 
                     Section::make('Ringkasan Invoice')
                         ->description('Detail tagihan dan sisa pembayaran aktif.')
-                        ->icon('heroicon-o-document-text')
-                        ->iconColor('success')
-                        ->extraAttributes([
-                            'style' => 'border-left: 5px solid #10b981 !important;',
-                        ])
                         ->columnSpan(['default' => 1, 'lg' => 1])
                         ->visible(fn (Get $get) => filled($get('invoice_id')))
                         ->schema([
@@ -423,6 +426,18 @@ class InvPaymentResource extends Resource
                     ->tooltip(fn ($record) => $record->keterangan)
                     ->searchable(),
 
+                Tables\Columns\TextColumn::make('bukti_pembayaran')
+                    ->label('Bukti')
+                    ->alignCenter()
+                    ->placeholder('—')
+                    ->formatStateUsing(fn (?string $state, InvPayment $record): ?string => $record->hasProof()
+                        ? ($record->isProofPdf() ? 'PDF' : 'Foto')
+                        : null)
+                    ->badge()
+                    ->color('gray')
+                    ->url(fn (InvPayment $record): ?string => $record->proofUrl(), shouldOpenInNewTab: true)
+                    ->tooltip(fn (InvPayment $record): ?string => $record->hasProof() ? 'Klik untuk membuka bukti pembayaran' : null),
+
                 Tables\Columns\TextColumn::make('invoice.status')
                     ->label('Status Invoice')
                     ->badge()
@@ -506,6 +521,16 @@ class InvPaymentResource extends Resource
                         };
                     }),
 
+                Tables\Filters\TernaryFilter::make('bukti_pembayaran')
+                    ->label('Bukti Pembayaran')
+                    ->placeholder('Semua')
+                    ->trueLabel('Sudah Ada Bukti')
+                    ->falseLabel('Belum Ada Bukti')
+                    ->queries(
+                        true: fn (Builder $query): Builder => $query->whereNotNull('bukti_pembayaran')->where('bukti_pembayaran', '!=', ''),
+                        false: fn (Builder $query): Builder => $query->where(fn (Builder $q) => $q->whereNull('bukti_pembayaran')->orWhere('bukti_pembayaran', '')),
+                    ),
+
                 Tables\Filters\Filter::make('tanggal_bayar')
                     ->label('Periode Tanggal Bayar')
                     ->columnSpanFull()
@@ -564,6 +589,13 @@ class InvPaymentResource extends Resource
             ])
             ->actions([
                 Tables\Actions\ActionGroup::make([
+                    Tables\Actions\Action::make('lihat_bukti')
+                        ->label('Lihat Bukti Bayar')
+                        ->icon('heroicon-o-photo')
+                        ->color('gray')
+                        ->visible(fn (InvPayment $record): bool => $record->hasProof())
+                        ->url(fn (InvPayment $record): string => (string) $record->proofUrl())
+                        ->openUrlInNewTab(),
                     Tables\Actions\EditAction::make(),
                     Tables\Actions\DeleteAction::make()
                         ->using(fn ($record) => app(\App\Services\Finance\InvoicePaymentService::class)->deletePayment($record)),

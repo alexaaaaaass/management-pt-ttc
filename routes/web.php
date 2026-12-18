@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ApProofController;
+use App\Http\Controllers\InvPaymentProofController;
 use App\Http\Controllers\InvoicePdfController;
 use App\Http\Controllers\SuratJalanPdfController;
 use App\Http\Controllers\SalesOrderPdfController;
@@ -77,6 +79,36 @@ Route::middleware('auth')->group(function () {
         '/invoice/{invoice}/download',
         [InvoicePdfController::class, 'download']
     )->name('invoice.download');
+
+    Route::get(
+        '/invoice-payment/{invPayment}/bukti',
+        [InvPaymentProofController::class, 'show']
+    )->name('inv-payment.proof.show');
+
+    Route::get(
+        '/invoice-payment/{invPayment}/bukti/download',
+        [InvPaymentProofController::class, 'download']
+    )->name('inv-payment.proof.download');
+
+    Route::get(
+        '/po-billing/{poBilling}/bukti/{type}',
+        [ApProofController::class, 'showBillingProof']
+    )->whereIn('type', ['tagihan', 'dp'])->name('po-billing.proof.show');
+
+    Route::get(
+        '/po-billing/{poBilling}/bukti/{type}/download',
+        [ApProofController::class, 'downloadBillingProof']
+    )->whereIn('type', ['tagihan', 'dp'])->name('po-billing.proof.download');
+
+    Route::get(
+        '/po-bill-pay/{poBillPay}/bukti',
+        [ApProofController::class, 'showPaymentProof']
+    )->name('po-bill-pay.proof.show');
+
+    Route::get(
+        '/po-bill-pay/{poBillPay}/bukti/download',
+        [ApProofController::class, 'downloadPaymentProof']
+    )->name('po-bill-pay.proof.download');
 
     /*
     |----------------------------------------------------------------------
