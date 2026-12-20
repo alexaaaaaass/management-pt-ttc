@@ -8,6 +8,7 @@ use App\Models\PracetakMaterialStock;
 use App\Models\PracetakMaterialUsage;
 use App\Models\PracetakPenerimaan;
 use App\Models\PracetakProcess;
+use App\Support\TaxType;
 use Illuminate\Support\Facades\DB;
 
 class PracetakStockService
@@ -77,6 +78,7 @@ class PracetakStockService
 
             $totalQty = 0;
             $totalNominal = 0;
+            $taxType = TaxType::normalize($header->tax_type ?? null);
 
             foreach ($items as $item) {
                 $qty = (float) $item->qty_sheet;
@@ -94,7 +96,7 @@ class PracetakStockService
                 $totalNominal += $subtotal;
 
                 $stock = PracetakMaterialStock::firstOrCreate(
-                    ['master_material_plate_id' => $item->master_material_plate_id],
+                    ['master_material_plate_id' => $item->master_material_plate_id, 'tax_type' => $taxType],
                     [
                         'stok_sheet_utuh'  => 0,
                         'total_masuk'      => 0,
@@ -118,6 +120,7 @@ class PracetakStockService
 
                 PracetakMaterialMovement::create([
                     'master_material_plate_id' => $item->master_material_plate_id,
+                    'tax_type'                 => $taxType,
                     'tanggal'                  => $penerimaan->tanggal_terima,
                     'nomor_transaksi'          => $penerimaan->nomor_penerimaan,
                     'jenis_transaksi'          => 'IN',
@@ -159,9 +162,12 @@ class PracetakStockService
         ?int $userId = null,
         ?string $nomorTransaksi = null,
         ?string $tanggal = null,
-        ?string $catatan = null
+        ?string $catatan = null,
+        string $taxType = TaxType::PPN
     ): PracetakMaterialStock {
-        return DB::transaction(function () use ($plate, $reference, $qty, $unitPrice, $supplierId, $userId, $nomorTransaksi, $tanggal, $catatan) {
+        $taxType = TaxType::assertValid($taxType);
+
+        return DB::transaction(function () use ($plate, $reference, $qty, $unitPrice, $supplierId, $userId, $nomorTransaksi, $tanggal, $catatan, $taxType) {
             $qty = round(max(0, $qty), 4);
             if ($qty <= 0) {
                 throw new \DomainException('Kuantitas penerimaan plate harus lebih dari 0.');
@@ -171,7 +177,7 @@ class PracetakStockService
             $subtotal = round($qty * $harga, 2);
 
             $stock = PracetakMaterialStock::firstOrCreate(
-                ['master_material_plate_id' => $plate->id],
+                ['master_material_plate_id' => $plate->id, 'tax_type' => $taxType],
                 [
                     'stok_sheet_utuh'  => 0,
                     'total_masuk'      => 0,
@@ -195,6 +201,7 @@ class PracetakStockService
 
             PracetakMaterialMovement::create([
                 'master_material_plate_id' => $plate->id,
+                'tax_type'                 => $taxType,
                 'tanggal'                  => $tanggal ?: now()->toDateString(),
                 'nomor_transaksi'          => $nomorTransaksi ?: ('LPB-' . $reference->getKey()),
                 'jenis_transaksi'          => 'IN',
@@ -227,21 +234,26 @@ class PracetakStockService
         ?int $userId = null,
         ?string $nomorTransaksi = null,
         ?string $catatan = null,
-        string $jenisTransaksi = 'ADJUSTMENT'
+        string $jenisTransaksi = 'ADJUSTMENT',
+        string $taxType = TaxType::PPN
     ): PracetakMaterialStock {
-        return DB::transaction(function () use ($plate, $reference, $qty, $unitPrice, $supplierId, $userId, $nomorTransaksi, $catatan, $jenisTransaksi) {
+        $taxType = TaxType::assertValid($taxType);
+
+        return DB::transaction(function () use ($plate, $reference, $qty, $unitPrice, $supplierId, $userId, $nomorTransaksi, $catatan, $jenisTransaksi, $taxType) {
             $qty = round(max(0, $qty), 4);
             if ($qty <= 0) {
                 throw new \DomainException('Kuantitas pengurangan plate harus lebih dari 0.');
             }
 
             $stock = PracetakMaterialStock::where('master_material_plate_id', $plate->id)
+                ->where('tax_type', $taxType)
                 ->lockForUpdate()
                 ->first();
 
             if (! $stock || (float) $stock->stok_sheet_utuh < $qty) {
                 $avail = $stock ? number_format((float) $stock->stok_sheet_utuh, 4, '.', ',') : '0';
-                throw new \DomainException("Saldo stok plate '{$plate->nama_material}' ({$avail} sheet) tidak mencukupi untuk dikurangi {$qty} sheet.");
+                $label = TaxType::label($taxType);
+                throw new \DomainException("Saldo stok plate {$label} '{$plate->nama_material}' ({$avail} sheet) tidak mencukupi untuk dikurangi {$qty} sheet.");
             }
 
             $harga = $unitPrice > 0
@@ -267,6 +279,7 @@ class PracetakStockService
 
             PracetakMaterialMovement::create([
                 'master_material_plate_id' => $plate->id,
+                'tax_type'                 => $taxType,
                 'tanggal'                  => now()->toDateString(),
                 'nomor_transaksi'          => $nomorTransaksi ?: ('REV-LPB-' . $reference->getKey()),
                 'jenis_transaksi'          => $jenisTransaksi,
@@ -315,7 +328,11 @@ class PracetakStockService
                 throw new \DomainException('Kuantitas pemakaian sheet plate harus lebih dari 0.');
             }
 
+            $taxType = $lockedUsage->pracetakProcess?->resolved_tax_type ?? TaxType::PPN;
+            $taxLabel = TaxType::label($taxType);
+
             $stock = PracetakMaterialStock::where('master_material_plate_id', $lockedUsage->master_material_plate_id)
+                ->where('tax_type', $taxType)
                 ->lockForUpdate()
                 ->first();
 
@@ -323,9 +340,14 @@ class PracetakStockService
 
             if (! $stock || (float) $stock->stok_sheet_utuh < $qtyOut) {
                 $available = $stock ? number_format((float) $stock->stok_sheet_utuh, 4, '.', ',') : '0';
+                $otherTax = $taxType === TaxType::PPN ? TaxType::NON_PPN : TaxType::PPN;
+                $otherQty = (float) (PracetakMaterialStock::where('master_material_plate_id', $lockedUsage->master_material_plate_id)->where('tax_type', $otherTax)->value('stok_sheet_utuh') ?? 0);
+                $hint = $otherQty > 0
+                    ? ' (Stok ' . TaxType::label($otherTax) . ': ' . number_format($otherQty, 4, '.', ',') . ' sheet — tidak dapat dipakai lintas jalur pajak)'
+                    : '';
                 throw new \DomainException(
-                    "Stok plate '{$plateName}' tidak mencukupi. Tersedia: {$available} sheet, dibutuhkan: "
-                    . number_format($qtyOut, 4, '.', ',') . ' sheet.'
+                    "Stok plate {$taxLabel} '{$plateName}' tidak mencukupi. Tersedia {$taxLabel}: {$available} sheet, dibutuhkan: "
+                    . number_format($qtyOut, 4, '.', ',') . " sheet{$hint}."
                 );
             }
 
@@ -359,6 +381,7 @@ class PracetakStockService
 
             PracetakMaterialMovement::create([
                 'master_material_plate_id' => $lockedUsage->master_material_plate_id,
+                'tax_type'                 => $taxType,
                 'tanggal'                  => now()->toDateString(),
                 'nomor_transaksi'          => $nomorTransaksi,
                 'jenis_transaksi'          => 'OUT',
@@ -444,8 +467,10 @@ class PracetakStockService
             $unitPrice = (float) $lockedUsage->harga_satuan_snapshot;
             $totalCost = round((float) $lockedUsage->total_biaya, 2);
 
+            $taxType = $lockedUsage->pracetakProcess?->resolved_tax_type ?? TaxType::PPN;
+
             $stock = PracetakMaterialStock::firstOrCreate(
-                ['master_material_plate_id' => $lockedUsage->master_material_plate_id],
+                ['master_material_plate_id' => $lockedUsage->master_material_plate_id, 'tax_type' => $taxType],
                 [
                     'stok_sheet_utuh'  => 0,
                     'total_masuk'      => 0,
@@ -471,6 +496,7 @@ class PracetakStockService
 
             PracetakMaterialMovement::create([
                 'master_material_plate_id' => $lockedUsage->master_material_plate_id,
+                'tax_type'                 => $taxType,
                 'tanggal'                  => now()->toDateString(),
                 'nomor_transaksi'          => "REV-{$spkRef}-U{$lockedUsage->id}",
                 'jenis_transaksi'          => 'ADJUSTMENT',
@@ -495,6 +521,127 @@ class PracetakStockService
             }
 
             return $lockedUsage;
+        });
+    }
+
+    /**
+     * Reklasifikasi 1 Arah Stok Plate Pra Cetak: HANYA PPN -> NON_PPN (atau Pecah Saldo Awal).
+     *
+     * @return array{source: PracetakMaterialStock, target: PracetakMaterialStock}
+     */
+    public function reclassifyStock(
+        int $plateId,
+        string $fromTaxType,
+        string $toTaxType,
+        float $qtySheet,
+        string $reason,
+        bool $isOpeningSplit = false
+    ): array {
+        $fromTax = TaxType::assertValid($fromTaxType);
+        $toTax = TaxType::assertValid($toTaxType);
+
+        if ($fromTax === $toTax) {
+            throw new \DomainException('Jalur pajak asal dan tujuan tidak boleh sama.');
+        }
+
+        if ($fromTax === TaxType::NON_PPN && $toTax === TaxType::PPN) {
+            throw new \DomainException('Reklasifikasi stok plate dari Non-PPN ke PPN dilarang oleh sistem karena tidak memiliki Faktur Pajak Masukan.');
+        }
+
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw new \DomainException('Alasan reklasifikasi stok plate wajib diisi.');
+        }
+
+        $qtySheet = round(max(0.0, $qtySheet), 4);
+        if ($qtySheet <= 0) {
+            throw new \DomainException('Kuantitas sheet reklasifikasi harus lebih besar dari 0.');
+        }
+
+        return DB::transaction(function () use ($plateId, $fromTax, $toTax, $qtySheet, $reason, $isOpeningSplit) {
+            $source = PracetakMaterialStock::where('master_material_plate_id', $plateId)
+                ->where('tax_type', $fromTax)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $source || (float) $source->stok_sheet_utuh < $qtySheet) {
+                $avail = $source ? number_format((float) $source->stok_sheet_utuh, 4, '.', ',') : '0';
+                throw new \DomainException("Saldo stok plate PPN ({$avail} sheet) tidak mencukupi untuk dipindahkan {$qtySheet} sheet.");
+            }
+
+            $unitPrice = (float) $source->harga_rata_rata > 0
+                ? (float) $source->harga_rata_rata
+                : (float) $source->harga_terakhir;
+            $nilaiPindah = round($qtySheet * $unitPrice, 2);
+
+            $target = PracetakMaterialStock::firstOrCreate(
+                ['master_material_plate_id' => $plateId, 'tax_type' => $toTax],
+                [
+                    'stok_sheet_utuh'  => 0,
+                    'total_masuk'      => 0,
+                    'total_keluar'     => 0,
+                    'total_nilai_stok' => 0,
+                    'harga_terakhir'   => $unitPrice,
+                ]
+            );
+            $target = PracetakMaterialStock::where('id', $target->id)->lockForUpdate()->first();
+
+            $srcBefore = (float) $source->stok_sheet_utuh;
+            $srcAfter = max(0, round($srcBefore - $qtySheet, 4));
+            $source->stok_sheet_utuh = $srcAfter;
+            $source->total_nilai_stok = $srcAfter <= 0.0001 ? 0.0 : max(0, round((float) $source->total_nilai_stok - $nilaiPindah, 2));
+            $source->last_movement_at = now();
+            $source->save();
+
+            $tgtBefore = (float) $target->stok_sheet_utuh;
+            $tgtAfter = round($tgtBefore + $qtySheet, 4);
+            $target->stok_sheet_utuh = $tgtAfter;
+            $target->total_nilai_stok = round((float) $target->total_nilai_stok + $nilaiPindah, 2);
+            $target->harga_terakhir = $unitPrice;
+            $target->last_movement_at = now();
+            $target->save();
+
+            $prefix = $isOpeningSplit ? 'SPLIT-PLT' : 'RECLASS-PLT';
+            $notePrefix = $isOpeningSplit ? 'Pecah Saldo Awal Plate (PPN -> Non-PPN)' : 'Reklasifikasi 1 Arah Plate (PPN -> Non-PPN)';
+            $txNo = $prefix . '-' . now()->format('YmdHis');
+
+            PracetakMaterialMovement::create([
+                'master_material_plate_id' => $plateId,
+                'tax_type'                 => $fromTax,
+                'tanggal'                  => now()->toDateString(),
+                'nomor_transaksi'          => $txNo,
+                'jenis_transaksi'          => 'ADJUSTMENT',
+                'referensi_type'           => PracetakMaterialStock::class,
+                'referensi_id'             => $source->id,
+                'qty_masuk'                => 0,
+                'qty_keluar'               => $qtySheet,
+                'saldo_sebelum'            => $srcBefore,
+                'saldo_setelah'            => $srcAfter,
+                'harga_satuan'             => $unitPrice,
+                'total_nominal'            => $nilaiPindah,
+                'user_id'                  => auth()->id(),
+                'catatan'                  => "{$notePrefix}: {$reason}",
+            ]);
+
+            PracetakMaterialMovement::create([
+                'master_material_plate_id' => $plateId,
+                'tax_type'                 => $toTax,
+                'tanggal'                  => now()->toDateString(),
+                'nomor_transaksi'          => $txNo,
+                'jenis_transaksi'          => 'ADJUSTMENT',
+                'referensi_type'           => PracetakMaterialStock::class,
+                'referensi_id'             => $target->id,
+                'qty_masuk'                => $qtySheet,
+                'qty_keluar'               => 0,
+                'saldo_sebelum'            => $tgtBefore,
+                'saldo_setelah'            => $tgtAfter,
+                'harga_satuan'             => $unitPrice,
+                'total_nominal'            => $nilaiPindah,
+                'user_id'                  => auth()->id(),
+                'catatan'                  => "{$notePrefix}: {$reason}",
+            ]);
+
+            return ['source' => $source->fresh(), 'target' => $target->fresh()];
         });
     }
 }

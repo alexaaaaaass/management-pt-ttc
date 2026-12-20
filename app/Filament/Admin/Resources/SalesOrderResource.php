@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\SalesOrderResource\Pages;
 use App\Models\SalesOrder;
+use App\Support\TaxType;
 use Filament\Forms;
 use Filament\Forms\Components\Actions\Action;
 use Filament\Forms\Components\Placeholder;
@@ -123,6 +124,7 @@ class SalesOrderResource extends Resource
                                     if ($oc->customer_id) {
                                         $set('customer_id', $oc->customer_id);
                                     }
+                                    $set('tax_type', TaxType::normalize($oc->tax_type ?? $oc->customer?->default_tax_type));
                                     if ($oc->lead_time) {
                                         $set('lead_time', $oc->lead_time);
                                     }
@@ -271,7 +273,35 @@ class SalesOrderResource extends Resource
                                 ->searchable()
                                 ->preload()
                                 ->native(false)
+                                ->live()
+                                ->afterStateUpdated(function ($state, Set $set, Get $get) {
+                                    if (! $state || filled($get('order_confirmation_id'))) {
+                                        return;
+                                    }
+                                    $custTax = \App\Models\Customer::whereKey($state)->value('default_tax_type');
+                                    if ($custTax) {
+                                        $set('tax_type', TaxType::normalize($custTax));
+                                    }
+                                })
                                 ->required(),
+
+                            Forms\Components\Select::make('tax_type')
+                                ->label('Status Pajak (PPN / Non-PPN)')
+                                ->options(TaxType::options())
+                                ->default(TaxType::PPN)
+                                ->native(false)
+                                ->required()
+                                ->live()
+                                ->disabled(fn (Get $get): bool => filled($get('order_confirmation_id')))
+                                ->dehydrated(true)
+                                ->afterStateUpdated(function ($state, callable $set, callable $get, $record) {
+                                    if ($get('order_type') === 'SPK') {
+                                        static::syncFulfillmentAndBom($set, $get, $record);
+                                    }
+                                })
+                                ->helperText(fn (Get $get): string => filled($get('order_confirmation_id'))
+                                    ? 'Otomatis mewarisi dari Order Confirmation.'
+                                    : 'Menentukan keranjang stok PPN / Non-PPN pada SPK, Gudang, dan PPN Invoice.'),
 
                             Forms\Components\TextInput::make('no_sales_order')
                                 ->disabled(fn (string $operation) => $operation === 'edit')
@@ -346,14 +376,17 @@ class SalesOrderResource extends Resource
                                             return;
                                         }
 
+                                        $taxType = TaxType::normalize($get('tax_type'));
                                         $shortages = app(\App\Services\Inventory\StockService::class)->checkBomShortages(
                                             (int) $itemableId,
-                                            $qtyToProduce
+                                            $qtyToProduce,
+                                            $taxType
                                         );
 
                                         if (!empty($shortages)) {
                                             $first = $shortages[0];
-                                            $fail("Stock tidak cukup untuk material: {$first['nama_material']} | Butuh: {$first['kebutuhan']} | Sisa: {$first['tersedia']}");
+                                            $taxLabel = TaxType::label($taxType);
+                                            $fail("Stock [{$taxLabel}] tidak cukup untuk material: {$first['nama_material']} | Butuh: {$first['kebutuhan']} | Sisa: {$first['tersedia']}");
                                         }
                                     };
                                 }),
@@ -368,12 +401,16 @@ class SalesOrderResource extends Resource
                                         return '-';
                                     }
 
-                                    $stock = \App\Models\FinishGoodStock::where('finish_good_item_id', $fgId)->first();
+                                    $taxType = TaxType::normalize($get('tax_type') ?? $record?->tax_type);
+                                    $taxLabel = TaxType::label($taxType);
+                                    $stock = \App\Models\FinishGoodStock::where('finish_good_item_id', $fgId)
+                                        ->where('tax_type', $taxType)
+                                        ->first();
                                     $onHand = (float) ($stock?->on_hand ?? 0);
                                     $reserved = (float) ($stock?->reserved ?? 0);
                                     $free = max(0.0, $onHand - $reserved);
 
-                                    if ($record && (int) $record->itemable_id === $fgId) {
+                                    if ($record && (int) $record->itemable_id === $fgId && $record->resolved_tax_type === $taxType) {
                                         $alreadyShipped = (float) $record->suratJalans()->sum('qty_pengiriman');
                                         $ownReserved = max(0.0, (float) ($record->qty_from_stock ?? 0) - $alreadyShipped);
                                         $free += $ownReserved;
@@ -387,8 +424,8 @@ class SalesOrderResource extends Resource
                                         : 'border-gray-600/40 bg-gray-800/40 text-gray-300';
 
                                     $statusText = $free > 0
-                                        ? 'Tersedia Buffer Stock bebas siap pakai untuk langsung dipotong tanpa/kurangi SPK.'
-                                        : 'Belum ada Buffer Stock bebas di gudang — pesanan perlu diproduksi via SPK.';
+                                        ? "Tersedia Buffer Stock bebas [{$taxLabel}] siap pakai untuk langsung dipotong tanpa/kurangi SPK."
+                                        : "Belum ada Buffer Stock bebas [{$taxLabel}] di gudang — pesanan perlu diproduksi via SPK.";
 
                                     return new \Illuminate\Support\HtmlString(
                                         '<div class="rounded-lg border p-3 text-sm ' . $badgeColor . '">'
@@ -428,7 +465,7 @@ class SalesOrderResource extends Resource
                                             return;
                                         }
 
-                                        $free = static::getEffectiveFreeBufferForForm($fgId, $record);
+                                        $free = static::getEffectiveFreeBufferForForm($fgId, $record, $get('tax_type'));
                                         if ($free < $qty) {
                                             $fail("Buffer stock bebas hanya tersedia " . number_format($free, 0, ',', '.') . " pcs (kurang dari " . number_format($qty, 0, ',', '.') . " pcs). Pilih Kombinasi atau Produksi Baru.");
                                         }
@@ -448,7 +485,7 @@ class SalesOrderResource extends Resource
                                         return 'Otomatis penuh sesuai Jumlah Pesanan.';
                                     }
                                     $fgId = (int) ($get('itemable_id') ?: $get('item_source') ?: 0);
-                                    $free = $fgId ? static::getEffectiveFreeBufferForForm($fgId, $record) : 0.0;
+                                    $free = $fgId ? static::getEffectiveFreeBufferForForm($fgId, $record, $get('tax_type')) : 0.0;
 
                                     return 'Maksimal ambil dari Buffer Stock bebas: ' . number_format($free, 0, ',', '.') . ' pcs.';
                                 })
@@ -471,7 +508,7 @@ class SalesOrderResource extends Resource
                                         }
 
                                         if ($fgId) {
-                                            $free = static::getEffectiveFreeBufferForForm($fgId, $record);
+                                            $free = static::getEffectiveFreeBufferForForm($fgId, $record, $get('tax_type'));
                                             if ($val > $free) {
                                                 $fail("Qty melebihi Buffer Stock bebas tersedia (" . number_format($free, 0, ',', '.') . " pcs).");
                                             }
@@ -793,6 +830,12 @@ class SalesOrderResource extends Resource
                     ->badge()
                     ->color(fn ($state) => $state === 'SPK' ? 'info' : 'warning'),
 
+                Tables\Columns\TextColumn::make('tax_type')
+                    ->label('Pajak')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => TaxType::label($state))
+                    ->color(fn (?string $state): string => TaxType::badgeColor($state)),
+
                 Tables\Columns\TextColumn::make('fulfillment_type')
                     ->label('Sumber Pemenuhan')
                     ->badge()
@@ -846,6 +889,10 @@ class SalesOrderResource extends Resource
                         'SPK'      => 'Produksi (SPK)',
                         'MATERIAL' => 'Penjualan Material',
                     ]),
+
+                Tables\Filters\SelectFilter::make('tax_type')
+                    ->label('Status Pajak')
+                    ->options(TaxType::shortOptions()),
 
                 Tables\Filters\SelectFilter::make('status_pengiriman')
                     ->label('Status Pengiriman')
@@ -933,7 +980,7 @@ class SalesOrderResource extends Resource
         $qty = max(0.0, (float) (\App\Support\MoneyHelper::clean($get('qty')) ?? 0));
         $mode = $get('fulfillment_type') ?: 'PRODUCTION';
 
-        $effectiveFree = $fgId ? static::getEffectiveFreeBufferForForm($fgId, $record) : 0.0;
+        $effectiveFree = $fgId ? static::getEffectiveFreeBufferForForm($fgId, $record, $get('tax_type')) : 0.0;
 
         if ($mode === 'FROM_STOCK') {
             $qtyFromStock = $qty;
@@ -968,11 +1015,12 @@ class SalesOrderResource extends Resource
     /**
      * Hitung Buffer Stock bebas termasuk sisa alokasi milik SO yang sedang diedit.
      */
-    protected static function getEffectiveFreeBufferForForm(int $fgId, ?\App\Models\SalesOrder $record = null): float
+    protected static function getEffectiveFreeBufferForForm(int $fgId, ?\App\Models\SalesOrder $record = null, ?string $taxType = null): float
     {
-        $free = app(\App\Services\Inventory\FinishGoodStockService::class)->getFreeBufferStock($fgId);
+        $resolvedTax = TaxType::normalize($taxType ?? $record?->tax_type);
+        $free = app(\App\Services\Inventory\FinishGoodStockService::class)->getFreeBufferStock($fgId, $resolvedTax);
 
-        if ($record && (int) $record->itemable_id === $fgId) {
+        if ($record && (int) $record->itemable_id === $fgId && $record->resolved_tax_type === $resolvedTax) {
             $alreadyShipped = (float) $record->suratJalans()->sum('qty_pengiriman');
             $ownReserved = max(0.0, (float) ($record->qty_from_stock ?? 0) - $alreadyShipped);
             $free += $ownReserved;

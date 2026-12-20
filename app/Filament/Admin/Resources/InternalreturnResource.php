@@ -287,6 +287,11 @@ class InternalreturnResource extends Resource
             ]);
     }
 
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return parent::getEloquentQuery()->with(['imr.departemen', 'imr.spk']);
+    }
+
     public static function getRelations(): array
     {
         return [];

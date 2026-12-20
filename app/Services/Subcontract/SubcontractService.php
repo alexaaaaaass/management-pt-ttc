@@ -3,6 +3,7 @@
 namespace App\Services\Subcontract;
 
 use App\Models\MasterItem;
+use App\Models\MasterSpk;
 use App\Models\SubcountIn;
 use App\Models\SubcountInItem;
 use App\Models\SubcountOut;
@@ -10,6 +11,7 @@ use App\Models\SubcountOutItem;
 use App\Services\Inventory\FinishGoodStockService;
 use App\Services\Inventory\StockService;
 use App\Support\MoneyHelper;
+use App\Support\TaxType;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -110,7 +112,30 @@ class SubcontractService
                 ]);
             }
 
-            // Validasi ketersediaan stok terlebih dahulu untuk semua item material
+            // Tentukan tax_type Subcount Out: jika ada item terikat SPK, wajib seragam dan mewarisi dari SPK
+            $spkTaxTypes = [];
+            foreach ($itemsData as $item) {
+                if (! empty($item['spk_id'])) {
+                    $spk = MasterSpk::with('salesOrder')->find((int) $item['spk_id']);
+                    if ($spk) {
+                        $spkTaxTypes[] = $spk->resolved_tax_type;
+                    }
+                }
+            }
+            $uniqueSpkTax = array_values(array_unique($spkTaxTypes));
+            if (count($uniqueSpkTax) > 1) {
+                throw ValidationException::withMessages([
+                    'items' => 'Dalam 1 dokumen Subcount Out tidak boleh mencampur SPK PPN dan SPK Non-PPN.',
+                ]);
+            }
+
+            $taxType = ! empty($uniqueSpkTax)
+                ? $uniqueSpkTax[0]
+                : TaxType::normalize($data['tax_type'] ?? null);
+            $data['tax_type'] = $taxType;
+            $taxLabel = TaxType::label($taxType);
+
+            // Validasi ketersediaan stok terlebih dahulu untuk semua item material pada jalur pajak yang sesuai
             foreach ($itemsData as $index => $item) {
                 $sumberItem = $item['sumber_item'] ?? null;
                 $itemId = $item['item_id'] ?? null;
@@ -123,12 +148,17 @@ class SubcontractService
                         ]);
                     }
 
-                    if (! $this->stockService->hasSufficientStock($itemId, $qty)) {
+                    if (! $this->stockService->hasSufficientStock((int) $itemId, $qty, $taxType)) {
                         $material = MasterItem::find($itemId);
                         $nama = $material?->nama_master_item ?? "Item #{$itemId}";
-                        $available = $this->stockService->getAvailableStock($itemId);
+                        $available = $this->stockService->getAvailableStock((int) $itemId, $taxType);
+                        $otherTax = $taxType === TaxType::PPN ? TaxType::NON_PPN : TaxType::PPN;
+                        $otherAvail = $this->stockService->getAvailableStock((int) $itemId, $otherTax);
+                        $hint = $otherAvail > 0
+                            ? ' (Stok ' . TaxType::label($otherTax) . ": {$otherAvail} — tidak boleh dipakai lintas jalur pajak)"
+                            : '';
                         throw ValidationException::withMessages([
-                            "items.{$index}.qty" => "Stok material '{$nama}' tidak mencukupi untuk dikirim ke subcount. Butuh: {$qty}, Tersedia: {$available}.",
+                            "items.{$index}.qty" => "Stok {$taxLabel} material '{$nama}' tidak mencukupi untuk dikirim ke subcount. Butuh: {$qty}, Tersedia {$taxLabel}: {$available}{$hint}.",
                         ]);
                     }
                 }
@@ -142,17 +172,18 @@ class SubcontractService
             /** @var SubcountOut $subcountOut */
             $subcountOut = SubcountOut::create($data);
 
-            // Simpan items dan lakukan alokasi stok
+            // Simpan items dan lakukan alokasi stok sesuai jalur pajak
             foreach ($itemsData as $item) {
                 $item['harga_jasa'] = round((float) (MoneyHelper::clean($item['harga_jasa'] ?? 0) ?? 0), 2);
                 $createdItem = $subcountOut->items()->create($item);
 
-                if (($item['sumber_item'] ?? null) === 'material' && !empty($item['item_id']) && (float) $item['qty'] > 0) {
+                if (($item['sumber_item'] ?? null) === 'material' && ! empty($item['item_id']) && (float) $item['qty'] > 0) {
                     $this->stockService->allocateStock(
                         itemId: (int) $item['item_id'],
                         qty: (float) $item['qty'],
                         reference: $subcountOut,
-                        remarks: 'Alokasi Subcount Out - ' . $subcountOut->surat_jalan_subcount
+                        remarks: "Alokasi Subcount Out - {$subcountOut->surat_jalan_subcount} [{$taxLabel}]",
+                        taxType: $taxType
                     );
                 }
             }
@@ -173,14 +204,16 @@ class SubcontractService
 
             $subcountOut->loadMissing('items');
 
-            // Kembalikan alokasi material ke on_hand
+            // Kembalikan alokasi material ke on_hand pada jalur pajak yang sama
+            $taxType = $subcountOut->resolved_tax_type;
             foreach ($subcountOut->items as $item) {
                 if ($item->sumber_item === 'material' && $item->item_id && (float) $item->qty > 0) {
                     $this->stockService->deallocateStock(
                         itemId: (int) $item->item_id,
                         qty: (float) $item->qty,
                         reference: $subcountOut,
-                        remarks: 'Rollback Hapus Subcount Out - ' . $subcountOut->surat_jalan_subcount
+                        remarks: 'Rollback Hapus Subcount Out - ' . $subcountOut->surat_jalan_subcount,
+                        taxType: $taxType
                     );
                 }
             }
@@ -268,14 +301,22 @@ class SubcontractService
 
             if ($headerOutId) {
                 $data['subcount_out_id'] = $headerOutId;
-                if (empty($data['supplier_id'])) {
-                    $data['supplier_id'] = SubcountOut::where('id', $headerOutId)->value('supplier_id');
+                $parentOut = SubcountOut::find($headerOutId);
+                if (empty($data['supplier_id']) && $parentOut) {
+                    $data['supplier_id'] = $parentOut->supplier_id;
                 }
+                if ($parentOut) {
+                    $data['tax_type'] = $parentOut->resolved_tax_type;
+                }
+            } else {
+                $data['tax_type'] = TaxType::normalize($data['tax_type'] ?? null);
             }
 
             unset($data['items']);
             /** @var SubcountIn $subcountIn */
             $subcountIn = SubcountIn::create($data);
+            $taxType = $subcountIn->resolved_tax_type;
+            $taxLabel = TaxType::label($taxType);
 
             // Simpan items dan mutasi stok
             foreach ($itemsData as $item) {
@@ -333,7 +374,7 @@ class SubcontractService
 
                 $subcountIn->items()->create($payload);
 
-                // 1. Tambah stok barang hasil HANYA sejumlah qty hasil bagus (dalam satuan hasil)
+                // 1. Tambah stok barang hasil HANYA sejumlah qty hasil bagus pada jalur pajak yang sama
                 if ($tipeHasil === 'finish_good' && $finishGoodItemId && $qtyDiterima > 0) {
                     $this->finishGoodStockService->increaseStock(
                         finishGoodItemId: $finishGoodItemId,
@@ -341,24 +382,27 @@ class SubcontractService
                         reference: $subcountIn,
                         source: 'SUBCOUNT_IN',
                         spkId: $spkId,
-                        remarks: 'Penerimaan Subcount In (Barang Jadi) - ' . $subcountIn->no_subcount
+                        remarks: "Penerimaan Subcount In (Barang Jadi) - {$subcountIn->no_subcount} [{$taxLabel}]",
+                        taxType: $taxType
                     );
                 } elseif ($tipeHasil === 'material' && $itemHasilId && $qtyDiterima > 0) {
                     $this->stockService->increaseStock(
                         itemId: $itemHasilId,
                         qty: $qtyDiterima,
                         reference: $subcountIn,
-                        remarks: 'Penerimaan Subcount In - ' . $subcountIn->no_subcount
+                        remarks: "Penerimaan Subcount In - {$subcountIn->no_subcount} [{$taxLabel}]",
+                        taxType: $taxType
                     );
                 }
 
-                // 2. Lepas alokasi material asal sejumlah qty_asal_dipakai (dalam satuan asal — termasuk waste!)
+                // 2. Lepas alokasi material asal sejumlah qty_asal_dipakai pada jalur pajak yang sama
                 if ($itemAsalId && $qtyAsalDipakai > 0) {
                     $this->stockService->releaseAllocation(
                         itemId: $itemAsalId,
                         qty: $qtyAsalDipakai,
                         reference: $subcountIn,
-                        remarks: 'Pelepasan Alokasi Subcount In - ' . $subcountIn->no_subcount
+                        remarks: 'Pelepasan Alokasi Subcount In - ' . $subcountIn->no_subcount,
+                        taxType: $taxType
                     );
                 }
             }
@@ -377,7 +421,8 @@ class SubcontractService
                 throw new \Exception('Tidak dapat menghapus Subcount In karena sudah memiliki Tagihan Vendor (Billing). Hapus tagihan terlebih dahulu.');
             }
 
-            $subcountIn->loadMissing('items');
+            $subcountIn->loadMissing(['items', 'subcountOut']);
+            $taxType = $subcountIn->resolved_tax_type;
 
             foreach ($subcountIn->items as $item) {
                 $qtyDiterima = (float) ($item->qty_diterima ?? 0);
@@ -391,25 +436,26 @@ class SubcontractService
                         source: 'SUBCOUNT_IN',
                         spkId: $item->spk_id,
                         remarks: 'Rollback Hapus Subcount In - ' . $subcountIn->no_subcount,
-                        allowNegative: true
+                        allowNegative: true,
+                        taxType: $taxType
                     );
                 } elseif ($item->item_hasil_id && $qtyDiterima > 0) {
-                    // Kurangi stok item hasil yang sebelumnya ditambahkan
                     $this->stockService->decreaseStock(
                         itemId: (int) $item->item_hasil_id,
                         qty: $qtyDiterima,
                         reference: $subcountIn,
                         remarks: 'Rollback Hapus Subcount In - ' . $subcountIn->no_subcount,
-                        allowNegative: true
+                        allowNegative: true,
+                        taxType: $taxType
                     );
                 }
 
-                // Kembalikan alokasi vendor untuk item asal sebesar qty_asal_dipakai (simetris)
                 $qtyAsalDipakai = $item->effective_qty_asal_dipakai;
                 if ($item->item_asal_id && $qtyAsalDipakai > 0) {
                     $this->stockService->restoreAllocation(
                         itemId: (int) $item->item_asal_id,
-                        qty: $qtyAsalDipakai
+                        qty: $qtyAsalDipakai,
+                        taxType: $taxType
                     );
                 }
             }

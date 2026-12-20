@@ -10,6 +10,8 @@ class MaterialMovement extends Model
 
         'item_id',
 
+        'tax_type',
+
         'created_by',
 
         'reference_type',

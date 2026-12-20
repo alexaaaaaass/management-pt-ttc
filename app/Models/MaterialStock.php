@@ -8,9 +8,19 @@ class MaterialStock extends Model
 {
     protected $fillable = [
         'item_id',
+        'tax_type',
         'on_hand',
         'allocation',
     ];
+
+    protected $attributes = [
+        'tax_type' => \App\Support\TaxType::PPN,
+    ];
+
+    public function scopeTaxType($query, string $taxType)
+    {
+        return $query->where('tax_type', \App\Support\TaxType::assertValid($taxType));
+    }
 
     public function item()
     {

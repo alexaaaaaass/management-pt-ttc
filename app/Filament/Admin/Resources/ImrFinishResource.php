@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Resources;
 use App\Filament\Admin\Resources\ImrFinishResource\Pages;
 use App\Filament\Admin\Resources\ImrFinishResource\Schemas\ImrFinishForm;
 use App\Models\ImrFinish;
+use App\Support\TaxType;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
@@ -48,6 +49,12 @@ class ImrFinishResource extends Resource
                     ->label('Nomor SPK')
                     ->searchable(),
 
+                Tables\Columns\TextColumn::make('resolved_tax_type')
+                    ->label('Pajak')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => TaxType::label($state))
+                    ->color(fn (?string $state): string => TaxType::badgeColor($state)),
+
                 Tables\Columns\TextColumn::make('departemen.nama_departemen')
                     ->label('Departemen')
                     ->toggleable(),
@@ -75,6 +82,10 @@ class ImrFinishResource extends Resource
             ])
             ->defaultSort('created_at', 'desc')
             ->filters([
+                Tables\Filters\SelectFilter::make('tax_type')
+                    ->label('Status Pajak')
+                    ->options(TaxType::shortOptions()),
+
                 Tables\Filters\SelectFilter::make('status')
                     ->label('Status')
                     ->options([
@@ -98,6 +109,11 @@ class ImrFinishResource extends Resource
     public static function getRelations(): array
     {
         return [];
+    }
+
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return parent::getEloquentQuery()->with(['spk.salesOrder', 'departemen']);
     }
 
     public static function getPages(): array

@@ -3,7 +3,8 @@
 namespace App\Services\InternalReturn;
 
 use App\Models\InternalReturn;
-use App\Models\MaterialStock;
+use App\Services\Inventory\StockService;
+use App\Support\TaxType;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -16,10 +17,12 @@ class InternalReturnService
                 return;
             }
 
-            $return->loadMissing('items.imrItem.item');
+            $return->loadMissing(['imr.spk.salesOrder', 'items.imrItem.item']);
+            $taxType = $return->imr?->resolved_tax_type ?? TaxType::PPN;
+            $stockService = app(StockService::class);
 
             foreach ($return->items as $item) {
-                if ($item->qty_return <= 0) {
+                if ((float) $item->qty_return <= 0) {
                     continue;
                 }
 
@@ -30,25 +33,24 @@ class InternalReturnService
 
                 // Validasi: Qty return tidak boleh melebihi qty issued - qty returned
                 $available = $imrItem->qty_available_return;
-                if ($item->qty_return > $available) {
+                if ((float) $item->qty_return > $available) {
                     $namaItem = $imrItem->item?->nama_master_item ?? 'Material';
                     throw ValidationException::withMessages([
                         'qty_return' => "Qty return untuk {$namaItem} ({$item->qty_return}) melebihi kuantiti yang tersedia untuk direturn ({$available}).",
                     ]);
                 }
 
-                // Tambah qty_returned di IMR item
                 $imrItem->increment('qty_returned', $item->qty_return);
 
-                // Tambah stock kembali ke gudang (MaterialStock)
                 $itemId = $item->item_id ?: $imrItem->item_id;
                 if ($itemId) {
-                    $stock = MaterialStock::firstOrCreate(
-                        ['item_id' => $itemId],
-                        ['on_hand' => 0, 'allocation' => 0]
+                    $stockService->increaseStock(
+                        itemId: (int) $itemId,
+                        qty: (float) $item->qty_return,
+                        reference: $return,
+                        remarks: 'Retur Internal Produksi ' . ($return->no_return ?: ('#' . $return->id)) . ' [' . TaxType::label($taxType) . ']',
+                        taxType: $taxType
                     );
-
-                    $stock->increment('on_hand', $item->qty_return);
                 }
             }
 
@@ -65,10 +67,12 @@ class InternalReturnService
                 return;
             }
 
-            $return->loadMissing('items.imrItem');
+            $return->loadMissing(['imr.spk.salesOrder', 'items.imrItem']);
+            $taxType = $return->imr?->resolved_tax_type ?? TaxType::PPN;
+            $stockService = app(StockService::class);
 
             foreach ($return->items as $item) {
-                if ($item->qty_return <= 0) {
+                if ((float) $item->qty_return <= 0) {
                     continue;
                 }
 
@@ -79,12 +83,14 @@ class InternalReturnService
 
                 $itemId = $item->item_id ?: $imrItem?->item_id;
                 if ($itemId) {
-                    $stock = MaterialStock::firstOrCreate(
-                        ['item_id' => $itemId],
-                        ['on_hand' => 0, 'allocation' => 0]
+                    $stockService->decreaseStock(
+                        itemId: (int) $itemId,
+                        qty: (float) $item->qty_return,
+                        reference: $return,
+                        remarks: 'Batal Retur Internal Produksi ' . ($return->no_return ?: ('#' . $return->id)) . ' [' . TaxType::label($taxType) . ']',
+                        allowNegative: true,
+                        taxType: $taxType
                     );
-
-                    $stock->decrement('on_hand', $item->qty_return);
                 }
             }
 

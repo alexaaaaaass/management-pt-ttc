@@ -5,14 +5,16 @@ namespace App\Filament\Admin\Resources\AdminResource\Widgets;
 use App\Models\OperasionalPay;
 use App\Models\PoBillPay;
 use App\Models\TransKas;
+use App\Support\AppCache;
 use Filament\Widgets\ChartWidget;
-use Illuminate\Support\Facades\Schema;
 
 class PengeluaranChart extends ChartWidget
 {
     protected static ?string $heading = 'Grafik Arus Kas Keluar (Pengeluaran)';
 
     protected static ?int $sort = 6;
+
+    protected static ?string $pollingInterval = null;
 
     protected static bool $isLazy = true;
 
@@ -24,44 +26,56 @@ class PengeluaranChart extends ChartWidget
     protected function getData(): array
     {
         $currentYear = now()->year;
+
+        $data = AppCache::rememberWidget("chart_pengeluaran:{$currentYear}", function () use ($currentYear): array {
+            $start = "{$currentYear}-01-01";
+            $end = "{$currentYear}-12-31";
+
+            $poBills = [];
+            if (AppCache::hasTable('po_bill_pays')) {
+                $poBills = PoBillPay::query()
+                    ->selectRaw('MONTH(tanggal_pembayaran) as bulan, SUM(total_pembayaran) as total')
+                    ->whereBetween('tanggal_pembayaran', [$start, $end])
+                    ->groupByRaw('MONTH(tanggal_pembayaran)')
+                    ->pluck('total', 'bulan')
+                    ->all();
+            }
+
+            $operasionals = [];
+            if (AppCache::hasTable('operasional_pays')) {
+                $operasionals = OperasionalPay::query()
+                    ->approved()
+                    ->where('status', 'ACTIVE')
+                    ->selectRaw('MONTH(tanggal_transaksi) as bulan, SUM(nominal) as total')
+                    ->whereBetween('tanggal_transaksi', [$start, $end])
+                    ->groupByRaw('MONTH(tanggal_transaksi)')
+                    ->pluck('total', 'bulan')
+                    ->all();
+            }
+
+            $kasKeluars = [];
+            if (AppCache::hasTable('trans_kas')) {
+                $kasKeluars = TransKas::query()
+                    ->nonMirror()
+                    ->selectRaw('MONTH(tanggal_transaksi) as bulan, SUM(nominal) as total')
+                    ->where('tipe_transaksi', 'KAS_KELUAR')
+                    ->whereBetween('tanggal_transaksi', [$start, $end])
+                    ->groupByRaw('MONTH(tanggal_transaksi)')
+                    ->pluck('total', 'bulan')
+                    ->all();
+            }
+
+            $series = [];
+            for ($bulan = 1; $bulan <= 12; $bulan++) {
+                $series[] = (float) (($poBills[$bulan] ?? 0) + ($operasionals[$bulan] ?? 0) + ($kasKeluars[$bulan] ?? 0));
+            }
+
+            return $series;
+        });
+
         $labels = [];
-        $data = [];
-
-        $poBills = [];
-        if (Schema::hasTable('po_bill_pays')) {
-            $poBills = PoBillPay::query()
-                ->selectRaw('MONTH(tanggal_pembayaran) as bulan, SUM(total_pembayaran) as total')
-                ->whereYear('tanggal_pembayaran', $currentYear)
-                ->groupByRaw('MONTH(tanggal_pembayaran)')
-                ->pluck('total', 'bulan')
-                ->all();
-        }
-
-        $operasionals = [];
-        if (Schema::hasTable('operasional_pays')) {
-            $operasionals = OperasionalPay::query()
-                ->selectRaw('MONTH(tanggal_transaksi) as bulan, SUM(nominal) as total')
-                ->whereYear('tanggal_transaksi', $currentYear)
-                ->groupByRaw('MONTH(tanggal_transaksi)')
-                ->pluck('total', 'bulan')
-                ->all();
-        }
-
-        $kasKeluars = [];
-        if (Schema::hasTable('trans_kas')) {
-            $kasKeluars = TransKas::query()
-                ->nonMirror()
-                ->selectRaw('MONTH(tanggal_transaksi) as bulan, SUM(nominal) as total')
-                ->where('tipe_transaksi', 'KAS_KELUAR')
-                ->whereYear('tanggal_transaksi', $currentYear)
-                ->groupByRaw('MONTH(tanggal_transaksi)')
-                ->pluck('total', 'bulan')
-                ->all();
-        }
-
         for ($bulan = 1; $bulan <= 12; $bulan++) {
             $labels[] = date('M', mktime(0, 0, 0, $bulan, 1));
-            $data[] = (float) (($poBills[$bulan] ?? 0) + ($operasionals[$bulan] ?? 0) + ($kasKeluars[$bulan] ?? 0));
         }
 
         return [
@@ -89,15 +103,8 @@ class PengeluaranChart extends ChartWidget
     {
         return [
             'animation' => [
-                'duration' => 2000,
+                'duration' => 450,
                 'easing' => 'easeOutQuart',
-            ],
-            'animations' => [
-                'y' => [
-                    'easing' => 'easeOutQuart',
-                    'duration' => 2000,
-                    'from' => 0,
-                ],
             ],
             'elements' => [
                 'line' => [

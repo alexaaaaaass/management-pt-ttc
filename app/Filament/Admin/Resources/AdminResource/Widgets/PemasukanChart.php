@@ -4,14 +4,16 @@ namespace App\Filament\Admin\Resources\AdminResource\Widgets;
 
 use App\Models\InvPayment;
 use App\Models\TransKas;
+use App\Support\AppCache;
 use Filament\Widgets\ChartWidget;
-use Illuminate\Support\Facades\Schema;
 
 class PemasukanChart extends ChartWidget
 {
     protected static ?string $heading = 'Grafik Arus Kas Masuk (Pemasukan)';
 
     protected static ?int $sort = 5;
+
+    protected static ?string $pollingInterval = null;
 
     protected static bool $isLazy = true;
 
@@ -23,34 +25,44 @@ class PemasukanChart extends ChartWidget
     protected function getData(): array
     {
         $currentYear = now()->year;
+
+        $data = AppCache::rememberWidget("chart_pemasukan:{$currentYear}", function () use ($currentYear): array {
+            $start = "{$currentYear}-01-01";
+            $end = "{$currentYear}-12-31";
+
+            $invPayments = [];
+            if (AppCache::hasTable('inv_payments')) {
+                $invPayments = InvPayment::query()
+                    ->selectRaw('MONTH(tanggal_bayar) as bulan, SUM(nominal_bayar) as total')
+                    ->whereBetween('tanggal_bayar', [$start, $end])
+                    ->groupByRaw('MONTH(tanggal_bayar)')
+                    ->pluck('total', 'bulan')
+                    ->all();
+            }
+
+            $kasMasuks = [];
+            if (AppCache::hasTable('trans_kas')) {
+                $kasMasuks = TransKas::query()
+                    ->nonMirror()
+                    ->selectRaw('MONTH(tanggal_transaksi) as bulan, SUM(nominal) as total')
+                    ->where('tipe_transaksi', 'KAS_MASUK')
+                    ->whereBetween('tanggal_transaksi', [$start, $end])
+                    ->groupByRaw('MONTH(tanggal_transaksi)')
+                    ->pluck('total', 'bulan')
+                    ->all();
+            }
+
+            $series = [];
+            for ($bulan = 1; $bulan <= 12; $bulan++) {
+                $series[] = (float) (($invPayments[$bulan] ?? 0) + ($kasMasuks[$bulan] ?? 0));
+            }
+
+            return $series;
+        });
+
         $labels = [];
-        $data = [];
-
-        $invPayments = [];
-        if (Schema::hasTable('inv_payments')) {
-            $invPayments = InvPayment::query()
-                ->selectRaw('MONTH(tanggal_bayar) as bulan, SUM(nominal_bayar) as total')
-                ->whereYear('tanggal_bayar', $currentYear)
-                ->groupByRaw('MONTH(tanggal_bayar)')
-                ->pluck('total', 'bulan')
-                ->all();
-        }
-
-        $kasMasuks = [];
-        if (Schema::hasTable('trans_kas')) {
-            $kasMasuks = TransKas::query()
-                ->nonMirror()
-                ->selectRaw('MONTH(tanggal_transaksi) as bulan, SUM(nominal) as total')
-                ->where('tipe_transaksi', 'KAS_MASUK')
-                ->whereYear('tanggal_transaksi', $currentYear)
-                ->groupByRaw('MONTH(tanggal_transaksi)')
-                ->pluck('total', 'bulan')
-                ->all();
-        }
-
         for ($bulan = 1; $bulan <= 12; $bulan++) {
             $labels[] = date('M', mktime(0, 0, 0, $bulan, 1));
-            $data[] = (float) (($invPayments[$bulan] ?? 0) + ($kasMasuks[$bulan] ?? 0));
         }
 
         return [
@@ -78,15 +90,8 @@ class PemasukanChart extends ChartWidget
     {
         return [
             'animation' => [
-                'duration' => 2000,
+                'duration' => 450,
                 'easing' => 'easeOutQuart',
-            ],
-            'animations' => [
-                'y' => [
-                    'easing' => 'easeOutQuart',
-                    'duration' => 2000,
-                    'from' => 0,
-                ],
             ],
             'elements' => [
                 'line' => [

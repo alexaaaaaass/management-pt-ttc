@@ -15,6 +15,7 @@ use App\Services\Finance\PoBillingService;
 use App\Support\AppCache;
 use App\Support\Filament\FinanceBulkActions;
 use App\Support\MoneyHelper;
+use App\Support\TaxType;
 use Filament\Forms;
 use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Components\DatePicker;
@@ -98,7 +99,8 @@ class PoBillingResource extends Resource
             ];
         }
 
-        $ppnRate = $get ? (float) ($get('ppn_rate') ?? 0) : 0.0;
+        $defaultSubcountPpn = TaxType::defaultPpnRate($subcountIn->resolved_tax_type);
+        $ppnRate = $defaultSubcountPpn;
         $pph23Rate = $get ? (float) ($get('pph23_rate') ?? 2) : 2.0;
         $ongkir = $get ? (float) (MoneyHelper::clean($get('ongkir')) ?? 0) : 0.0;
         $dp = $get ? (float) (MoneyHelper::clean($get('dp')) ?? 0) : 0.0;
@@ -114,6 +116,7 @@ class PoBillingResource extends Resource
         $set('supplier_id', $subcountIn->resolved_supplier?->id);
         $set('supplier_name_display', $subcountIn->resolved_supplier?->nama_supplier ?? '-');
         $set('items', $keyedItems);
+        $set('ppn_rate', (string) ((int) $ppnRate));
         $set('total_barang', MoneyHelper::format($totalDpp, 2) ?? '0');
         $set('ppn', MoneyHelper::format($ppn, 2) ?? '0');
         $set('pph23', MoneyHelper::format($pph23, 2) ?? '0');
@@ -267,10 +270,11 @@ class PoBillingResource extends Resource
                                                     $supplierName = $item->purchaseOrder?->supplier?->nama_supplier ?? 'Tanpa Supplier';
                                                     $poNo = $item->purchaseOrder?->no_po ?? '-';
                                                     $prNo = $item->purchaseOrder?->purchaseRequest?->nomor_pr;
+                                                    $taxLabel = TaxType::label($item->resolved_tax_type);
                                                     $ref = $prNo ? "PO: {$poNo} | PR: {$prNo}" : "PO: {$poNo}";
 
                                                     return [
-                                                        $item->id => "{$item->no_penerimaan} — {$supplierName} ({$ref})",
+                                                        $item->id => "{$item->no_penerimaan} [{$taxLabel}] — {$supplierName} ({$ref})",
                                                     ];
                                                 });
                                         })
@@ -318,9 +322,11 @@ class PoBillingResource extends Resource
                                                 ];
                                             }
 
-                                            $ppnRate = $lpb->purchaseOrder && $lpb->purchaseOrder->ppn !== null
-                                                ? (float) $lpb->purchaseOrder->ppn
-                                                : 11.0;
+                                            $ppnRate = $lpb->resolved_tax_type === TaxType::NON_PPN
+                                                ? 0.0
+                                                : ($lpb->purchaseOrder && $lpb->purchaseOrder->ppn !== null
+                                                    ? (float) $lpb->purchaseOrder->ppn
+                                                    : 11.0);
                                             $ppn = round($totalBarang * ($ppnRate / 100), 2);
                                             $ongkir = (float) ($lpb->purchaseOrder?->ongkir ?? 0);
                                             $dp = (float) ($lpb->purchaseOrder?->dp ?? 0);
@@ -361,9 +367,10 @@ class PoBillingResource extends Resource
                                                     $out = $in->resolved_subcount_out;
                                                     $proses = $out?->jenis_proses ? " · {$out->jenis_proses_label}" : '';
                                                     $qty = number_format((float) $in->items->sum('qty_diterima'), 0, ',', '.');
+                                                    $taxLabel = TaxType::label($in->resolved_tax_type);
 
                                                     return [
-                                                        $in->id => "{$in->no_subcount} — {$vendor}{$proses} (Qty: {$qty})",
+                                                        $in->id => "{$in->no_subcount} [{$taxLabel}] — {$vendor}{$proses} (Qty: {$qty})",
                                                     ];
                                                 });
                                         })

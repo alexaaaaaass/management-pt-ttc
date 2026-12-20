@@ -12,6 +12,7 @@ class PracetakMaterialMovement extends Model
 
     protected $fillable = [
         'master_material_plate_id',
+        'tax_type',
         'tanggal',
         'nomor_transaksi',
         'jenis_transaksi',

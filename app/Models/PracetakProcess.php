@@ -13,6 +13,7 @@ class PracetakProcess extends Model
 
     protected $fillable = [
         'spk_id',
+        'tax_type',
         'approval_form_id',
         'order_confirmation_id',
         'finish_good_item_id',
@@ -81,6 +82,41 @@ class PracetakProcess extends Model
     public function spk(): BelongsTo
     {
         return $this->belongsTo(MasterSpk::class, 'spk_id');
+    }
+
+    public function getResolvedTaxTypeAttribute(): string
+    {
+        if ($this->spk_id && $this->spk) {
+            return $this->spk->resolved_tax_type;
+        }
+        if ($this->order_confirmation_id && $this->orderConfirmation) {
+            return \App\Support\TaxType::normalize($this->orderConfirmation->tax_type);
+        }
+
+        return \App\Support\TaxType::normalize($this->attributes['tax_type'] ?? null);
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $model): void {
+            if ($model->spk_id) {
+                $spk = MasterSpk::with('salesOrder')->find($model->spk_id);
+                if ($spk) {
+                    $model->tax_type = $spk->resolved_tax_type;
+
+                    return;
+                }
+            }
+            if ($model->order_confirmation_id) {
+                $ocTax = OrderConfirmation::where('id', $model->order_confirmation_id)->value('tax_type');
+                if ($ocTax) {
+                    $model->tax_type = \App\Support\TaxType::normalize($ocTax);
+
+                    return;
+                }
+            }
+            $model->tax_type = \App\Support\TaxType::normalize($model->tax_type);
+        });
     }
 
     public function approvalForm(): BelongsTo

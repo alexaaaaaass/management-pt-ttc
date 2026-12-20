@@ -11,6 +11,7 @@ use App\Models\FinishGoodItem;
 use App\Models\OrderConfirmation;
 use App\Services\Costing\FlexoHppCalculatorService;
 use App\Services\Marketing\MarketingWorkflowService;
+use App\Support\TaxType;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
@@ -102,6 +103,7 @@ class OrderConfirmationResource extends Resource
                                         $af = ApprovalForm::with(['customer', 'items.finishGoodItem'])->find($state);
                                         if ($af) {
                                             $set('customer_id', $af->customer_id);
+                                            $set('tax_type', TaxType::normalize($af->customer?->default_tax_type));
                                             $set('order_id', $af->order_id);
                                             $set('lead_time', $af->lead_time ?: '21 Hari Kerja');
                                             if (!$get('doc_no') && $af->customer) {
@@ -185,6 +187,7 @@ class OrderConfirmationResource extends Resource
                                         if (!$state) return;
                                         $cust = Customer::find($state);
                                         if ($cust) {
+                                            $set('tax_type', TaxType::normalize($cust->default_tax_type));
                                             if (!$get('doc_no')) {
                                                 $set('doc_no', OrderConfirmation::generateDocNo($cust));
                                             }
@@ -221,7 +224,15 @@ class OrderConfirmationResource extends Resource
                                     ->required(),
                             ]),
 
-                            Forms\Components\Grid::make(2)->schema([
+                            Forms\Components\Grid::make(3)->schema([
+                                Forms\Components\Select::make('tax_type')
+                                    ->label('Status Pajak (PPN / Non-PPN)')
+                                    ->options(TaxType::options())
+                                    ->default(TaxType::PPN)
+                                    ->native(false)
+                                    ->required()
+                                    ->helperText('Diwariskan otomatis ke Sales Order, SPK, stok produksi, & Invoice.'),
+
                                 Forms\Components\Select::make('status')
                                     ->label('Status Order')
                                     ->options([
@@ -951,6 +962,12 @@ class OrderConfirmationResource extends Resource
                     ->label('Customer')
                     ->searchable(),
 
+                Tables\Columns\TextColumn::make('tax_type')
+                    ->label('Pajak')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => TaxType::label($state))
+                    ->color(fn (?string $state): string => TaxType::badgeColor($state)),
+
                 Tables\Columns\TextColumn::make('tanggal')
                     ->label('Tanggal')
                     ->date('d/m/Y')
@@ -994,6 +1011,10 @@ class OrderConfirmationResource extends Resource
                 Tables\Filters\SelectFilter::make('customer_id')
                     ->label('Customer')
                     ->relationship('customer', 'nama_customer'),
+
+                Tables\Filters\SelectFilter::make('tax_type')
+                    ->label('Status Pajak')
+                    ->options(TaxType::shortOptions()),
 
                 Tables\Filters\SelectFilter::make('status')
                     ->options([

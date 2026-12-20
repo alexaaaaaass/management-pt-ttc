@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\IMRPrintingResource\Tables;
 
+use App\Support\TaxType;
 use Filament\Tables;
 
 class Columns
@@ -24,6 +25,12 @@ class Columns
                 ->label('No SPK')
                 ->searchable()
                 ->sortable(),
+
+            Tables\Columns\TextColumn::make('resolved_tax_type')
+                ->label('Pajak')
+                ->badge()
+                ->formatStateUsing(fn (?string $state): string => TaxType::label($state))
+                ->color(fn (?string $state): string => TaxType::badgeColor($state)),
 
             Tables\Columns\TextColumn::make('departemen.nama_departemen')
                 ->label('Departemen')

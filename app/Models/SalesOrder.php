@@ -41,10 +41,24 @@ class SalesOrder extends Model
     'catatan',
     'catatan_colour_range',
     'order_type',
+    'tax_type',
     'fulfillment_type',
     'qty_from_stock',
     'qty_to_produce',
 ];
+
+    public function getResolvedTaxTypeAttribute(): string
+    {
+        if (! empty($this->attributes['tax_type'])) {
+            return \App\Support\TaxType::normalize($this->attributes['tax_type']);
+        }
+
+        if ($this->order_confirmation_id) {
+            return \App\Support\TaxType::normalize($this->orderConfirmation?->tax_type);
+        }
+
+        return \App\Support\TaxType::normalize($this->customer?->default_tax_type);
+    }
 
     public function orderConfirmation()
     {
@@ -259,10 +273,14 @@ public function getOutstandingQtyAttribute(): float
 
 public function getCurrentStockAttribute()
 {
+    $taxType = $this->resolved_tax_type;
+
     if ($this->mode == 'SPK') {
 
-        if ($this->itemable_id && \Illuminate\Support\Facades\Schema::hasTable('finish_good_stocks')) {
-            $fgStock = FinishGoodStock::where('finish_good_item_id', $this->itemable_id)->first();
+        if ($this->itemable_id && \App\Support\AppCache::hasTable('finish_good_stocks')) {
+            $fgStock = FinishGoodStock::where('finish_good_item_id', $this->itemable_id)
+                ->where('tax_type', $taxType)
+                ->first();
             if ($fgStock) {
                 return (float) $fgStock->on_hand;
             }
@@ -292,7 +310,7 @@ public function getCurrentStockAttribute()
         MaterialStock::where(
             'item_id',
             $item->master_item_id
-        )->first()
+        )->where('tax_type', $taxType)->first()
 
     )->on_hand ?? 0;
 }

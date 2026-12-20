@@ -14,14 +14,33 @@ class ImrFinish extends Model
     protected $fillable = [
         'no_imr',
         'spk_id',
+        'tax_type',
         'departemen_id',
         'tanggal_request',
         'status',
         'catatan',
     ];
 
+    public function getResolvedTaxTypeAttribute(): string
+    {
+        if ($this->spk_id) {
+            return $this->spk?->resolved_tax_type ?? \App\Support\TaxType::normalize($this->attributes['tax_type'] ?? null);
+        }
+
+        return \App\Support\TaxType::normalize($this->attributes['tax_type'] ?? null);
+    }
+
     protected static function booted(): void
     {
+        static::creating(function (self $model) {
+            if ($model->spk_id) {
+                $spk = MasterSpk::with('salesOrder')->find($model->spk_id);
+                $model->tax_type = $spk?->resolved_tax_type ?? \App\Support\TaxType::normalize($model->tax_type);
+            } else {
+                $model->tax_type = \App\Support\TaxType::normalize($model->tax_type);
+            }
+        });
+
         static::created(function (self $model) {
             if (empty($model->no_imr)) {
                 $model->updateQuietly([

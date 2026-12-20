@@ -6,6 +6,7 @@ use App\Filament\Admin\Resources\IMRPrintingResource\Tables\ApproveAction;
 use App\Filament\Admin\Resources\IMRPrintingResource\Tables\RejectAction;
 use App\Models\IMRPrinting;
 use App\Models\MaterialStock;
+use App\Support\TaxType;
 use Filament\Forms;
 use Filament\Tables;
 use Filament\Tables\Actions\ActionGroup;
@@ -40,6 +41,12 @@ class IMRDieMakingTable
                         ?? ($record->spk?->salesOrder?->product_name ?? '-'))
                     ->searchable()
                     ->sortable(),
+
+                Tables\Columns\TextColumn::make('resolved_tax_type')
+                    ->label('Pajak')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => TaxType::label($state))
+                    ->color(fn (?string $state): string => TaxType::badgeColor($state)),
 
                 Tables\Columns\TextColumn::make('departemen.nama_departemen')
                     ->label('Departemen')
@@ -104,6 +111,10 @@ class IMRDieMakingTable
                         'Closed'         => 'Closed',
                     ]),
 
+                Tables\Filters\SelectFilter::make('tax_type')
+                    ->label('Status Pajak')
+                    ->options(TaxType::shortOptions()),
+
                 Tables\Filters\SelectFilter::make('spk_id')
                     ->label('No SPK')
                     ->relationship('spk', 'no_spk')
@@ -150,11 +161,13 @@ class IMRDieMakingTable
                             $newStatus = $data['status'];
                             if ($newStatus === 'Pending') {
                                 DB::transaction(function () use ($record) {
-                                    $record->loadMissing('items');
+                                    $record->loadMissing(['spk.salesOrder', 'items']);
+                                    $taxType = $record->resolved_tax_type;
                                     foreach ($record->items as $item) {
                                         $prevApproved = (float) $item->qty_approved;
                                         if ($prevApproved > 0) {
                                             $stock = MaterialStock::where('item_id', $item->item_id)
+                                                ->where('tax_type', $taxType)
                                                 ->lockForUpdate()
                                                 ->first();
                                             if ($stock) {

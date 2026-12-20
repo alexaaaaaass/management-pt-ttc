@@ -3,12 +3,14 @@
 namespace App\Filament\Admin\Widgets;
 
 use App\Models\PracetakProcess;
+use App\Support\AppCache;
 use Filament\Widgets\ChartWidget;
-use Illuminate\Support\Facades\Schema;
 
 class PracetakStageChart extends ChartWidget
 {
     protected static ?string $heading = 'Proses per Tahap';
+
+    protected static ?string $pollingInterval = null;
 
     protected static bool $isLazy = true;
 
@@ -21,30 +23,34 @@ class PracetakStageChart extends ChartWidget
 
     protected function getData(): array
     {
-        $counts = [
-            'design'      => 0,
-            'prove_print' => 0,
-            'plat_making' => 0,
-            'selesai'     => 0,
-            'handed_over' => 0,
-        ];
+        $counts = AppCache::rememberWidget('chart_pracetak_stage', function (): array {
+            $result = [
+                'design'      => 0,
+                'prove_print' => 0,
+                'plat_making' => 0,
+                'selesai'     => 0,
+                'handed_over' => 0,
+            ];
 
-        try {
-            if (Schema::hasTable('pracetak_processes')) {
-                $rows = PracetakProcess::query()
-                    ->selectRaw('status, COUNT(*) as total')
-                    ->groupBy('status')
-                    ->pluck('total', 'status');
+            try {
+                if (AppCache::hasTable('pracetak_processes')) {
+                    $rows = PracetakProcess::query()
+                        ->selectRaw('status, COUNT(*) as total')
+                        ->groupBy('status')
+                        ->pluck('total', 'status');
 
-                foreach ($rows as $status => $total) {
-                    $key = $status === 'trial_design' ? 'design' : (string) $status;
-                    if (array_key_exists($key, $counts)) {
-                        $counts[$key] += (int) $total;
+                    foreach ($rows as $status => $total) {
+                        $key = $status === 'trial_design' ? 'design' : (string) $status;
+                        if (array_key_exists($key, $result)) {
+                            $result[$key] += (int) $total;
+                        }
                     }
                 }
+            } catch (\Throwable $e) {
             }
-        } catch (\Throwable $e) {
-        }
+
+            return $result;
+        });
 
         return [
             'datasets' => [

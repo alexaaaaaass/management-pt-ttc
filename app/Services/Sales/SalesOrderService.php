@@ -10,6 +10,7 @@ use App\Models\SalesOrder;
 use App\Models\SalesOrderItem;
 use App\Services\Inventory\StockService;
 use App\Services\Marketing\MarketingWorkflowService;
+use App\Support\TaxType;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -37,9 +38,10 @@ class SalesOrderService
 
         $qty = (float) ($targetItem?->qty ?? 0);
         $hargaPcs = (float) ($targetItem?->harga ?? 0);
+        $taxType = TaxType::normalize($oc->tax_type ?? $oc->customer?->default_tax_type);
 
         $freeBuffer = $fg
-            ? app(\App\Services\Inventory\FinishGoodStockService::class)->getFreeBufferStock((int) $fg->id)
+            ? app(\App\Services\Inventory\FinishGoodStockService::class)->getFreeBufferStock((int) $fg->id, $taxType)
             : 0.0;
 
         $fulfillmentType = 'PRODUCTION';
@@ -65,6 +67,7 @@ class SalesOrderService
         return [
             'order_confirmation_id'      => $oc->id,
             'order_confirmation_item_id' => $targetItem?->id,
+            'tax_type'                   => $taxType,
             'order_type'                 => 'SPK',
             'fulfillment_type'           => $fulfillmentType,
             'qty_from_stock'             => $qtyFromStock,
@@ -188,11 +191,11 @@ class SalesOrderService
     }
 
     /**
-     * Pengecekan ketersediaan bahan baku BOM untuk item Finish Good tertentu.
+     * Pengecekan ketersediaan bahan baku BOM untuk item Finish Good tertentu sesuai tax_type (PPN / Non-PPN).
      */
-    public function checkBomShortages(int $finishGoodItemId, float $orderQty): array
+    public function checkBomShortages(int $finishGoodItemId, float $orderQty, ?string $taxType = null): array
     {
-        return $this->stockService->checkBomShortages($finishGoodItemId, $orderQty);
+        return $this->stockService->checkBomShortages($finishGoodItemId, $orderQty, TaxType::normalize($taxType));
     }
 
     /**
@@ -234,6 +237,7 @@ class SalesOrderService
     {
         return DB::transaction(function () use ($data, $materialItems) {
             $orderType = $data['order_type'] ?? 'SPK';
+            $data['tax_type'] = $this->resolveTaxTypeFromData($data);
 
             if ($orderType === 'SPK') {
                 $data = $this->prepareAndReserveSpkData($data);
@@ -286,6 +290,7 @@ class SalesOrderService
     {
         return DB::transaction(function () use ($salesOrder, $data, $materialItems) {
             $orderType = $data['order_type'] ?? $salesOrder->order_type ?? 'SPK';
+            $data['tax_type'] = $this->resolveTaxTypeFromData($data, $salesOrder);
 
             if ($orderType === 'SPK') {
                 $data['itemable_id'] = (int) ($data['itemable_id'] ?? $salesOrder->itemable_id);
@@ -302,7 +307,8 @@ class SalesOrderService
                     if ($oldReserved > 0) {
                         app(\App\Services\Inventory\FinishGoodStockService::class)->releaseReservedStock(
                             (int) $salesOrder->itemable_id,
-                            $oldReserved
+                            $oldReserved,
+                            $salesOrder->resolved_tax_type
                         );
                     }
                 }
@@ -347,6 +353,9 @@ class SalesOrderService
         $finishGoodId = (int) ($data['itemable_id'] ?? 0);
         $qty = (float) ($data['qty'] ?? 0);
         $fulfillmentType = $data['fulfillment_type'] ?? 'PRODUCTION';
+        $taxType = $this->resolveTaxTypeFromData($data, $existing);
+        $data['tax_type'] = $taxType;
+        $taxLabel = TaxType::label($taxType);
 
         if (! $finishGoodId) {
             throw ValidationException::withMessages([
@@ -368,17 +377,21 @@ class SalesOrderService
             $alreadyShipped = (float) $existing->suratJalans()->sum('qty_pengiriman');
             $oldUnshippedReserved = max(0.0, (float) ($existing->qty_from_stock ?? 0) - $alreadyShipped);
             if ($oldUnshippedReserved > 0) {
-                $fgStockService->releaseReservedStock((int) $existing->itemable_id, $oldUnshippedReserved);
+                $fgStockService->releaseReservedStock(
+                    (int) $existing->itemable_id,
+                    $oldUnshippedReserved,
+                    $existing->resolved_tax_type
+                );
             }
         }
 
-        $freeBuffer = $fgStockService->getFreeBufferStock($finishGoodId);
+        $freeBuffer = $fgStockService->getFreeBufferStock($finishGoodId, $taxType);
 
         if ($fulfillmentType === 'FROM_STOCK') {
             $needExtraReserve = max(0.0, $qty - $alreadyShipped);
             if ($freeBuffer < $needExtraReserve) {
                 throw ValidationException::withMessages([
-                    'fulfillment_type' => "Buffer stock bebas di gudang hanya tersedia " . number_format($freeBuffer, 0, ',', '.') . " pcs, tidak mencukupi untuk memenuhi {$qty} pcs secara penuh.",
+                    'fulfillment_type' => "Buffer stock bebas [{$taxLabel}] di gudang hanya tersedia " . number_format($freeBuffer, 0, ',', '.') . " pcs, tidak mencukupi untuk memenuhi {$qty} pcs secara penuh.",
                 ]);
             }
             $qtyFromStock = $qty;
@@ -388,7 +401,7 @@ class SalesOrderService
             $needExtraReserve = max(0.0, $qtyFromStock - $alreadyShipped);
             if ($needExtraReserve > $freeBuffer) {
                 throw ValidationException::withMessages([
-                    'qty_from_stock' => "Alokasi dari gudang ({$qtyFromStock}) melebihi Buffer Stock bebas tersedia ({$freeBuffer}).",
+                    'qty_from_stock' => "Alokasi dari gudang ({$qtyFromStock}) melebihi Buffer Stock bebas [{$taxLabel}] tersedia ({$freeBuffer}).",
                 ]);
             }
             $qtyToProduce = max(0.0, $qty - $qtyFromStock);
@@ -402,13 +415,13 @@ class SalesOrderService
         $data['qty_from_stock'] = $qtyFromStock;
         $data['qty_to_produce'] = $qtyToProduce;
 
-        // Validasi kekurangan bahan BOM hanya untuk porsi yang memang perlu diproduksi
+        // Validasi kekurangan bahan BOM hanya untuk porsi yang memang perlu diproduksi (sesuai keranjang PPN / Non-PPN)
         if ($qtyToProduce > 0) {
-            $shortages = $this->checkBomShortages($finishGoodId, $qtyToProduce);
+            $shortages = $this->checkBomShortages($finishGoodId, $qtyToProduce, $taxType);
             if (! empty($shortages)) {
                 $first = $shortages[0];
                 throw ValidationException::withMessages([
-                    'qty' => "Stock tidak cukup untuk material: {$first['nama_material']} | Butuh: {$first['kebutuhan']} | Sisa: {$first['tersedia']}",
+                    'qty' => "Stock [{$taxLabel}] tidak cukup untuk material: {$first['nama_material']} | Butuh: {$first['kebutuhan']} | Sisa: {$first['tersedia']}",
                 ]);
             }
         }
@@ -416,13 +429,46 @@ class SalesOrderService
         // Kunci buffer stock yang belum terkirim di gudang jika mengambil dari stok jadi
         $toReserve = max(0.0, $qtyFromStock - $alreadyShipped);
         if ($toReserve > 0) {
-            $fgStockService->reserveStock($finishGoodId, $toReserve);
+            $fgStockService->reserveStock($finishGoodId, $toReserve, $taxType);
         }
 
         $data['itemable_type'] = FinishGoodItem::class;
         $data['itemable_id'] = $finishGoodId;
 
         return $data;
+    }
+
+    /**
+     * Resolusi tax_type Sales Order: utamakan dari Order Confirmation terkait (Opsi 4A),
+     * lalu input eksplisit, lalu default_tax_type Customer.
+     */
+    protected function resolveTaxTypeFromData(array $data, ?SalesOrder $existing = null): string
+    {
+        $ocId = $data['order_confirmation_id'] ?? $existing?->order_confirmation_id;
+        if ($ocId) {
+            $ocTax = OrderConfirmation::whereKey($ocId)->value('tax_type');
+            if ($ocTax) {
+                return TaxType::normalize($ocTax);
+            }
+        }
+
+        if (! empty($data['tax_type'])) {
+            return TaxType::normalize($data['tax_type']);
+        }
+
+        if ($existing?->tax_type) {
+            return TaxType::normalize($existing->tax_type);
+        }
+
+        $custId = $data['customer_id'] ?? $existing?->customer_id;
+        if ($custId) {
+            $custTax = \App\Models\Customer::whereKey($custId)->value('default_tax_type');
+            if ($custTax) {
+                return TaxType::normalize($custTax);
+            }
+        }
+
+        return TaxType::PPN;
     }
 
     /**

@@ -16,6 +16,7 @@ class IMRPrinting extends Model
         'no_imr',
         'stasiun',
         'spk_id',
+        'tax_type',
         'pracetak_process_id',
         'plate_archive_id',
         'departemen_id',
@@ -40,8 +41,26 @@ class IMRPrinting extends Model
         'plate_issued_at'     => 'datetime',
     ];
 
+    public function getResolvedTaxTypeAttribute(): string
+    {
+        if ($this->spk_id) {
+            return $this->spk?->resolved_tax_type ?? \App\Support\TaxType::normalize($this->attributes['tax_type'] ?? null);
+        }
+
+        return \App\Support\TaxType::normalize($this->attributes['tax_type'] ?? null);
+    }
+
     protected static function booted(): void
     {
+        static::creating(function (self $model) {
+            if ($model->spk_id) {
+                $spk = MasterSpk::with('salesOrder')->find($model->spk_id);
+                $model->tax_type = $spk?->resolved_tax_type ?? \App\Support\TaxType::normalize($model->tax_type);
+            } else {
+                $model->tax_type = \App\Support\TaxType::normalize($model->tax_type);
+            }
+        });
+
         static::created(function (self $model) {
             if (empty($model->no_imr)) {
                 $prefix = $model->stasiun === self::STASIUN_DIEMAKING ? 'IMRD-' : 'IMR-';

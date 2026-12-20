@@ -9,14 +9,16 @@ use App\Models\PoBillPay;
 use App\Models\SalesOrder;
 use App\Models\TransKas;
 use App\Models\TransKasBank;
+use App\Support\AppCache;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 class StatsOverview extends BaseWidget
 {
     protected static ?int $sort = 1;
+
+    protected static ?string $pollingInterval = null;
 
     protected static bool $isLazy = true;
 
@@ -29,10 +31,19 @@ class StatsOverview extends BaseWidget
 
     protected function getStats(): array
     {
-        $kasBank = $this->calculateKasBank();
-        $penjualan = $this->calculatePenjualanBulanIni();
-        $piutang = $this->calculatePiutang();
-        $hutang = $this->calculateHutang();
+        $cached = AppCache::rememberWidget('stats_overview', function (): array {
+            return [
+                'kasBank'   => $this->calculateKasBank(),
+                'penjualan' => $this->calculatePenjualanBulanIni(),
+                'piutang'   => $this->calculatePiutang(),
+                'hutang'    => $this->calculateHutang(),
+            ];
+        });
+
+        $kasBank = $cached['kasBank'];
+        $penjualan = $cached['penjualan'];
+        $piutang = $cached['piutang'];
+        $hutang = $cached['hutang'];
 
         return [
             Stat::make('Kas & Bank', 'Rp ' . number_format($kasBank, 0, ',', '.'))
@@ -66,8 +77,9 @@ class StatsOverview extends BaseWidget
     private function calculateKasBank(): float
     {
         try {
-            if (Schema::hasTable('master_coas')) {
+            if (AppCache::hasTable('master_coas')) {
                 $cashCoaIds = MasterCOA::query()
+                    ->where('status', 'aktif')
                     ->where('kode_akun', 'like', '1%')
                     ->where(function ($q) {
                         $q->where('kode_akun', 'like', '101.00%')
@@ -77,14 +89,13 @@ class StatsOverview extends BaseWidget
                             ->orWhere('account_class', 'like', '%Cash%')
                             ->orWhere('account_class', 'like', '%Bank%');
                     })
-                    ->where('status', 'aktif')
                     ->pluck('id');
 
                 if ($cashCoaIds->isNotEmpty()) {
                     $opening = (float) MasterCOA::whereIn('id', $cashCoaIds)
                         ->sum(DB::raw('COALESCE(saldo_debit, 0) - COALESCE(saldo_kredit, 0)'));
 
-                    $movements = Schema::hasTable('coa_movements')
+                    $movements = AppCache::hasTable('coa_movements')
                         ? (float) DB::table('coa_movements')
                             ->whereIn('coa_id', $cashCoaIds)
                             ->sum(DB::raw('COALESCE(debit, 0) - COALESCE(kredit, 0)'))
@@ -98,16 +109,18 @@ class StatsOverview extends BaseWidget
             }
 
             $totalKas = 0;
-            if (Schema::hasTable('trans_kas')) {
-                $kasMasuk = (float) TransKas::nonMirror()->where('tipe_transaksi', 'KAS_MASUK')->sum('nominal');
-                $kasKeluar = (float) TransKas::nonMirror()->where('tipe_transaksi', 'KAS_KELUAR')->sum('nominal');
-                $totalKas += ($kasMasuk - $kasKeluar);
+            if (AppCache::hasTable('trans_kas')) {
+                $kasRow = TransKas::nonMirror()
+                    ->selectRaw("COALESCE(SUM(CASE WHEN tipe_transaksi = 'KAS_MASUK' THEN nominal ELSE 0 END), 0) - COALESCE(SUM(CASE WHEN tipe_transaksi = 'KAS_KELUAR' THEN nominal ELSE 0 END), 0) as net")
+                    ->value('net');
+                $totalKas += (float) ($kasRow ?? 0);
             }
 
-            if (Schema::hasTable('trans_kas_banks')) {
-                $bankMasuk = (float) TransKasBank::nonMirror()->where('tipe_transaksi', 'BANK_MASUK')->sum('nominal');
-                $bankKeluar = (float) TransKasBank::nonMirror()->where('tipe_transaksi', 'BANK_KELUAR')->sum('nominal');
-                $totalKas += ($bankMasuk - $bankKeluar);
+            if (AppCache::hasTable('trans_kas_banks')) {
+                $bankRow = TransKasBank::nonMirror()
+                    ->selectRaw("COALESCE(SUM(CASE WHEN tipe_transaksi = 'BANK_MASUK' THEN nominal ELSE 0 END), 0) - COALESCE(SUM(CASE WHEN tipe_transaksi = 'BANK_KELUAR' THEN nominal ELSE 0 END), 0) as net")
+                    ->value('net');
+                $totalKas += (float) ($bankRow ?? 0);
             }
 
             return (float) max(0, $totalKas);
@@ -119,34 +132,35 @@ class StatsOverview extends BaseWidget
     private function calculatePenjualanBulanIni(): array
     {
         try {
-            if (! Schema::hasTable('invoices')) {
+            if (! AppCache::hasTable('invoices')) {
                 return ['nominal' => 0, 'count' => 0, 'label_extra' => ''];
             }
 
-            $now = now();
-            $nominal = (float) Invoice::query()
-                ->whereMonth('tanggal_invoice', $now->month)
-                ->whereYear('tanggal_invoice', $now->year)
-                ->sum('grand_total');
+            $start = now()->startOfMonth()->toDateString();
+            $end = now()->endOfMonth()->toDateString();
 
-            $count = Invoice::query()
-                ->whereMonth('tanggal_invoice', $now->month)
-                ->whereYear('tanggal_invoice', $now->year)
-                ->count();
+            $row = DB::table('invoices')
+                ->whereBetween('tanggal_invoice', [$start, $end])
+                ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(grand_total), 0) as nominal')
+                ->first();
+
+            $count = (int) ($row->cnt ?? 0);
+            $nominal = (float) ($row->nominal ?? 0);
 
             if ($count === 0) {
-                $nominal = (float) Invoice::sum('grand_total');
-                $count = Invoice::count();
+                $allRow = DB::table('invoices')
+                    ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(grand_total), 0) as nominal')
+                    ->first();
                 return [
-                    'nominal' => $nominal,
-                    'count' => $count,
+                    'nominal'     => (float) ($allRow->nominal ?? 0),
+                    'count'       => (int) ($allRow->cnt ?? 0),
                     'label_extra' => '(Akumulasi)',
                 ];
             }
 
             return [
-                'nominal' => $nominal,
-                'count' => $count,
+                'nominal'     => $nominal,
+                'count'       => $count,
                 'label_extra' => '',
             ];
         } catch (\Throwable $e) {
@@ -157,36 +171,25 @@ class StatsOverview extends BaseWidget
     private function calculatePiutang(): array
     {
         try {
-            if (! Schema::hasTable('invoices')) {
+            if (! AppCache::hasTable('invoices')) {
                 return ['nominal' => 0, 'unpaid_count' => 0, 'overdue_count' => 0];
             }
 
-            $nominal = (float) Invoice::query()
+            $today = now()->toDateString();
+            $row = DB::table('invoices')
                 ->where('status', '!=', 'PAID')
-                ->where(function ($q) {
-                    $q->where('sisa_tagihan', '>', 0)
-                        ->orWhereNull('sisa_tagihan');
-                })
-                ->sum(DB::raw('COALESCE(sisa_tagihan, grand_total, 0)'));
-
-            $unpaidCount = Invoice::query()
-                ->where('status', '!=', 'PAID')
-                ->where(function ($q) {
-                    $q->where('sisa_tagihan', '>', 0)
-                        ->orWhereNull('sisa_tagihan');
-                })
-                ->count();
-
-            $overdueCount = Invoice::query()
-                ->where('status', '!=', 'PAID')
-                ->whereNotNull('tanggal_jatuh_tempo')
-                ->whereDate('tanggal_jatuh_tempo', '<', now()->toDateString())
-                ->count();
+                ->selectRaw(
+                    'COALESCE(SUM(CASE WHEN sisa_tagihan > 0 OR sisa_tagihan IS NULL THEN COALESCE(sisa_tagihan, grand_total, 0) ELSE 0 END), 0) as nominal, '
+                    . 'SUM(CASE WHEN sisa_tagihan > 0 OR sisa_tagihan IS NULL THEN 1 ELSE 0 END) as unpaid_cnt, '
+                    . 'SUM(CASE WHEN tanggal_jatuh_tempo IS NOT NULL AND DATE(tanggal_jatuh_tempo) < ? THEN 1 ELSE 0 END) as overdue_cnt',
+                    [$today]
+                )
+                ->first();
 
             return [
-                'nominal' => $nominal,
-                'unpaid_count' => $unpaidCount,
-                'overdue_count' => $overdueCount,
+                'nominal'       => (float) ($row->nominal ?? 0),
+                'unpaid_count'  => (int) ($row->unpaid_cnt ?? 0),
+                'overdue_count' => (int) ($row->overdue_cnt ?? 0),
             ];
         } catch (\Throwable $e) {
             return ['nominal' => 0, 'unpaid_count' => 0, 'overdue_count' => 0];
@@ -196,21 +199,21 @@ class StatsOverview extends BaseWidget
     private function calculateHutang(): array
     {
         try {
-            if (! Schema::hasTable('po_billings')) {
+            if (! AppCache::hasTable('po_billings')) {
                 return ['nominal' => 0, 'count' => 0];
             }
 
-            $totalBilling = (float) PoBilling::sum('grand_total');
-            $totalPaid = Schema::hasTable('po_bill_pays')
-                ? (float) PoBillPay::sum('total_pembayaran')
+            $billRow = DB::table('po_billings')
+                ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(grand_total), 0) as total')
+                ->first();
+
+            $totalPaid = AppCache::hasTable('po_bill_pays')
+                ? (float) DB::table('po_bill_pays')->sum('total_pembayaran')
                 : 0.0;
 
-            $totalHutang = max(0, $totalBilling - $totalPaid);
-            $count = PoBilling::count();
-
             return [
-                'nominal' => $totalHutang,
-                'count' => $count,
+                'nominal' => max(0.0, (float) ($billRow->total ?? 0) - $totalPaid),
+                'count'   => (int) ($billRow->cnt ?? 0),
             ];
         } catch (\Throwable $e) {
             return ['nominal' => 0, 'count' => 0];

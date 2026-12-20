@@ -17,6 +17,8 @@ class PenerimaanBarang extends Model
 
     'purchase_order_id',
 
+    'tax_type',
+
     'tanggal_terima',
 
     'no_surat_jalan',
@@ -50,6 +52,19 @@ class PenerimaanBarang extends Model
         return $this->hasOne(PoBilling::class);
     }
 
+    public function getResolvedTaxTypeAttribute(): string
+    {
+        if (! empty($this->attributes['tax_type'])) {
+            return \App\Support\TaxType::normalize($this->attributes['tax_type']);
+        }
+
+        if ($this->purchase_order_id) {
+            return $this->purchaseOrder?->resolved_tax_type ?? \App\Support\TaxType::DEFAULT;
+        }
+
+        return \App\Support\TaxType::DEFAULT;
+    }
+
     protected static function booted()
     {
         parent::booted();
@@ -57,6 +72,13 @@ class PenerimaanBarang extends Model
         static::creating(function ($pb) {
             if (empty($pb->no_penerimaan)) {
                 $pb->no_penerimaan = app(\App\Services\PurchaseOrder\PenerimaanBarangService::class)->generateNoPenerimaan();
+            }
+
+            if ($pb->purchase_order_id) {
+                $poTax = PurchaseOrder::where('id', $pb->purchase_order_id)->value('tax_type');
+                $pb->tax_type = \App\Support\TaxType::normalize($poTax ?: $pb->tax_type);
+            } else {
+                $pb->tax_type = \App\Support\TaxType::normalize($pb->tax_type);
             }
         });
 
@@ -106,6 +128,7 @@ class PenerimaanBarang extends Model
         }
 
         $plate = MasterMaterialPlate::where('master_item_id', $poItem->item_id)->first();
+        $taxType = $this->resolved_tax_type;
 
         if ($plate) {
             $pracetakStock = app(\App\Services\Pracetak\PracetakStockService::class);
@@ -125,7 +148,8 @@ class PenerimaanBarang extends Model
                     userId: auth()->id(),
                     nomorTransaksi: $noRef,
                     tanggal: $this->tanggal_terima ? Carbon::parse($this->tanggal_terima)->toDateString() : now()->toDateString(),
-                    catatan: $remarks
+                    catatan: $remarks,
+                    taxType: $taxType
                 );
             } else {
                 $pracetakStock->rollbackFromLpb(
@@ -136,7 +160,8 @@ class PenerimaanBarang extends Model
                     supplierId: $supplierId,
                     userId: auth()->id(),
                     nomorTransaksi: 'REV-' . $noRef,
-                    catatan: $remarks
+                    catatan: $remarks,
+                    taxType: $taxType
                 );
             }
 
@@ -149,14 +174,16 @@ class PenerimaanBarang extends Model
                 itemId: $poItem->item_id,
                 qty: $qty,
                 reference: $this,
-                remarks: $remarks
+                remarks: $remarks,
+                taxType: $taxType
             );
         } else {
             $stockService->decreaseStock(
                 itemId: $poItem->item_id,
                 qty: $qty,
                 reference: $this,
-                remarks: $remarks
+                remarks: $remarks,
+                taxType: $taxType
             );
         }
     }

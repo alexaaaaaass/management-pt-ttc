@@ -381,6 +381,7 @@ class ListCoaLedgers extends Page
                     'kode_akun'              => $selCode,
                     'nama_akun'              => $selCoa->nama_akun,
                     'posisi'                 => $selCreditNormal ? 'KREDIT' : 'DEBIT',
+                    'is_cash_bank'           => FinancialReportService::isCashOrBankCoa($selCoa),
                     'total_account_rows'     => $selCoaMovs->count(),
                     'shown_rows'             => count($rows),
                     'hidden_other_ref_count' => $hiddenMovs->count(),

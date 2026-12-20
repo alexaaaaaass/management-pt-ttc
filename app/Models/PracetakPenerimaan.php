@@ -14,6 +14,7 @@ class PracetakPenerimaan extends Model
     protected $fillable = [
         'nomor_penerimaan',
         'tanggal_terima',
+        'tax_type',
         'supplier_id',
         'no_invoice_supplier',
         'no_surat_jalan',
@@ -35,6 +36,7 @@ class PracetakPenerimaan extends Model
 
     protected $attributes = [
         'status'        => 'draft',
+        'tax_type'      => \App\Support\TaxType::PPN,
         'total_qty'     => 0,
         'total_nominal' => 0,
     ];

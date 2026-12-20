@@ -16,6 +16,7 @@ class OrderConfirmation extends Model
         'order_id',
         'doc_no',
         'customer_id',
+        'tax_type',
         'tanggal',
         'lead_time',
         'subtotal',

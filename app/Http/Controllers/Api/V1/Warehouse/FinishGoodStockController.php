@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\FinishGoodMovement;
 use App\Models\FinishGoodStock;
 use App\Services\Inventory\FinishGoodStockService;
+use App\Support\TaxType;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -27,6 +28,12 @@ class FinishGoodStockController extends Controller
             });
         }
 
+        if ($taxType = $request->input('tax_type')) {
+            if (in_array(strtoupper((string) $taxType), [TaxType::PPN, TaxType::NON_PPN], true)) {
+                $query->where('tax_type', strtoupper((string) $taxType));
+            }
+        }
+
         if ($customerId = $request->integer('customer_id')) {
             $query->whereHas('finishGoodItem', fn ($q) => $q->where('customer_id', $customerId));
         }
@@ -43,23 +50,29 @@ class FinishGoodStockController extends Controller
     {
         $finishGoodStock->loadMissing(['finishGoodItem.customer', 'finishGoodItem.satuan']);
 
+        $taxType = TaxType::normalize($finishGoodStock->tax_type);
+
         $movements = FinishGoodMovement::with(['spk', 'user'])
             ->where('finish_good_item_id', $finishGoodStock->finish_good_item_id)
+            ->where('tax_type', $taxType)
             ->latest('id')
             ->limit(20)
             ->get();
 
         $totalPackagingIn = (float) FinishGoodMovement::where('finish_good_item_id', $finishGoodStock->finish_good_item_id)
+            ->where('tax_type', $taxType)
             ->where('movement_type', 'IN')
             ->where('source', 'PACKAGING')
             ->sum('qty');
 
         $totalSubcountIn = (float) FinishGoodMovement::where('finish_good_item_id', $finishGoodStock->finish_good_item_id)
+            ->where('tax_type', $taxType)
             ->where('movement_type', 'IN')
             ->where('source', 'SUBCOUNT_IN')
             ->sum('qty');
 
         $totalDispatched = (float) FinishGoodMovement::where('finish_good_item_id', $finishGoodStock->finish_good_item_id)
+            ->where('tax_type', $taxType)
             ->where('movement_type', 'OUT')
             ->where('source', 'SURAT_JALAN')
             ->sum('qty');
@@ -87,10 +100,10 @@ class FinishGoodStockController extends Controller
         ]);
 
         $updated = $service->adjustStock(
-            (int) $finishGoodStock->finish_good_item_id,
-            (float) $validated['new_on_hand'],
-            (float) $validated['new_blocked'],
-            $validated['remarks']
+            finishGoodItemId: (int) $finishGoodStock->finish_good_item_id,
+            newOnHand: (float) $validated['new_on_hand'],
+            remarks: $validated['remarks'],
+            taxType: TaxType::normalize($finishGoodStock->tax_type)
         );
 
         return response()->json([
@@ -107,6 +120,12 @@ class FinishGoodStockController extends Controller
         $query = FinishGoodMovement::query()
             ->with(['finishGoodItem', 'spk', 'user'])
             ->latest('id');
+
+        if ($taxType = $request->input('tax_type')) {
+            if (in_array(strtoupper((string) $taxType), [TaxType::PPN, TaxType::NON_PPN], true)) {
+                $query->where('tax_type', strtoupper((string) $taxType));
+            }
+        }
 
         if ($movementType = $request->input('movement_type')) {
             $query->where('movement_type', $movementType);

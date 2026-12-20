@@ -10,6 +10,7 @@ use App\Models\SuratJalan;
 use App\Services\Finance\InvoiceService;
 use App\Support\Filament\FinanceBulkActions;
 use App\Support\MoneyHelper;
+use App\Support\TaxType;
 use Filament\Forms;
 use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Form;
@@ -93,10 +94,12 @@ class InvoiceResource extends Resource
                                             $qty = $record->qty_pengiriman > 0
                                                 ? $record->qty_pengiriman
                                                 : $record->items()->sum('qty_kirim');
+                                            $taxLabel = TaxType::label($record->resolved_tax_type);
 
                                             return sprintf(
-                                                '%s — %s | %s (%s - %s pcs)',
+                                                '%s [%s] — %s | %s (%s - %s pcs)',
                                                 $record->kode_surat_jalan,
+                                                $taxLabel,
                                                 $noSo,
                                                 $customer,
                                                 $produk,
@@ -148,9 +151,12 @@ class InvoiceResource extends Resource
                                                 $set('preview_items', []);
                                             }
 
-                                            // Auto-fill Subtotal, Potongan/Diskon SO/OC, Ongkir, dan Riwayat DP via InvoiceService
+                                            // Auto-fill Subtotal, PPN (dari status pajak SO/SJ), Potongan/Diskon SO/OC, Ongkir, dan Riwayat DP via InvoiceService
                                             $autofill = app(InvoiceService::class)->resolveAutofillFromSuratJalan($sj);
 
+                                            $ppnRate = (float) ($autofill['ppn'] ?? 0);
+                                            $set('ppn', $ppnRate);
+                                            $set('tipe_pajak_helper', $ppnRate > 0 ? 'PPN_11' : 'NON_PPN');
                                             $set('subtotal', MoneyHelper::format($autofill['subtotal'], 0) ?? '0');
                                             $set('potongan', MoneyHelper::format($autofill['potongan'], 0) ?? '0');
                                             $set('ongkir', MoneyHelper::format($autofill['ongkir'], 0) ?? '0');
@@ -253,6 +259,20 @@ class InvoiceResource extends Resource
                                                         return '-';
                                                     }
                                                     return trim(($sj->driver ?? '') . ($sj->transportasi ? ' (' . $sj->transportasi . ')' : '')) ?: '-';
+                                                }),
+
+                                            Placeholder::make('tax_info')
+                                                ->label('Status Pajak (SO / SJ)')
+                                                ->content(function (Get $get) {
+                                                    $sj = SuratJalan::with('salesOrder')->find($get('surat_jalan_id'));
+                                                    if (! $sj) {
+                                                        return '-';
+                                                    }
+                                                    $tax = $sj->resolved_tax_type;
+
+                                                    return $tax === TaxType::PPN
+                                                        ? 'PPN (Otomatis tarif 11%)'
+                                                        : 'Non-PPN (Otomatis tarif 0%)';
                                                 }),
 
                                             Placeholder::make('kendaraan_info')

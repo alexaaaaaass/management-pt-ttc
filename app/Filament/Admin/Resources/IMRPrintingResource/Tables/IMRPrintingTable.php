@@ -62,11 +62,13 @@ class IMRPrintingTable
                             $newStatus = $data['status'];
                             if ($newStatus === 'Pending') {
                                 \Illuminate\Support\Facades\DB::transaction(function () use ($record) {
-                                    $record->loadMissing('items');
+                                    $record->loadMissing(['spk.salesOrder', 'items']);
+                                    $taxType = $record->resolved_tax_type;
                                     foreach ($record->items as $item) {
                                         $prevApproved = (float) $item->qty_approved;
                                         if ($prevApproved > 0) {
                                             $stock = \App\Models\MaterialStock::where('item_id', $item->item_id)
+                                                ->where('tax_type', $taxType)
                                                 ->lockForUpdate()
                                                 ->first();
                                             if ($stock) {

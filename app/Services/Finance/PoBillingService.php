@@ -7,6 +7,7 @@ use App\Models\PenerimaanBarang;
 use App\Models\PoBilling;
 use App\Models\SubcountIn;
 use App\Support\MoneyHelper;
+use App\Support\TaxType;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -327,10 +328,8 @@ class PoBillingService
 
                 $ppnRate = isset($data['ppn_rate']) && $data['ppn_rate'] !== ''
                     ? (float) $data['ppn_rate']
-                    : null;
-                $ppn = $ppnRate !== null
-                    ? round($dpp * ($ppnRate / 100), 2)
-                    : (float) (MoneyHelper::clean($data['ppn'] ?? 0) ?? 0);
+                    : TaxType::defaultPpnRate($subcountIn->resolved_tax_type);
+                $ppn = round($dpp * ($ppnRate / 100), 2);
 
                 $pph23Rate = isset($data['pph23_rate']) && $data['pph23_rate'] !== ''
                     ? (float) $data['pph23_rate']
@@ -421,7 +420,20 @@ class PoBillingService
             $data['subcount_out_id'] = null;
             $data['periode'] = $data['periode'] ?? now()->year;
 
-            $ppn = (float) (MoneyHelper::clean($data['ppn'] ?? 0) ?? 0);
+            $lpbTaxType = $lpb->resolved_tax_type;
+            $baseTotals = $this->calculateTotals(items: $itemsData);
+            if ($lpbTaxType === TaxType::NON_PPN) {
+                $ppnRate = 0.0;
+                $ppn = 0.0;
+            } else {
+                $ppnRate = isset($data['ppn_rate']) && $data['ppn_rate'] !== ''
+                    ? (float) $data['ppn_rate']
+                    : ($lpb->purchaseOrder?->ppn !== null ? (float) $lpb->purchaseOrder->ppn : 11.0);
+                $ppn = isset($data['ppn']) && $data['ppn'] !== '' && $data['ppn'] !== null
+                    ? (float) (MoneyHelper::clean($data['ppn']) ?? 0)
+                    : round($baseTotals['total_barang'] * ($ppnRate / 100), 2);
+            }
+
             $ongkir = (float) (MoneyHelper::clean($data['ongkir'] ?? 0) ?? 0);
             $dp = (float) (MoneyHelper::clean($data['dp'] ?? 0) ?? 0);
             $pph23Rate = (float) ($data['pph23_rate'] ?? 0);
@@ -436,7 +448,7 @@ class PoBillingService
             );
 
             $data['total_barang'] = $totals['total_barang'];
-            $data['ppn_rate'] = $data['ppn_rate'] ?? ($lpb->purchaseOrder?->ppn !== null ? (float) $lpb->purchaseOrder->ppn : 11.0);
+            $data['ppn_rate'] = $ppnRate;
             $data['ppn'] = $totals['ppn'];
             $data['pph23_rate'] = $pph23Rate;
             $data['pph23'] = $totals['pph23'];

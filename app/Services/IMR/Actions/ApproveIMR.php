@@ -33,7 +33,9 @@ class ApproveIMR
 
             }
 
-            $imr->loadMissing(['items.item', 'pracetakProcess', 'plateArchive']);
+            $imr->loadMissing(['spk.salesOrder', 'items.item', 'pracetakProcess', 'plateArchive']);
+            $taxType = $imr->resolved_tax_type;
+            $taxLabel = \App\Support\TaxType::label($taxType);
 
             $this->validator->handle(
                 $imr,
@@ -44,15 +46,16 @@ class ApproveIMR
                 $qtyApproved = (float) ($data['items'][$index]['qty_approved'] ?? 0);
 
                 $stock = MaterialStock::where('item_id', $item->item_id)
+                    ->where('tax_type', $taxType)
                     ->lockForUpdate()
                     ->first();
 
-                if (! $stock) {
-                    throw new \Exception("Stock {$item->item->nama_master_item} tidak ditemukan.");
+                if ($qtyApproved > 0 && ! $stock) {
+                    throw new \Exception("Stok {$taxLabel} untuk {$item->item->nama_master_item} tidak ditemukan.");
                 }
 
-                if ($qtyApproved > $stock->available) {
-                    throw new \Exception("Available Stock {$item->item->nama_master_item} hanya {$stock->available}");
+                if ($qtyApproved > 0 && $qtyApproved > $stock->available) {
+                    throw new \Exception("Available Stok {$taxLabel} {$item->item->nama_master_item} hanya {$stock->available}");
                 }
 
                 $item->update([
@@ -64,13 +67,14 @@ class ApproveIMR
 
                     $this->movement->handle([
                         'item_id'        => $item->item_id,
+                        'tax_type'       => $taxType,
                         'reference_type' => 'IMR',
                         'reference_id'   => $imr->id,
                         'movement_type'  => 'APPROVE',
                         'qty'            => $qtyApproved,
                         'stock_before'   => $stock->on_hand,
                         'stock_after'    => $stock->on_hand,
-                        'remarks'        => "Approve IMR {$imr->no_imr}",
+                        'remarks'        => "Approve IMR {$imr->no_imr} [{$taxLabel}]",
                     ]);
                 }
             }

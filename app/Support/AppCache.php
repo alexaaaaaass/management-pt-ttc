@@ -11,8 +11,10 @@ use App\Models\Lembur;
 use App\Models\MasterCOA;
 use App\Models\MasterSupplier;
 use App\Models\NpbRequest;
+use App\Models\OperasionalPay;
 use App\Models\PengPinjaman;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -27,10 +29,16 @@ use Spatie\Permission\PermissionRegistrar;
 class AppCache
 {
     public const TTL_BADGE = 60;       // 60 seconds (plus instant auto-invalidation on write)
+    public const TTL_WIDGET = 180;     // 3 minutes for heavy dashboard/chart aggregations (plus auto-invalidation)
     public const TTL_MASTER = 3600;    // 1 hour (plus instant auto-invalidation on write)
+    public const TTL_SCHEMA = 3600;    // 1 hour for Schema::hasTable / hasColumn metadata
+
+    public const KEY_WIDGET_VERSION = 'ttc:widget:version';
+    public const KEY_DASHBOARD_VERSION = 'ttc:dash:version';
 
     public const KEY_BADGE_ISSUE_MATERIALS = 'ttc:badge:issue_materials';
     public const KEY_BADGE_NPB_PENDING = 'ttc:badge:npb_pending';
+    public const KEY_BADGE_OPERASIONAL_PENDING = 'ttc:badge:operasional_pending';
     public const KEY_BADGE_PRACETAK_PLATE = 'ttc:badge:pracetak_plate_pending';
     public const KEY_BADGE_FINANCE_HRD_UNPAID = 'ttc:badge:finance_hrd_unpaid';
     public const KEY_BADGE_HRD_APPROVAL = 'ttc:badge:hrd_approval_pending';
@@ -78,6 +86,90 @@ class AppCache
     }
 
     // =========================================================================
+    // SCHEMA METADATA CACHE (Eliminates repetitive INFORMATION_SCHEMA queries)
+    // =========================================================================
+
+    public static function hasTable(string $table): bool
+    {
+        return (bool) self::remember(
+            "ttc:schema:table:{$table}",
+            self::TTL_SCHEMA,
+            fn () => Schema::hasTable($table)
+        );
+    }
+
+    public static function hasColumn(string $table, string $column): bool
+    {
+        return (bool) self::remember(
+            "ttc:schema:col:{$table}:{$column}",
+            self::TTL_SCHEMA,
+            fn () => Schema::hasTable($table) && Schema::hasColumn($table, $column)
+        );
+    }
+
+    // =========================================================================
+    // VERSIONED WIDGET & DASHBOARD CACHE (O(1) instant busting across Redis/File)
+    // =========================================================================
+
+    public static function widgetCacheVersion(): int
+    {
+        return (int) self::remember(
+            self::KEY_WIDGET_VERSION,
+            86400,
+            fn () => 1
+        );
+    }
+
+    public static function rememberWidget(string $slug, callable $resolver, int $ttl = self::TTL_WIDGET): mixed
+    {
+        $ver = self::widgetCacheVersion();
+
+        return self::remember("ttc:widget:v{$ver}:{$slug}", $ttl, $resolver);
+    }
+
+    public static function forgetWidgets(): void
+    {
+        $next = self::widgetCacheVersion() + 1;
+        Cache::put(self::KEY_WIDGET_VERSION, $next, 86400);
+        self::$memo[self::KEY_WIDGET_VERSION] = $next;
+    }
+
+    public static function dashboardCacheVersion(): int
+    {
+        return (int) self::remember(
+            self::KEY_DASHBOARD_VERSION,
+            86400,
+            fn () => 1
+        );
+    }
+
+    public static function rememberRoleDashboard(string $role, callable $resolver, int $ttl = 90): mixed
+    {
+        $ver = self::dashboardCacheVersion();
+
+        return self::remember("ttc:dash:v{$ver}:role:{$role}", $ttl, $resolver);
+    }
+
+    public static function forgetRoleDashboards(): void
+    {
+        $next = self::dashboardCacheVersion() + 1;
+        Cache::put(self::KEY_DASHBOARD_VERSION, $next, 86400);
+        self::$memo[self::KEY_DASHBOARD_VERSION] = $next;
+    }
+
+    public static function rememberEmployeeOverview(int $karyawanId, callable $resolver, int $ttl = 60): mixed
+    {
+        return self::remember("ttc:ess:overview:{$karyawanId}", $ttl, $resolver);
+    }
+
+    public static function forgetEmployeeOverview(?int $karyawanId): void
+    {
+        if ($karyawanId) {
+            self::forget("ttc:ess:overview:{$karyawanId}");
+        }
+    }
+
+    // =========================================================================
     // NAVIGATION BADGES (60s TTL + Event-Driven Auto-Invalidation)
     // =========================================================================
 
@@ -104,6 +196,20 @@ class AppCache
                 'SUBMITTED',
                 'REVIEWED',
             ])->count()
+        );
+    }
+
+    public static function badgeNpbApprovalPending(): int
+    {
+        return self::badgeNpbPending();
+    }
+
+    public static function badgeOperasionalPending(): int
+    {
+        return (int) self::remember(
+            self::KEY_BADGE_OPERASIONAL_PENDING,
+            self::TTL_BADGE,
+            fn () => OperasionalPay::pendingApproval()->count()
         );
     }
 
@@ -353,6 +459,11 @@ class AppCache
         self::forget(self::KEY_BADGE_HRD_APPROVAL);
     }
 
+    public static function forgetOperasionalBadge(): void
+    {
+        self::forget(self::KEY_BADGE_OPERASIONAL_PENDING);
+    }
+
     public static function forgetHrPayrollSetting(): void
     {
         self::forget(self::KEY_MASTER_HR_PAYROLL_SETTING);
@@ -387,12 +498,15 @@ class AppCache
     {
         self::forgetImrBadges();
         self::forgetNpbBadge();
+        self::forgetOperasionalBadge();
         self::forgetFinanceHrdBadge();
         self::forgetHrdApprovalBadge();
         self::forgetHrPayrollSetting();
         self::forgetMasterCoa();
         self::forgetMasterSuppliers();
         self::forgetPermissions();
+        self::forgetWidgets();
+        self::forgetRoleDashboards();
         self::clearRequestMemo();
     }
 
@@ -408,6 +522,7 @@ class AppCache
         $stats = [
             'badge_issue_materials'    => self::badgeIssueMaterials(),
             'badge_npb_pending'        => self::badgeNpbPending(),
+            'badge_operasional_pending'=> self::badgeOperasionalPending(),
             'badge_pracetak_plate'     => self::badgePracetakPlatePending(),
             'badge_finance_hrd_unpaid' => self::badgeFinanceHrdUnpaid(),
             'badge_hrd_approval'       => self::badgeHrdApprovalPending(),

@@ -53,7 +53,33 @@ class MasterItem extends Model
     }
     public function stock()
     {
-        return $this->hasOne(MaterialStock::class, 'item_id');
+        return $this->hasOne(MaterialStock::class, 'item_id')
+            ->orderByRaw("CASE WHEN tax_type = 'PPN' THEN 0 ELSE 1 END");
+    }
+
+    public function stocks()
+    {
+        return $this->hasMany(MaterialStock::class, 'item_id');
+    }
+
+    public function stockPpn()
+    {
+        return $this->hasOne(MaterialStock::class, 'item_id')->where('tax_type', \App\Support\TaxType::PPN);
+    }
+
+    public function stockNonPpn()
+    {
+        return $this->hasOne(MaterialStock::class, 'item_id')->where('tax_type', \App\Support\TaxType::NON_PPN);
+    }
+
+    public function getStockForTaxType(string $taxType): ?MaterialStock
+    {
+        $normalized = \App\Support\TaxType::assertValid($taxType);
+        if ($this->relationLoaded('stocks')) {
+            return $this->stocks->firstWhere('tax_type', $normalized);
+        }
+
+        return $this->stocks()->where('tax_type', $normalized)->first();
     }
 
     public function movements()

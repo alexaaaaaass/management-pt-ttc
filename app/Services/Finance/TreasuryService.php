@@ -790,7 +790,7 @@ class TreasuryService
         $date = $date ?? now();
         $prefix = 'JRN-' . $date->format('Ym') . '-';
 
-        if (! \Illuminate\Support\Facades\Schema::hasTable('journal_entries')) {
+        if (! \App\Support\AppCache::hasTable('journal_entries')) {
             return $prefix . '0001';
         }
 
@@ -1240,8 +1240,8 @@ class TreasuryService
 
     protected function mirrorColumnsAvailable(): bool
     {
-        return \Illuminate\Support\Facades\Schema::hasColumn('trans_kas', 'mirror_source_type')
-            && \Illuminate\Support\Facades\Schema::hasColumn('trans_kas_banks', 'mirror_source_type');
+        return \App\Support\AppCache::hasColumn('trans_kas', 'mirror_source_type')
+            && \App\Support\AppCache::hasColumn('trans_kas_banks', 'mirror_source_type');
     }
 
     protected function deleteMirrorsFor(string $sourceType, int $sourceId): void
@@ -1487,14 +1487,233 @@ class TreasuryService
 
     /*
     |--------------------------------------------------------------------------
-    | TRANSAKSI OPERASIONAL (OperasionalPay)
+    | TRANSAKSI OPERASIONAL & PENGAJUAN DIVISI (OperasionalPay)
     |--------------------------------------------------------------------------
     */
+
+    /**
+     * Pengajuan operasional oleh divisi (tanpa COA akuntansi, status PENDING, 0 mutasi jurnal).
+     */
+    public function submitOperasionalRequest(array $data, bool $sendNotification = true): OperasionalPay
+    {
+        return DB::transaction(function () use ($data, $sendNotification) {
+            $itemsInput = $data['items'] ?? null;
+            unset($data['items']);
+
+            $tanggal = isset($data['tanggal_transaksi'])
+                ? Carbon::parse($data['tanggal_transaksi'])
+                : now();
+
+            $data['tanggal_transaksi'] = $tanggal->toDateString();
+            $data['periode'] = $tanggal->format('Y-m');
+            $data['gudang'] = $data['gudang'] ?? 'TTC';
+            $data['status'] = 'ACTIVE';
+            $data['approval_status'] = OperasionalPay::APPROVAL_PENDING;
+            $data['requested_by'] = $data['requested_by'] ?? auth()->id();
+            $data['account_kas_id'] = null;
+            $data['account_beban_id'] = null;
+
+            if (empty($data['kode_transaksi']) || $data['kode_transaksi'] === 'AUTO') {
+                $data['kode_transaksi'] = $this->generateKodeOperasional($tanggal);
+            }
+
+            if (is_array($itemsInput) && count($itemsInput) > 0) {
+                $computedTotal = 0.0;
+                foreach ($itemsInput as $row) {
+                    $qty = max(0.0, (float) ($row['qty'] ?? 0));
+                    $harga = max(0.0, (float) ($row['harga_satuan'] ?? 0));
+                    $computedTotal += round($qty * $harga, 2);
+                }
+                if ($computedTotal > 0) {
+                    $data['nominal'] = round($computedTotal, 2);
+                }
+            }
+
+            /** @var OperasionalPay $op */
+            $op = OperasionalPay::create($data);
+
+            if (is_array($itemsInput) && count($itemsInput) > 0) {
+                foreach ($itemsInput as $row) {
+                    if (blank($row['nama_item'] ?? null)) {
+                        continue;
+                    }
+                    $qty = max(0.0, (float) ($row['qty'] ?? 1));
+                    $harga = max(0.0, (float) ($row['harga_satuan'] ?? 0));
+                    $op->items()->create([
+                        'nama_item'    => trim((string) $row['nama_item']),
+                        'qty'          => $qty,
+                        'satuan'       => trim((string) ($row['satuan'] ?? 'pcs')) ?: 'pcs',
+                        'harga_satuan' => $harga,
+                        'subtotal'     => round($qty * $harga, 2),
+                        'catatan'      => $row['catatan'] ?? null,
+                    ]);
+                }
+                $this->recalculateOperasionalTotalFromItems($op, false);
+            }
+
+            // Pastikan tidak ada mutasi jurnal saat masih PENDING
+            $this->deleteMovementsFor('OPERASIONAL_PAY', $op->id);
+
+            if ($sendNotification) {
+                $this->notifyFinanceOperasionalRequest($op);
+            }
+
+            return $op->fresh(['items', 'departemen', 'karyawan']);
+        });
+    }
+
+    /**
+     * Sinkronisasi nominal header OperasionalPay dari jumlah subtotal item child (bila ada item).
+     */
+    public function recalculateOperasionalTotalFromItems(OperasionalPay $op, bool $resyncJournal = true): OperasionalPay
+    {
+        $op->load('items');
+        if ($op->items->isNotEmpty()) {
+            $sum = round((float) $op->items->sum(fn ($it) => round((float) $it->qty * (float) $it->harga_satuan, 2)), 2);
+            if ($sum > 0 && abs($sum - (float) $op->nominal) >= 0.01) {
+                $op->updateQuietly(['nominal' => $sum]);
+                $op->nominal = $sum;
+            }
+        }
+
+        if ($resyncJournal && $op->isApproved()) {
+            $this->syncOperasionalMovements($op);
+        }
+
+        return $op;
+    }
+
+    /**
+     * ACC Pengajuan Operasional oleh Finance sambil menetapkan COA Kas/Bank & COA Beban/Aset.
+     * Seketika memposting jurnal Double-Entry ke coa_movements.
+     */
+    public function approveOperasional(OperasionalPay $op, array $data): OperasionalPay
+    {
+        return DB::transaction(function () use ($op, $data) {
+            $op = OperasionalPay::lockForUpdate()->findOrFail($op->id);
+
+            if (! $op->isPendingApproval()) {
+                throw ValidationException::withMessages([
+                    'approval_status' => 'Pengajuan ini sudah diproses sebelumnya.',
+                ]);
+            }
+
+            $kasId = $data['account_kas_id'] ?? null;
+            $bebanId = $data['account_beban_id'] ?? null;
+            $nominal = round((float) ($data['nominal'] ?? $op->nominal), 2);
+
+            if (empty($kasId)) {
+                throw ValidationException::withMessages([
+                    'account_kas_id' => 'Akun COA Kas / Bank pembayar wajib dipilih saat ACC.',
+                ]);
+            }
+
+            if (empty($bebanId)) {
+                throw ValidationException::withMessages([
+                    'account_beban_id' => 'Akun COA Beban / Aset wajib dipilih saat ACC.',
+                ]);
+            }
+
+            if ((int) $kasId === (int) $bebanId) {
+                throw ValidationException::withMessages([
+                    'account_beban_id' => 'Akun COA Beban / Aset tidak boleh sama dengan Akun Kas / Bank pembayar.',
+                ]);
+            }
+
+            if ($nominal <= 0) {
+                throw ValidationException::withMessages([
+                    'nominal' => 'Nominal yang disetujui harus lebih besar dari 0.',
+                ]);
+            }
+
+            $tanggal = ! empty($data['tanggal_transaksi'])
+                ? Carbon::parse($data['tanggal_transaksi'])
+                : ($op->tanggal_transaksi ? Carbon::parse($op->tanggal_transaksi) : now());
+
+            $updatePayload = [
+                'tanggal_transaksi' => $tanggal->toDateString(),
+                'periode'           => $tanggal->format('Y-m'),
+                'account_kas_id'    => $kasId,
+                'account_beban_id'  => $bebanId,
+                'nominal'           => $nominal,
+                'approval_status'   => OperasionalPay::APPROVAL_APPROVED,
+                'status'            => 'ACTIVE',
+                'approved_by'       => auth()->id(),
+                'approved_at'       => now(),
+                'approval_notes'    => $data['approval_notes'] ?? null,
+                'rejected_by'       => null,
+                'rejected_at'       => null,
+                'rejected_reason'   => null,
+            ];
+
+            if (array_key_exists('supplier_id', $data)) {
+                $updatePayload['supplier_id'] = $data['supplier_id'];
+            }
+            if (! empty($data['bukti_struk'])) {
+                $updatePayload['bukti_struk'] = $data['bukti_struk'];
+            }
+
+            $op->update($updatePayload);
+
+            $this->syncOperasionalMovements($op);
+
+            $this->notifyRequesterDecision($op, true);
+
+            return $op->fresh(['items', 'accountKas', 'accountBeban', 'departemen', 'karyawan']);
+        });
+    }
+
+    /**
+     * Tolak Pengajuan Operasional oleh Finance (wajib alasan, 0 mutasi jurnal).
+     */
+    public function rejectOperasional(OperasionalPay $op, string $reason): OperasionalPay
+    {
+        return DB::transaction(function () use ($op, $reason) {
+            $op = OperasionalPay::lockForUpdate()->findOrFail($op->id);
+
+            if (! $op->isPendingApproval()) {
+                throw ValidationException::withMessages([
+                    'approval_status' => 'Pengajuan ini sudah diproses sebelumnya.',
+                ]);
+            }
+
+            $reason = trim($reason);
+            if ($reason === '') {
+                throw ValidationException::withMessages([
+                    'rejected_reason' => 'Alasan penolakan wajib diisi.',
+                ]);
+            }
+
+            $op->update([
+                'approval_status' => OperasionalPay::APPROVAL_REJECTED,
+                'status'          => 'INACTIVE',
+                'rejected_by'     => auth()->id(),
+                'rejected_at'     => now(),
+                'rejected_reason' => $reason,
+            ]);
+
+            $this->deleteMovementsFor('OPERASIONAL_PAY', $op->id);
+
+            $this->notifyRequesterDecision($op, false);
+
+            return $op->fresh();
+        });
+    }
 
     public function recordOperasional(array $data): OperasionalPay
     {
         return DB::transaction(function () use ($data) {
-            $nominal = (float) ($data['nominal'] ?? 0);
+            $itemsInput = $data['items'] ?? null;
+            unset($data['items']);
+
+            $nominal = round((float) ($data['nominal'] ?? 0), 2);
+            if (is_array($itemsInput) && count($itemsInput) > 0 && $nominal <= 0) {
+                foreach ($itemsInput as $row) {
+                    $nominal += round(max(0.0, (float) ($row['qty'] ?? 0)) * max(0.0, (float) ($row['harga_satuan'] ?? 0)), 2);
+                }
+                $data['nominal'] = round($nominal, 2);
+            }
+
             if ($nominal <= 0) {
                 throw ValidationException::withMessages([
                     'nominal' => 'Nominal biaya operasional harus lebih besar dari 0.',
@@ -1503,7 +1722,7 @@ class TreasuryService
 
             if (empty($data['account_kas_id'])) {
                 throw ValidationException::withMessages([
-                    'account_kas_id' => 'Akun Kas pembayaran wajib dipilih.',
+                    'account_kas_id' => 'Akun Kas / Bank pembayaran wajib dipilih.',
                 ]);
             }
 
@@ -1513,18 +1732,54 @@ class TreasuryService
                 ]);
             }
 
+            if ((int) $data['account_kas_id'] === (int) $data['account_beban_id']) {
+                throw ValidationException::withMessages([
+                    'account_beban_id' => 'Akun Beban / Aset tidak boleh sama dengan Akun Kas / Bank pembayar.',
+                ]);
+            }
+
+            $tanggal = isset($data['tanggal_transaksi'])
+                ? Carbon::parse($data['tanggal_transaksi'])
+                : now();
+
+            $data['tanggal_transaksi'] = $tanggal->toDateString();
+            $data['periode'] = ! empty($data['periode'])
+                ? mb_substr((string) $data['periode'], 0, 30)
+                : $tanggal->format('Y-m');
+
             if (empty($data['kode_transaksi']) || $data['kode_transaksi'] === 'AUTO') {
-                $data['kode_transaksi'] = $this->generateKodeOperasional(
-                    isset($data['tanggal_transaksi']) ? Carbon::parse($data['tanggal_transaksi']) : null
-                );
+                $data['kode_transaksi'] = $this->generateKodeOperasional($tanggal);
             }
 
             if (empty($data['status'])) {
                 $data['status'] = 'ACTIVE';
             }
 
+            $data['approval_status'] = OperasionalPay::APPROVAL_APPROVED;
+            $data['requested_by'] = $data['requested_by'] ?? auth()->id();
+            $data['approved_by'] = $data['approved_by'] ?? auth()->id();
+            $data['approved_at'] = $data['approved_at'] ?? now();
+
             /** @var OperasionalPay $op */
             $op = OperasionalPay::create($data);
+
+            if (is_array($itemsInput) && count($itemsInput) > 0) {
+                foreach ($itemsInput as $row) {
+                    if (blank($row['nama_item'] ?? null)) {
+                        continue;
+                    }
+                    $qty = max(0.0, (float) ($row['qty'] ?? 1));
+                    $harga = max(0.0, (float) ($row['harga_satuan'] ?? 0));
+                    $op->items()->create([
+                        'nama_item'    => trim((string) $row['nama_item']),
+                        'qty'          => $qty,
+                        'satuan'       => trim((string) ($row['satuan'] ?? 'pcs')) ?: 'pcs',
+                        'harga_satuan' => $harga,
+                        'subtotal'     => round($qty * $harga, 2),
+                        'catatan'      => $row['catatan'] ?? null,
+                    ]);
+                }
+            }
 
             $this->syncOperasionalMovements($op);
 
@@ -1536,14 +1791,22 @@ class TreasuryService
     {
         return DB::transaction(function () use ($op, $data) {
             $op = OperasionalPay::lockForUpdate()->findOrFail($op->id);
+            unset($data['items']);
 
             if (isset($data['nominal'])) {
-                $nominal = (float) $data['nominal'];
-                if ($nominal <= 0) {
+                $nominal = round((float) $data['nominal'], 2);
+                if ($nominal <= 0 && ! $op->isPendingApproval()) {
                     throw ValidationException::withMessages([
                         'nominal' => 'Nominal biaya operasional harus lebih besar dari 0.',
                     ]);
                 }
+                $data['nominal'] = $nominal;
+            }
+
+            if (! empty($data['tanggal_transaksi']) && empty($data['periode'])) {
+                $data['periode'] = Carbon::parse($data['tanggal_transaksi'])->format('Y-m');
+            } elseif (! empty($data['periode'])) {
+                $data['periode'] = mb_substr((string) $data['periode'], 0, 30);
             }
 
             $op->update($data);
@@ -1568,16 +1831,37 @@ class TreasuryService
     {
         $this->deleteMovementsFor('OPERASIONAL_PAY', $op->id);
 
-        $op->loadMissing('supplier');
-        $nominal = (float) $op->nominal;
+        // Hanya transaksi yang sudah APPROVED (dan ACTIVE) dengan COA lengkap yang diposting ke Buku Besar
+        if (
+            ! $op->isApproved()
+            || strtoupper((string) $op->status) === 'INACTIVE'
+            || empty($op->account_kas_id)
+            || empty($op->account_beban_id)
+            || (float) $op->nominal <= 0
+        ) {
+            return;
+        }
+
+        $op->loadMissing(['supplier', 'departemen']);
+        $nominal = round((float) $op->nominal, 2);
         $tanggal = $op->tanggal_transaksi ? Carbon::parse($op->tanggal_transaksi)->toDateString() : now()->toDateString();
         $refNo = $op->kode_transaksi;
-        $desc = $this->appendVendorToRemarks(
-            $op->keterangan ?: "Biaya Operasional {$refNo}",
-            $op->supplier?->nama_supplier
-        );
 
-        // Kas berkurang (KREDIT)
+        $baseDesc = trim((string) ($op->keterangan ?: "Biaya Operasional {$refNo}"));
+        $metaTags = array_filter([
+            $op->departemen?->nama_departemen ? 'Divisi: ' . $op->departemen->nama_departemen : null,
+            filled($op->penerima_nama) ? $op->penerima_nama : null,
+        ]);
+        if (! empty($metaTags)) {
+            $tagText = '[' . implode(' | ', $metaTags) . ']';
+            if (! str_contains($baseDesc, $tagText)) {
+                $baseDesc .= ' ' . $tagText;
+            }
+        }
+
+        $desc = $this->appendVendorToRemarks($baseDesc, $op->supplier?->nama_supplier);
+
+        // Kas/Bank berkurang (KREDIT)
         $this->postMovement([
             'coa_id'         => $op->account_kas_id,
             'tanggal'        => $tanggal,
@@ -1589,8 +1873,8 @@ class TreasuryService
             'remarks'        => "Pengeluaran Kas: {$desc}",
         ]);
 
-        // Beban bertambah (DEBIT)
-        if ($op->account_beban_id && $op->account_beban_id != $op->account_kas_id) {
+        // Beban/Aset bertambah (DEBIT)
+        if ($op->account_beban_id && (int) $op->account_beban_id !== (int) $op->account_kas_id) {
             $this->postMovement([
                 'coa_id'         => $op->account_beban_id,
                 'tanggal'        => $tanggal,
@@ -1601,6 +1885,65 @@ class TreasuryService
                 'nominal'        => $nominal,
                 'remarks'        => "Beban: {$desc}",
             ]);
+        }
+    }
+
+    public function notifyFinanceOperasionalRequest(OperasionalPay $op): void
+    {
+        try {
+            if (! \App\Support\AppCache::hasTable('notifications')) {
+                return;
+            }
+
+            $op->loadMissing(['departemen', 'karyawan']);
+            $divisi = $op->departemen?->nama_departemen ?? 'Umum';
+            $pemohon = $op->karyawan?->nama ?? (auth()->user()?->name ?? 'Karyawan');
+            $totalFmt = 'Rp ' . number_format((float) $op->nominal, 0, ',', '.');
+
+            $recipients = \App\Models\User::role(['finance', 'super_admin'])
+                ->where('id', '!=', (int) ($op->requested_by ?? 0))
+                ->get();
+
+            foreach ($recipients as $recipient) {
+                \Filament\Notifications\Notification::make()
+                    ->title('Pengajuan Operasional Baru')
+                    ->body("{$op->kode_transaksi} dari {$pemohon} ({$divisi}) — {$totalFmt}. Menunggu ACC Finance.")
+                    ->warning()
+                    ->sendToDatabase($recipient);
+            }
+        } catch (\Throwable $e) {
+            // Jangan gagalkan simpan transaksi bila notifikasi database tidak tersedia
+        }
+    }
+
+    protected function notifyRequesterDecision(OperasionalPay $op, bool $approved): void
+    {
+        try {
+            if (! \App\Support\AppCache::hasTable('notifications') || ! $op->requested_by) {
+                return;
+            }
+
+            $recipient = \App\Models\User::find($op->requested_by);
+            if (! $recipient || (int) $recipient->id === (int) auth()->id()) {
+                return;
+            }
+
+            $totalFmt = 'Rp ' . number_format((float) $op->nominal, 0, ',', '.');
+            if ($approved) {
+                \Filament\Notifications\Notification::make()
+                    ->title('Pengajuan Operasional Disetujui')
+                    ->body("{$op->kode_transaksi} ({$totalFmt}) telah di-ACC Finance dan dicatat ke pembukuan.")
+                    ->success()
+                    ->sendToDatabase($recipient);
+            } else {
+                \Filament\Notifications\Notification::make()
+                    ->title('Pengajuan Operasional Ditolak')
+                    ->body("{$op->kode_transaksi} ditolak Finance. Alasan: {$op->rejected_reason}")
+                    ->danger()
+                    ->sendToDatabase($recipient);
+            }
+        } catch (\Throwable $e) {
+            // Abaikan error notifikasi agar transaksi akuntansi tetap aman
         }
     }
 
@@ -2770,7 +3113,7 @@ class TreasuryService
             return 'Masih terikat data Pinjaman / Cicilan Karyawan';
         }
 
-        if (\Illuminate\Support\Facades\Schema::hasTable('journal_entry_lines') && JournalEntryLine::where('coa_id', $coa->id)->exists()) {
+        if (\App\Support\AppCache::hasTable('journal_entry_lines') && JournalEntryLine::where('coa_id', $coa->id)->exists()) {
             return 'Sudah dipakai pada Jurnal Umum / Memorial';
         }
 
@@ -2789,7 +3132,7 @@ class TreasuryService
             return 'Masih terikat pengajuan / LPJ NPB';
         }
 
-        if (\Illuminate\Support\Facades\Schema::hasTable('hr_payroll_settings')) {
+        if (\App\Support\AppCache::hasTable('hr_payroll_settings')) {
             $hrCoaCols = [
                 'default_account_kas_id',
                 'coa_beban_gaji_umum_id',

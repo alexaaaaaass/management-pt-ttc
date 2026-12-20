@@ -2,9 +2,13 @@
 
 namespace App\Providers;
 
-use Illuminate\Support\ServiceProvider;
 use App\Models\Invoice;
 use App\Observers\InvoiceObserver;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -51,6 +55,7 @@ class AppServiceProvider extends ServiceProvider
             InvoiceObserver::class
         );
 
+        $this->configureProductionHardening();
         $this->registerCacheInvalidationHooks();
 
         // Jalankan pengecekan skema & perbaikan data satu kali saja (disimpan di storage/app agar tidak terhapus oleh cache:clear / optimize:clear)
@@ -214,7 +219,36 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Event-driven cache invalidation for navigation badges, master data, and Filament Shield roles/permissions.
+     * Production runtime hardening: HTTPS reverse-proxy safety, slow-query logging,
+     * and optional dev-time N+1 detection.
+     */
+    protected function configureProductionHardening(): void
+    {
+        if ($this->app->isProduction() && str_starts_with((string) config('app.url'), 'https://')) {
+            URL::forceScheme('https');
+        }
+
+        if (! $this->app->isProduction() && (bool) env('APP_PREVENT_LAZY_LOADING', false)) {
+            Model::preventLazyLoading(true);
+        }
+
+        // Catat query SQL lambat (> 1500ms) di production agar bottleneck baru cepat terdeteksi
+        if ($this->app->isProduction() && ! $this->app->runningInConsole()) {
+            DB::listen(function ($query): void {
+                if (($query->time ?? 0) >= 1500) {
+                    Log::warning('Slow SQL query detected', [
+                        'time_ms' => round((float) $query->time, 2),
+                        'sql'     => $query->sql,
+                        'url'     => request()?->fullUrl(),
+                    ]);
+                }
+            });
+        }
+    }
+
+    /**
+     * Event-driven cache invalidation for navigation badges, master data, dashboards,
+     * widgets, ESS overview, and Filament Shield roles/permissions.
      */
     protected function registerCacheInvalidationHooks(): void
     {
@@ -227,22 +261,73 @@ class AppServiceProvider extends ServiceProvider
         };
 
         // Master Data
-        $bind(\App\Models\MasterCOA::class, fn () => \App\Support\AppCache::forgetMasterCoa());
+        $bind(\App\Models\MasterCOA::class, function (): void {
+            \App\Support\AppCache::forgetMasterCoa();
+            \App\Support\AppCache::forgetWidgets();
+        });
         $bind(\App\Models\MasterSupplier::class, fn () => \App\Support\AppCache::forgetMasterSuppliers());
         $bind(\App\Models\HrPayrollSetting::class, fn () => \App\Support\AppCache::forgetHrPayrollSetting());
 
         // Navigation Badges
-        $bind(\App\Models\IMRPrinting::class, fn () => \App\Support\AppCache::forgetImrBadges());
-        $bind(\App\Models\NpbRequest::class, fn () => \App\Support\AppCache::forgetNpbBadge());
-        $bind(\App\Models\Gaji::class, fn () => \App\Support\AppCache::forgetFinanceHrdBadge());
+        $bind(\App\Models\IMRPrinting::class, function (): void {
+            \App\Support\AppCache::forgetImrBadges();
+            \App\Support\AppCache::forgetRoleDashboards();
+        });
+        $bind(\App\Models\NpbRequest::class, function (): void {
+            \App\Support\AppCache::forgetNpbBadge();
+            \App\Support\AppCache::forgetRoleDashboards();
+        });
+        $bind(\App\Models\OperasionalPay::class, function (): void {
+            \App\Support\AppCache::forgetOperasionalBadge();
+            \App\Support\AppCache::forgetWidgets();
+            \App\Support\AppCache::forgetRoleDashboards();
+        });
+        $bind(\App\Models\Gaji::class, function ($model): void {
+            \App\Support\AppCache::forgetFinanceHrdBadge();
+            \App\Support\AppCache::forgetRoleDashboards();
+            \App\Support\AppCache::forgetEmployeeOverview($model->karyawan_id ?? null);
+        });
 
+        // HRD Approval & ESS Overview
         foreach ([
             \App\Models\Cuti::class,
             \App\Models\Izin::class,
             \App\Models\Lembur::class,
             \App\Models\PengPinjaman::class,
         ] as $hrdApprovalModel) {
-            $bind($hrdApprovalModel, fn () => \App\Support\AppCache::forgetHrdApprovalBadge());
+            $bind($hrdApprovalModel, function ($model): void {
+                \App\Support\AppCache::forgetHrdApprovalBadge();
+                \App\Support\AppCache::forgetRoleDashboards();
+                \App\Support\AppCache::forgetEmployeeOverview($model->karyawan_id ?? null);
+            });
+        }
+
+        foreach ([\App\Models\Absensi::class, \App\Models\PembPinjaman::class] as $essModel) {
+            $bind($essModel, function ($model): void {
+                \App\Support\AppCache::forgetEmployeeOverview($model->karyawan_id ?? null);
+            });
+        }
+
+        // Dashboard Widgets & Role KPI Cache (O(1) version bump on transaction write)
+        foreach ([
+            \App\Models\Invoice::class,
+            \App\Models\InvPayment::class,
+            \App\Models\PoBilling::class,
+            \App\Models\PoBillPay::class,
+            \App\Models\TransKas::class,
+            \App\Models\TransKasBank::class,
+            \App\Models\SalesOrder::class,
+            \App\Models\PurchaseOrder::class,
+            \App\Models\PurchaseRequest::class,
+            \App\Models\PenerimaanBarang::class,
+            \App\Models\MasterSpk::class,
+            \App\Models\PracetakProcess::class,
+            \App\Models\PracetakMaterialStock::class,
+        ] as $widgetSourceModel) {
+            $bind($widgetSourceModel, function (): void {
+                \App\Support\AppCache::forgetWidgets();
+                \App\Support\AppCache::forgetRoleDashboards();
+            });
         }
 
         // Roles & Filament Shield Permissions

@@ -277,11 +277,13 @@ class PurchaseOrderService
 
         $isMultiSupplier = count($groupedBySupplier) > 1;
         $poDate = $headerData['po_date'] ?? now()->toDateString();
-        $ppn = $this->parseAmount($headerData['ppn'] ?? 0);
+        $prTaxType = $prId ? PurchaseRequest::whereKey($prId)->value('tax_type') : null;
+        $taxType = \App\Support\TaxType::normalize($prTaxType ?: ($headerData['tax_type'] ?? null));
+        $ppn = \App\Support\TaxType::isNonPpn($taxType) ? 0.0 : $this->parseAmount($headerData['ppn'] ?? 11);
         $ongkir = $isMultiSupplier ? 0.0 : $this->parseAmount($headerData['ongkir'] ?? 0);
         $dp = $isMultiSupplier ? 0.0 : $this->parseAmount($headerData['dp'] ?? 0);
 
-        return DB::transaction(function () use ($groupedBySupplier, $headerData, $poDate, $ppn, $ongkir, $dp, $prId) {
+        return DB::transaction(function () use ($groupedBySupplier, $headerData, $poDate, $taxType, $ppn, $ongkir, $dp, $prId) {
             $created = new Collection();
 
             foreach ($groupedBySupplier as $supplierId => $supplierRows) {
@@ -291,6 +293,7 @@ class PurchaseOrderService
                     'supplier_id'         => $supplierId,
                     'po_date'             => $poDate,
                     'po_type'             => $headerData['po_type'] ?? 'reguler',
+                    'tax_type'            => $taxType,
                     'eta'                 => $headerData['eta'] ?? null,
                     'currency'            => $headerData['currency'] ?? 'IDR',
                     'ppn'                 => $ppn,
@@ -352,7 +355,16 @@ class PurchaseOrderService
                 $data['status'] = 'Open';
             }
 
-            if (array_key_exists('ppn', $data)) {
+            if (! empty($data['purchase_request_id'])) {
+                $prTax = PurchaseRequest::whereKey($data['purchase_request_id'])->value('tax_type');
+                $data['tax_type'] = \App\Support\TaxType::normalize($prTax ?: ($data['tax_type'] ?? null));
+            } else {
+                $data['tax_type'] = \App\Support\TaxType::normalize($data['tax_type'] ?? null);
+            }
+
+            if (\App\Support\TaxType::isNonPpn($data['tax_type'])) {
+                $data['ppn'] = 0.0;
+            } elseif (array_key_exists('ppn', $data)) {
                 $data['ppn'] = $this->parseAmount($data['ppn']);
             }
             if (array_key_exists('ongkir', $data)) {
@@ -427,7 +439,16 @@ class PurchaseOrderService
             }
 
             unset($data['pr_preview']);
-            if (array_key_exists('ppn', $data)) {
+            if (! empty($data['purchase_request_id'])) {
+                $prTax = PurchaseRequest::whereKey($data['purchase_request_id'])->value('tax_type');
+                $data['tax_type'] = \App\Support\TaxType::normalize($prTax ?: ($data['tax_type'] ?? null));
+            } else {
+                $data['tax_type'] = \App\Support\TaxType::normalize($data['tax_type'] ?? null);
+            }
+
+            if (\App\Support\TaxType::isNonPpn($data['tax_type'])) {
+                $data['ppn'] = 0.0;
+            } elseif (array_key_exists('ppn', $data)) {
                 $data['ppn'] = $this->parseAmount($data['ppn']);
             }
             if (array_key_exists('ongkir', $data)) {

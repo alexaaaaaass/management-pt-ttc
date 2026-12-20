@@ -9,12 +9,14 @@
             || trim($this->searchQuery) !== '';
 
         $refLabels = [
-            'TRANS_BANK_MASUK'  => 'Bank Masuk',
-            'TRANS_BANK_KELUAR' => 'Bank Keluar',
-            'TRANS_BANK'        => 'Semua Bank (Masuk & Keluar)',
-            'TRANS_KAS_MASUK'   => 'Kas Masuk',
-            'TRANS_KAS_KELUAR'  => 'Kas Keluar',
-            'TRANS_KAS'         => 'Semua Kas (Masuk & Keluar)',
+            'TRANS_BANK_MASUK'      => 'Bank Masuk',
+            'TRANS_BANK_KELUAR'     => 'Bank Keluar',
+            'TRANS_BANK'            => 'Semua Bank (Masuk & Keluar)',
+            'TRANS_KAS_MASUK'       => 'Kas Masuk',
+            'TRANS_KAS_KELUAR'      => 'Kas Keluar',
+            'TRANS_KAS'             => 'Semua Kas (Masuk & Keluar)',
+            'TRANS_TRANSFER_MASUK'  => 'Transfer Masuk',
+            'TRANS_TRANSFER_KELUAR' => 'Transfer Keluar',
             'INVOICE'           => 'Invoice Penjualan',
             'INV_PAYMENT'       => 'Pembayaran Bon/Invoice',
             'PO_BILLING'        => 'Tagihan PO',
@@ -859,6 +861,11 @@
                             @endif
                             · Saldo Akhir: <strong>{{ $fmt($afm['account_ending_balance'], 2) }}</strong>
                         </div>
+                        @if(!empty($afm['is_cash_bank']))
+                            <div style="margin-top: 3px; font-size: 11.5px; color: var(--gl-text-muted);">
+                                Standar Buku Besar (Akun Aset Kas/Bank): Debit = Uang Masuk (+), Kredit = Uang Keluar (&minus;).
+                            </div>
+                        @endif
                     </div>
                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;" class="gl-hide-print">
                         <a
@@ -965,10 +972,10 @@
                                 @php
                                     $srcPill = match ($row['ref_type']) {
                                         'INVOICE', 'TRANS_KAS', 'TRANS_BANK' => 'gl-p-blue',
-                                        'TRANS_BANK_MASUK', 'TRANS_KAS_MASUK', 'INV_PAYMENT', 'NPB_SETTLEMENT', 'PINJAMAN_BAYAR' => 'gl-p-emerald',
+                                        'TRANS_BANK_MASUK', 'TRANS_KAS_MASUK', 'TRANS_TRANSFER_MASUK', 'INV_PAYMENT', 'NPB_SETTLEMENT', 'PINJAMAN_BAYAR' => 'gl-p-emerald',
                                         'TRANS_KAS_KELUAR', 'OPERASIONAL_PAY', 'PAYROLL_BORONGAN', 'BPJS_REMITTANCE', 'PINJAMAN_CAIR' => 'gl-p-amber',
                                         'JOURNAL_MEMORIAL', 'PAYROLL' => 'gl-p-violet',
-                                        'TRANS_BANK_KELUAR', 'PO_BILLING', 'PO_BILL_PAY', 'NPB_DISBURSEMENT' => 'gl-p-rose',
+                                        'TRANS_BANK_KELUAR', 'TRANS_TRANSFER_KELUAR', 'PO_BILLING', 'PO_BILL_PAY', 'NPB_DISBURSEMENT' => 'gl-p-rose',
                                         default => 'gl-p-gray',
                                     };
                                 @endphp

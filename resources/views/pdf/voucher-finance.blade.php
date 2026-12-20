@@ -75,6 +75,52 @@
         </tr>
     </table>
 
+    @if(!empty($items))
+        <div style="font-size: 9.5px; font-weight: bold; text-transform: uppercase; color: #374151; margin-bottom: 4px;">
+            Rincian Barang / Kebutuhan Operasional
+        </div>
+        <table class="journal-table" style="margin-bottom: 12px;">
+            <thead>
+                <tr>
+                    <th style="width: 6%; text-align: center;">No</th>
+                    <th style="width: 44%; text-align: left;">Nama Barang / Kebutuhan</th>
+                    <th style="width: 14%; text-align: right;">Qty</th>
+                    <th style="width: 18%; text-align: right;">Harga Satuan</th>
+                    <th style="width: 18%; text-align: right;">Subtotal</th>
+                </tr>
+            </thead>
+            <tbody>
+                @php $itemsTotal = 0; @endphp
+                @foreach ($items as $idx => $item)
+                    @php
+                        $itemsTotal += (float) $item['subtotal'];
+                        $qtyDisp = fmod((float) $item['qty'], 1.0) == 0.0
+                            ? number_format((float) $item['qty'], 0, ',', '.')
+                            : number_format((float) $item['qty'], 2, ',', '.');
+                    @endphp
+                    <tr>
+                        <td style="text-align: center;">{{ $idx + 1 }}</td>
+                        <td>
+                            {{ $item['nama_item'] }}
+                            @if(!empty($item['catatan']))
+                                <div style="font-size: 9px; color: #6b7280; margin-top: 2px;">{{ $item['catatan'] }}</div>
+                            @endif
+                        </td>
+                        <td style="text-align: right;">{{ $qtyDisp }} {{ $item['satuan'] }}</td>
+                        <td style="text-align: right;">Rp {{ number_format((float) $item['harga_satuan'], 0, ',', '.') }}</td>
+                        <td style="text-align: right;">Rp {{ number_format((float) $item['subtotal'], 0, ',', '.') }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="4" style="text-align: right;">TOTAL RINCIAN ITEM</td>
+                    <td style="text-align: right;">Rp {{ number_format($itemsTotal, 0, ',', '.') }}</td>
+                </tr>
+            </tfoot>
+        </table>
+    @endif
+
     <table class="journal-table">
         <thead>
             <tr>
@@ -125,7 +171,7 @@
             </td>
             <td>
                 <div class="sig-role">Diperiksa Oleh (Accounting)</div>
-                <div class="sig-name">( ............................ )</div>
+                <div class="sig-name">( {{ !empty($approver_nama) ? $approver_nama : '............................' }} )</div>
             </td>
             <td>
                 <div class="sig-role">Disetujui Oleh (Direksi)</div>

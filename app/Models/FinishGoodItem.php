@@ -103,7 +103,23 @@ class FinishGoodItem extends Model
 
     public function stock()
     {
-        return $this->hasOne(FinishGoodStock::class, 'finish_good_item_id');
+        return $this->hasOne(FinishGoodStock::class, 'finish_good_item_id')
+            ->orderByRaw("CASE WHEN tax_type = 'PPN' THEN 0 ELSE 1 END");
+    }
+
+    public function stocks()
+    {
+        return $this->hasMany(FinishGoodStock::class, 'finish_good_item_id');
+    }
+
+    public function stockPpn()
+    {
+        return $this->hasOne(FinishGoodStock::class, 'finish_good_item_id')->where('tax_type', \App\Support\TaxType::PPN);
+    }
+
+    public function stockNonPpn()
+    {
+        return $this->hasOne(FinishGoodStock::class, 'finish_good_item_id')->where('tax_type', \App\Support\TaxType::NON_PPN);
     }
 
     public function movements()
@@ -155,7 +171,7 @@ class FinishGoodItem extends Model
 
         static::created(function ($model) {
             FinishGoodStock::firstOrCreate(
-                ['finish_good_item_id' => $model->id],
+                ['finish_good_item_id' => $model->id, 'tax_type' => \App\Support\TaxType::PPN],
                 ['on_hand' => 0, 'blocked' => 0]
             );
         });

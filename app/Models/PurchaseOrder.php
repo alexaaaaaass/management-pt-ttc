@@ -10,6 +10,7 @@ class PurchaseOrder extends Model
       protected $fillable = [
         'no_po',
         'po_type', // tambahkan ini
+        'tax_type',
         'purchase_request_id',
         'supplier_id',
         'po_date',
@@ -55,11 +56,44 @@ class PurchaseOrder extends Model
         return app(\App\Services\PurchaseOrder\PurchaseOrderService::class)->getReceivingProgress($this);
     }
 
+    public function getResolvedTaxTypeAttribute(): string
+    {
+        if (! empty($this->attributes['tax_type'])) {
+            return \App\Support\TaxType::normalize($this->attributes['tax_type']);
+        }
+
+        if ($this->purchase_request_id) {
+            return $this->purchaseRequest?->resolved_tax_type ?? \App\Support\TaxType::DEFAULT;
+        }
+
+        return ((float) ($this->ppn ?? 0)) > 0 ? \App\Support\TaxType::PPN : \App\Support\TaxType::NON_PPN;
+    }
+
     protected static function booted()
     {
         static::creating(function ($po) {
             if (empty($po->no_po)) {
                 $po->no_po = app(\App\Services\PurchaseOrder\PurchaseOrderService::class)->generateNoPo($po->po_date);
+            }
+
+            if ($po->purchase_request_id && empty($po->tax_type)) {
+                $prTax = PurchaseRequest::where('id', $po->purchase_request_id)->value('tax_type');
+                $po->tax_type = \App\Support\TaxType::normalize($prTax);
+            } else {
+                $po->tax_type = \App\Support\TaxType::normalize($po->tax_type);
+            }
+
+            if (\App\Support\TaxType::isNonPpn($po->tax_type)) {
+                $po->ppn = 0;
+            }
+        });
+
+        static::updating(function ($po) {
+            if (! empty($po->tax_type)) {
+                $po->tax_type = \App\Support\TaxType::normalize($po->tax_type);
+                if (\App\Support\TaxType::isNonPpn($po->tax_type)) {
+                    $po->ppn = 0;
+                }
             }
         });
 

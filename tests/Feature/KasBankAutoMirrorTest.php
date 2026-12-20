@@ -7,6 +7,7 @@ use App\Models\MasterCOA;
 use App\Models\TransKas;
 use App\Models\TransKasBank;
 use App\Models\User;
+use App\Services\Finance\FinancialReportService;
 use App\Services\Finance\TreasuryService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Validation\ValidationException;
@@ -257,5 +258,102 @@ class KasBankAutoMirrorTest extends TestCase
 
         $this->assertEquals(1350000.0, $treasury->getCurrentBalance($coa->id));
         $this->assertEquals(1350000.0, (float) $coa->fresh()->saldo_berjalan);
+    }
+
+    public function test_general_ledger_labels_inter_cash_bank_transfers_accurately_and_shows_cash_bank_note_in_pdf(): void
+    {
+        $treasury = app(TreasuryService::class);
+        $reportService = app(FinancialReportService::class);
+        $expenseCoa = MasterCOA::where('kode_akun', 'like', '60%')->firstOrFail();
+
+        // 1. Pindah buku BRI -> BCA dicatat sebagai BANK_KELUAR dari BRI
+        $bankTransfer = $treasury->recordBank([
+            'tipe_transaksi'    => 'BANK_KELUAR',
+            'gudang'            => 'TTC',
+            'tanggal_transaksi' => '2026-12-19',
+            'account_bank_id'   => $this->bankBri->id,
+            'account_lawan_id'  => $this->bankBca->id,
+            'nominal'           => 2500000,
+            'keterangan'        => 'Buka rekening BCA',
+        ]);
+
+        // 2. Top-up Kas Kecil dari BCA dicatat sebagai KAS_MASUK
+        $kasTopup = $treasury->recordKas([
+            'tipe_transaksi'    => 'KAS_MASUK',
+            'gudang'            => 'TTC',
+            'tanggal_transaksi' => '2026-12-19',
+            'account_kas_id'    => $this->kasKecil->id,
+            'account_bank_id'   => $this->bankBca->id,
+            'nominal'           => 1000000,
+            'keterangan'        => 'Modal Petty Cash',
+        ]);
+
+        // 3. Pengeluaran biasa BCA -> Beban (bukan akun Kas/Bank)
+        $bankExpense = $treasury->recordBank([
+            'tipe_transaksi'    => 'BANK_KELUAR',
+            'gudang'            => 'TTC',
+            'tanggal_transaksi' => '2026-12-19',
+            'account_bank_id'   => $this->bankBca->id,
+            'account_lawan_id'  => $expenseCoa->id,
+            'nominal'           => 50000,
+            'keterangan'        => 'Biaya Admin BCA',
+        ]);
+
+        $bankMovs = CoaMovement::with('coa')
+            ->where('reference_type', 'TRANS_BANK')
+            ->whereIn('reference_id', [$bankTransfer->id, $bankExpense->id])
+            ->get();
+        $kasMovs = CoaMovement::with('coa')
+            ->where('reference_type', 'TRANS_KAS')
+            ->where('reference_id', $kasTopup->id)
+            ->get();
+
+        $allMovs = $bankMovs->concat($kasMovs);
+        $cbTypes = $reportService->loadCashBankTypes($allMovs);
+
+        // Sisi BRI (KREDIT) pada BANK_KELUAR BRI->BCA tetap "Bank Keluar" (merah)
+        $briOut = $bankMovs->first(fn ($m) => $m->reference_id === $bankTransfer->id && $m->coa_id === $this->bankBri->id);
+        $briOutMeta = $reportService->resolveMovementRefMeta($briOut, $cbTypes['bank'], $cbTypes['kas']);
+        $this->assertSame('Bank Keluar', $briOutMeta['label']);
+        $this->assertSame('TRANS_BANK_KELUAR', $briOutMeta['key']);
+        $this->assertSame('badge-keluar', $briOutMeta['pdf_class']);
+
+        // Sisi BCA (DEBIT) pada BANK_KELUAR BRI->BCA harus "Transfer Masuk" (hijau), bukan "Bank Keluar" merah!
+        $bcaIn = $bankMovs->first(fn ($m) => $m->reference_id === $bankTransfer->id && $m->coa_id === $this->bankBca->id);
+        $bcaInMeta = $reportService->resolveMovementRefMeta($bcaIn, $cbTypes['bank'], $cbTypes['kas']);
+        $this->assertSame('Transfer Masuk', $bcaInMeta['label']);
+        $this->assertSame('TRANS_TRANSFER_MASUK', $bcaInMeta['key']);
+        $this->assertSame('badge-masuk', $bcaInMeta['pdf_class']);
+
+        // Sisi Kas Kecil (DEBIT) pada KAS_MASUK tetap "Kas Masuk" (hijau)
+        $kasIn = $kasMovs->first(fn ($m) => $m->coa_id === $this->kasKecil->id);
+        $kasInMeta = $reportService->resolveMovementRefMeta($kasIn, $cbTypes['bank'], $cbTypes['kas']);
+        $this->assertSame('Kas Masuk', $kasInMeta['label']);
+        $this->assertSame('TRANS_KAS_MASUK', $kasInMeta['key']);
+
+        // Sisi BCA (KREDIT) pada KAS_MASUK dari BCA harus "Transfer Keluar" (merah), bukan "Kas Masuk" hijau!
+        $bcaOutToKas = $kasMovs->first(fn ($m) => $m->coa_id === $this->bankBca->id);
+        $bcaOutMeta = $reportService->resolveMovementRefMeta($bcaOutToKas, $cbTypes['bank'], $cbTypes['kas']);
+        $this->assertSame('Transfer Keluar', $bcaOutMeta['label']);
+        $this->assertSame('TRANS_TRANSFER_KELUAR', $bcaOutMeta['key']);
+        $this->assertSame('badge-keluar', $bcaOutMeta['pdf_class']);
+
+        // Sisi Beban (DEBIT) pada BANK_KELUAR ke akun non-Kas/Bank harus tetap "Bank Keluar"
+        $expLeg = $bankMovs->first(fn ($m) => $m->reference_id === $bankExpense->id && $m->coa_id === $expenseCoa->id);
+        $expMeta = $reportService->resolveMovementRefMeta($expLeg, $cbTypes['bank'], $cbTypes['kas']);
+        $this->assertSame('Bank Keluar', $expMeta['label']);
+        $this->assertSame('TRANS_BANK_KELUAR', $expMeta['key']);
+
+        // Render PDF untuk akun BCA (Kas/Bank): catatan standar akuntansi & label Transfer Masuk/Keluar muncul
+        $bcaReport = $reportService->getGeneralLedgerReport('2026-12-19', '2026-12-19', (string) $this->bankBca->id);
+        $bcaHtml = view('pdf.general-ledger', ['logoBase64' => null, 'data' => $bcaReport])->render();
+        $this->assertStringContainsString('Standar Buku Besar (Akun Aset Kas/Bank):', $bcaHtml);
+        $this->assertStringContainsString('Transfer Masuk', $bcaHtml);
+        $this->assertStringContainsString('Transfer Keluar', $bcaHtml);
+
+        // Render PDF untuk akun Beban (non-Kas/Bank): catatan Kas/Bank tidak muncul
+        $expReport = $reportService->getGeneralLedgerReport('2026-12-19', '2026-12-19', (string) $expenseCoa->id);
+        $expHtml = view('pdf.general-ledger', ['logoBase64' => null, 'data' => $expReport])->render();
+        $this->assertStringNotContainsString('Standar Buku Besar (Akun Aset Kas/Bank):', $expHtml);
     }
 }

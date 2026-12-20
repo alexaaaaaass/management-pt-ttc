@@ -8,6 +8,7 @@ use App\Models\SuratJalan;
 use App\Models\SuratJalanItem;
 use App\Services\Inventory\FinishGoodStockService;
 use App\Services\Inventory\StockService;
+use App\Support\TaxType;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -52,6 +53,9 @@ class SuratJalanService
             }
 
             $salesOrder = SalesOrder::with(['items', 'itemable'])->findOrFail($salesOrderId);
+            $taxType = $salesOrder->resolved_tax_type;
+            $taxLabel = TaxType::label($taxType);
+            $data['tax_type'] = $taxType;
 
             // Generate nomor surat jalan jika belum ada
             if (empty($data['kode_surat_jalan'])) {
@@ -82,7 +86,7 @@ class SuratJalanService
 
                 if ($qtyKirim > $available) {
                     throw ValidationException::withMessages([
-                        'qty_pengiriman' => "Stok barang jadi tidak mencukupi untuk dikirim (Tersedia siap kirim: " . number_format($available, 0, ',', '.') . " pcs, diminta: " . number_format($qtyKirim, 0, ',', '.') . " pcs).",
+                        'qty_pengiriman' => "Stok barang jadi [{$taxLabel}] tidak mencukupi untuk dikirim (Tersedia siap kirim: " . number_format($available, 0, ',', '.') . " pcs, diminta: " . number_format($qtyKirim, 0, ',', '.') . " pcs).",
                     ]);
                 }
             }
@@ -104,11 +108,12 @@ class SuratJalanService
                             reference: $suratJalan,
                             source: 'SURAT_JALAN',
                             spkId: $suratJalan->spk_id,
-                            remarks: 'Pengiriman Surat Jalan - ' . $suratJalan->kode_surat_jalan
+                            remarks: 'Pengiriman Surat Jalan - ' . $suratJalan->kode_surat_jalan,
+                            taxType: $taxType
                         );
 
                         if ($toRelease > 0) {
-                            $this->finishGoodStockService->releaseReservedStock((int) $fgId, $toRelease);
+                            $this->finishGoodStockService->releaseReservedStock((int) $fgId, $toRelease, $taxType);
                         }
                     }
                     break;
@@ -118,10 +123,10 @@ class SuratJalanService
                     $qtyKirim = (float) ($data['qty_pengiriman'] ?? 0);
 
                     if ($item && $qtyKirim > 0) {
-                        $availableStock = $this->stockService->getAvailableStock($item->master_item_id);
+                        $availableStock = $this->stockService->getAvailableStock($item->master_item_id, $taxType);
                         if ($qtyKirim > $availableStock) {
                             throw ValidationException::withMessages([
-                                'qty_pengiriman' => "Stok material tidak mencukupi (Tersedia: {$availableStock}, Diminta: {$qtyKirim}).",
+                                'qty_pengiriman' => "Stok material [{$taxLabel}] tidak mencukupi (Tersedia: {$availableStock}, Diminta: {$qtyKirim}).",
                             ]);
                         }
 
@@ -136,7 +141,8 @@ class SuratJalanService
                             itemId: $item->master_item_id,
                             qty: $qtyKirim,
                             reference: $suratJalan,
-                            remarks: 'Pengiriman Material - ' . $suratJalan->kode_surat_jalan
+                            remarks: 'Pengiriman Material - ' . $suratJalan->kode_surat_jalan,
+                            taxType: $taxType
                         );
                     }
                     break;
@@ -149,10 +155,10 @@ class SuratJalanService
                         }
 
                         $masterItemId = (int) $row['master_item_id'];
-                        $availableStock = $this->stockService->getAvailableStock($masterItemId);
+                        $availableStock = $this->stockService->getAvailableStock($masterItemId, $taxType);
                         if ($qty > $availableStock) {
                             throw ValidationException::withMessages([
-                                'items' => "Stok material tidak mencukupi untuk item ID {$masterItemId} (Tersedia: {$availableStock}, Diminta: {$qty}).",
+                                'items' => "Stok material [{$taxLabel}] tidak mencukupi untuk item ID {$masterItemId} (Tersedia: {$availableStock}, Diminta: {$qty}).",
                             ]);
                         }
 
@@ -167,7 +173,8 @@ class SuratJalanService
                             itemId: $masterItemId,
                             qty: $qty,
                             reference: $suratJalan,
-                            remarks: 'Pengiriman Material - ' . $suratJalan->kode_surat_jalan
+                            remarks: 'Pengiriman Material - ' . $suratJalan->kode_surat_jalan,
+                            taxType: $taxType
                         );
                     }
                     break;
@@ -188,6 +195,7 @@ class SuratJalanService
             }
 
             $suratJalan->loadMissing(['items', 'salesOrder.items']);
+            $oldTaxType = $suratJalan->resolved_tax_type;
 
             // 1a. Rollback pemotongan stok barang jadi lama jika mode SPK
             if ($suratJalan->salesOrder?->mode === 'SPK' && $suratJalan->salesOrder?->itemable_id && (float) $suratJalan->qty_pengiriman > 0) {
@@ -201,11 +209,12 @@ class SuratJalanService
                     reference: $suratJalan,
                     source: 'SURAT_JALAN',
                     spkId: $suratJalan->spk_id,
-                    remarks: 'Rollback Update Surat Jalan - ' . $suratJalan->kode_surat_jalan
+                    remarks: 'Rollback Update Surat Jalan - ' . $suratJalan->kode_surat_jalan,
+                    taxType: $oldTaxType
                 );
 
                 if ($toReReserve > 0) {
-                    $this->finishGoodStockService->reserveStock($oldFgId, $toReReserve);
+                    $this->finishGoodStockService->reserveStock($oldFgId, $toReReserve, $oldTaxType);
                 }
             }
 
@@ -216,7 +225,8 @@ class SuratJalanService
                         itemId: $oldItem->master_item_id,
                         qty: (float) $oldItem->qty_kirim,
                         reference: $suratJalan,
-                        remarks: 'Rollback Update Surat Jalan - ' . $suratJalan->kode_surat_jalan
+                        remarks: 'Rollback Update Surat Jalan - ' . $suratJalan->kode_surat_jalan,
+                        taxType: $oldTaxType
                     );
                 }
             }
@@ -225,6 +235,9 @@ class SuratJalanService
             // 2. Hubungkan SPK jika mode SPK
             $salesOrderId = $data['sales_order_id'] ?? $suratJalan->sales_order_id;
             $salesOrder = SalesOrder::with(['items', 'itemable'])->findOrFail($salesOrderId);
+            $newTaxType = $salesOrder->resolved_tax_type;
+            $newTaxLabel = TaxType::label($newTaxType);
+            $data['tax_type'] = $newTaxType;
 
             $spk = null;
             if ($salesOrder->mode === 'SPK' || empty($data['spk_id'])) {
@@ -254,7 +267,7 @@ class SuratJalanService
 
                 if ($qtyKirim > $available) {
                     throw ValidationException::withMessages([
-                        'qty_pengiriman' => "Stok barang jadi tidak mencukupi untuk dikirim (Tersedia siap kirim: " . number_format($available, 0, ',', '.') . " pcs, diminta: " . number_format($qtyKirim, 0, ',', '.') . " pcs).",
+                        'qty_pengiriman' => "Stok barang jadi [{$newTaxLabel}] tidak mencukupi untuk dikirim (Tersedia siap kirim: " . number_format($available, 0, ',', '.') . " pcs, diminta: " . number_format($qtyKirim, 0, ',', '.') . " pcs).",
                     ]);
                 }
             }
@@ -275,11 +288,12 @@ class SuratJalanService
                             reference: $suratJalan,
                             source: 'SURAT_JALAN',
                             spkId: $suratJalan->spk_id,
-                            remarks: 'Pengiriman Surat Jalan (Update) - ' . $suratJalan->kode_surat_jalan
+                            remarks: 'Pengiriman Surat Jalan (Update) - ' . $suratJalan->kode_surat_jalan,
+                            taxType: $newTaxType
                         );
 
                         if ($toRelease > 0) {
-                            $this->finishGoodStockService->releaseReservedStock((int) $fgId, $toRelease);
+                            $this->finishGoodStockService->releaseReservedStock((int) $fgId, $toRelease, $newTaxType);
                         }
                     }
                     break;
@@ -289,10 +303,10 @@ class SuratJalanService
                     $qtyKirim = (float) ($data['qty_pengiriman'] ?? 0);
 
                     if ($item && $qtyKirim > 0) {
-                        $availableStock = $this->stockService->getAvailableStock($item->master_item_id);
+                        $availableStock = $this->stockService->getAvailableStock($item->master_item_id, $newTaxType);
                         if ($qtyKirim > $availableStock) {
                             throw ValidationException::withMessages([
-                                'qty_pengiriman' => "Stok material tidak mencukupi (Tersedia: {$availableStock}, Diminta: {$qtyKirim}).",
+                                'qty_pengiriman' => "Stok material [{$newTaxLabel}] tidak mencukupi (Tersedia: {$availableStock}, Diminta: {$qtyKirim}).",
                             ]);
                         }
 
@@ -307,7 +321,8 @@ class SuratJalanService
                             itemId: $item->master_item_id,
                             qty: $qtyKirim,
                             reference: $suratJalan,
-                            remarks: 'Pengiriman Material (Update) - ' . $suratJalan->kode_surat_jalan
+                            remarks: 'Pengiriman Material (Update) - ' . $suratJalan->kode_surat_jalan,
+                            taxType: $newTaxType
                         );
                     }
                     break;
@@ -320,10 +335,10 @@ class SuratJalanService
                         }
 
                         $masterItemId = (int) $row['master_item_id'];
-                        $availableStock = $this->stockService->getAvailableStock($masterItemId);
+                        $availableStock = $this->stockService->getAvailableStock($masterItemId, $newTaxType);
                         if ($qty > $availableStock) {
                             throw ValidationException::withMessages([
-                                'items' => "Stok material tidak mencukupi untuk item ID {$masterItemId} (Tersedia: {$availableStock}, Diminta: {$qty}).",
+                                'items' => "Stok material [{$newTaxLabel}] tidak mencukupi untuk item ID {$masterItemId} (Tersedia: {$availableStock}, Diminta: {$qty}).",
                             ]);
                         }
 
@@ -338,7 +353,8 @@ class SuratJalanService
                             itemId: $masterItemId,
                             qty: $qty,
                             reference: $suratJalan,
-                            remarks: 'Pengiriman Material (Update) - ' . $suratJalan->kode_surat_jalan
+                            remarks: 'Pengiriman Material (Update) - ' . $suratJalan->kode_surat_jalan,
+                            taxType: $newTaxType
                         );
                     }
                     break;
@@ -359,6 +375,7 @@ class SuratJalanService
             }
 
             $suratJalan->loadMissing(['items', 'salesOrder']);
+            $taxType = $suratJalan->resolved_tax_type;
 
             // Kembalikan stok barang jadi jika mode SPK
             if ($suratJalan->salesOrder?->mode === 'SPK' && $suratJalan->salesOrder?->itemable_id && (float) $suratJalan->qty_pengiriman > 0) {
@@ -372,11 +389,12 @@ class SuratJalanService
                     reference: $suratJalan,
                     source: 'SURAT_JALAN',
                     spkId: $suratJalan->spk_id,
-                    remarks: 'Rollback Hapus Surat Jalan - ' . $suratJalan->kode_surat_jalan
+                    remarks: 'Rollback Hapus Surat Jalan - ' . $suratJalan->kode_surat_jalan,
+                    taxType: $taxType
                 );
 
                 if ($toReReserve > 0) {
-                    $this->finishGoodStockService->reserveStock($fgId, $toReReserve);
+                    $this->finishGoodStockService->reserveStock($fgId, $toReReserve, $taxType);
                 }
             }
 
@@ -387,7 +405,8 @@ class SuratJalanService
                         itemId: $item->master_item_id,
                         qty: (float) $item->qty_kirim,
                         reference: $suratJalan,
-                        remarks: 'Rollback Hapus Surat Jalan - ' . $suratJalan->kode_surat_jalan
+                        remarks: 'Rollback Hapus Surat Jalan - ' . $suratJalan->kode_surat_jalan,
+                        taxType: $taxType
                     );
                 }
             }
@@ -457,8 +476,9 @@ class SuratJalanService
             return $spk ? (float) ($spk->on_hand_stock + $fallbackExtra) : 0.0;
         }
 
-        $onHand = $this->finishGoodStockService->getAvailableStock((int) $fgId);
-        $freeStock = $this->finishGoodStockService->getFreeBufferStock((int) $fgId);
+        $taxType = $salesOrder->resolved_tax_type;
+        $onHand = $this->finishGoodStockService->getAvailableStock((int) $fgId, $taxType);
+        $freeStock = $this->finishGoodStockService->getFreeBufferStock((int) $fgId, $taxType);
         $qtyFromStock = (float) ($salesOrder->qty_from_stock ?? 0);
 
         $otherShipped = (float) SuratJalan::where('sales_order_id', $salesOrder->id)

@@ -516,14 +516,16 @@ class FinancePdfController extends Controller
             return $this->buildCommissionRequestPdf((string) $orderKey, $operasionalPay);
         }
 
-        $operasionalPay->loadMissing(['accountKas', 'accountBeban', 'karyawan', 'supplier']);
+        $operasionalPay->loadMissing(['accountKas', 'accountBeban', 'karyawan', 'supplier', 'departemen', 'items', 'approver']);
 
         $extraInfo = array_filter([
+            $operasionalPay->departemen?->nama_departemen ? "Divisi: {$operasionalPay->departemen->nama_departemen}" : null,
+            filled($operasionalPay->penerima_nama) ? "Toko/Penerima: {$operasionalPay->penerima_nama}" : null,
             $operasionalPay->supplier?->nama_supplier ? "Vendor: {$operasionalPay->supplier->nama_supplier}" : null,
             $operasionalPay->mesin ? "Mesin: {$operasionalPay->mesin}" : null,
             $operasionalPay->nopol ? "Nopol: {$operasionalPay->nopol}" : null,
             $operasionalPay->odometer ? "KM: {$operasionalPay->odometer}" : null,
-            $operasionalPay->jenis ? "Jenis: {$operasionalPay->jenis}" : null,
+            $operasionalPay->jenis ? "Kategori: {$operasionalPay->jenis}" : null,
         ]);
         $ketLengkap = trim(($operasionalPay->keterangan ?? '') . (! empty($extraInfo) ? ' [' . implode(' | ', $extraInfo) . ']' : ''));
 
@@ -547,6 +549,21 @@ class FinancePdfController extends Controller
             ];
         }
 
+        $voucherItems = $operasionalPay->items->map(fn ($it) => [
+            'nama_item'    => $it->nama_item,
+            'qty'          => (float) $it->qty,
+            'satuan'       => $it->satuan,
+            'harga_satuan' => (float) $it->harga_satuan,
+            'subtotal'     => round((float) $it->qty * (float) $it->harga_satuan, 2),
+            'catatan'      => $it->catatan,
+        ])->all();
+
+        $pihakParts = collect([
+            $operasionalPay->departemen?->nama_departemen ? 'Divisi: ' . $operasionalPay->departemen->nama_departemen : null,
+            filled($operasionalPay->penerima_nama) ? $operasionalPay->penerima_nama : $operasionalPay->supplier?->nama_supplier,
+            $operasionalPay->karyawan?->nama ? 'PIC: ' . $operasionalPay->karyawan->nama : null,
+        ])->filter();
+
         return Pdf::loadView('pdf.voucher-finance', [
             'logoBase64'     => $this->getLogoBase64(),
             'judul'          => 'BUKTI PENGELUARAN OPERASIONAL',
@@ -555,16 +572,15 @@ class FinancePdfController extends Controller
             'tanggal'        => $operasionalPay->tanggal_transaksi ? $operasionalPay->tanggal_transaksi->format('d/m/Y') : now()->format('d/m/Y'),
             'periode'        => $operasionalPay->periode ?? '-',
             'gudang'         => $operasionalPay->gudang ?? 'TTC',
-            'pihak_terkait'  => collect([
-                $operasionalPay->supplier?->nama_supplier,
-                $operasionalPay->karyawan?->nama ? 'PIC: ' . $operasionalPay->karyawan->nama : null,
-            ])->filter()->implode(' · ') ?: '-',
-            'label_pihak'    => $operasionalPay->supplier ? 'Vendor / PIC' : 'PIC / Pemohon',
+            'pihak_terkait'  => $pihakParts->implode(' · ') ?: '-',
+            'label_pihak'    => 'Divisi / Penerima',
             'keterangan'     => $ketLengkap ?: '-',
             'nominal'        => (float) $operasionalPay->nominal,
             'terbilang'      => $this->terbilang((float) $operasionalPay->nominal),
             'lines'          => $lines,
+            'items'          => $voucherItems,
             'pic_nama'       => $operasionalPay->karyawan?->nama ?? (auth()->user()?->name ?? 'Admin Finance'),
+            'approver_nama'  => $operasionalPay->approver?->name,
         ])->setPaper('A4', 'portrait');
     }
 

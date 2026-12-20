@@ -54,6 +54,13 @@ class PracetakPenerimaanResource extends Resource
                         ->required()
                         ->disabled(fn (?PracetakPenerimaan $record) => $record && $record->isPosted()),
 
+                    Forms\Components\Select::make('tax_type')
+                        ->label('Jalur Pajak (PPN / Non-PPN)')
+                        ->options(\App\Support\TaxType::options())
+                        ->default(\App\Support\TaxType::PPN)
+                        ->required()
+                        ->disabled(fn (?PracetakPenerimaan $record) => $record && $record->isPosted()),
+
                     Forms\Components\Select::make('supplier_id')
                         ->label('Supplier')
                         ->options(function ($state) {
@@ -374,6 +381,11 @@ class PracetakPenerimaanResource extends Resource
     public static function getRelations(): array
     {
         return [];
+    }
+
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return parent::getEloquentQuery()->with(['supplier', 'poster']);
     }
 
     public static function getPages(): array

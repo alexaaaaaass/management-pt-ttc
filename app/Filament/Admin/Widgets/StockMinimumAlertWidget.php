@@ -3,11 +3,11 @@
 namespace App\Filament\Admin\Widgets;
 
 use App\Models\MasterItem;
+use App\Support\AppCache;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Schema;
 
 class StockMinimumAlertWidget extends TableWidget
 {
@@ -21,7 +21,7 @@ class StockMinimumAlertWidget extends TableWidget
 
     public function table(Table $table): Table
     {
-        if (! Schema::hasTable('master_items')) {
+        if (! AppCache::hasTable('master_items')) {
             return $table->query(MasterItem::query()->whereRaw('1=0'));
         }
 

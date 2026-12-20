@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\SuratPerintahKerjaResource\Pages;
 use App\Models\MasterSpk;
+use App\Support\TaxType;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -46,7 +47,7 @@ public static function form(Form $form): Form
                                     $query->with(['customer', 'itemable', 'orderConfirmation.items'])
                                         ->where('order_type', 'SPK');
 
-                                    if (\Illuminate\Support\Facades\Schema::hasTable('sales_orders') && \Illuminate\Support\Facades\Schema::hasColumn('sales_orders', 'fulfillment_type')) {
+                                    if (\App\Support\AppCache::hasColumn('sales_orders', 'fulfillment_type')) {
                                         $query->where(fn (Builder $q) => $q->whereNull('fulfillment_type')->orWhere('fulfillment_type', '!=', 'FROM_STOCK'));
                                     }
 
@@ -65,8 +66,9 @@ public static function form(Form $form): Form
                                 $cust = $so->customer?->nama_customer ?? '-';
                                 $prod = $so->product_name ?: '-';
                                 $qty = number_format((float) ($so->qty ?? 0), 0, ',', '.');
+                                $taxLabel = TaxType::label($so->resolved_tax_type);
 
-                                return "{$so->no_sales_order} — {$cust} · {$prod} ({$qty} pcs)";
+                                return "{$so->no_sales_order} [{$taxLabel}] — {$cust} · {$prod} ({$qty} pcs)";
                             })
                             ->searchable(['no_sales_order', 'no_po_customer', 'product_name'])
                             ->preload()
@@ -89,6 +91,7 @@ public static function form(Form $form): Form
                                 $set('customer_name', $so->customer->nama_customer ?? '-');
                                 $set('no_po_customer', $so->no_po_customer);
                                 $set('tipe_pesanan', $so->tipe_pesanan);
+                                $set('tax_type', $so->resolved_tax_type);
 
                                 // 🔥 Spesifikasi Teknis Cetak: Prioritas 1 dari Kalkulasi HPP Order Confirmation, Fallback ke FinishGoodItem
                                 $specs = app(\App\Services\Production\ProductionService::class)
@@ -107,6 +110,7 @@ public static function form(Form $form): Form
                         Forms\Components\Hidden::make('no_po_customer'),
                         Forms\Components\Hidden::make('qty'),
                         Forms\Components\Hidden::make('tipe_pesanan'),
+                        Forms\Components\Hidden::make('tax_type')->default(TaxType::PPN),
 
                         // Detail Sales Order Card
                         Forms\Components\Section::make('Ringkasan Detail Sales Order')
@@ -186,6 +190,22 @@ public static function form(Form $form): Form
                                             ->content(fn (Get $get) =>
                                                 optional(SalesOrder::find($get('sales_order_id')))->tipe_pesanan ?? '-'
                                             ),
+
+                                        Forms\Components\Placeholder::make('so_tax_type')
+                                            ->label('Status Pajak (Mewarisi dari SO)')
+                                            ->content(function (Get $get) {
+                                                $so = SalesOrder::find($get('sales_order_id'));
+                                                if (! $so) {
+                                                    return '-';
+                                                }
+                                                $tax = $so->resolved_tax_type;
+                                                $label = TaxType::label($tax);
+                                                $note = $tax === TaxType::NON_PPN
+                                                    ? 'Hanya boleh menggunakan material stok Non-PPN'
+                                                    : 'Hanya boleh menggunakan material stok PPN';
+
+                                                return "{$label} — {$note}";
+                                            }),
 
                                         Forms\Components\Placeholder::make('tanggal')
                                             ->label('Tanggal Pesanan')
@@ -340,6 +360,12 @@ public static function getNavigationLabel(): string
                 ->copyable()
                 ->weight('bold'),
 
+            Tables\Columns\TextColumn::make('resolved_tax_type')
+                ->label('Pajak')
+                ->badge()
+                ->formatStateUsing(fn (?string $state): string => TaxType::label($state))
+                ->color(fn (?string $state): string => TaxType::badgeColor($state)),
+
             Tables\Columns\TextColumn::make('execution_mode')
                 ->label('Tipe Pengerjaan')
                 ->badge()
@@ -454,6 +480,9 @@ public static function getNavigationLabel(): string
                     'ON PROCESS' => 'ON PROCESS',
                     'FINISH'     => 'FINISH',
                 ]),
+            Tables\Filters\SelectFilter::make('tax_type')
+                ->label('Status Pajak')
+                ->options(TaxType::shortOptions()),
             Tables\Filters\SelectFilter::make('execution_mode')
                 ->label('Tipe Pengerjaan')
                 ->options([

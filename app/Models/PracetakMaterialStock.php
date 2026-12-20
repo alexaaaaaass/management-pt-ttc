@@ -11,6 +11,7 @@ class PracetakMaterialStock extends Model
 
     protected $fillable = [
         'master_material_plate_id',
+        'tax_type',
         'stok_sheet_utuh',
         'total_masuk',
         'total_keluar',
@@ -33,6 +34,15 @@ class PracetakMaterialStock extends Model
     | Relations
     |--------------------------------------------------------------------------
     */
+
+    protected $attributes = [
+        'tax_type' => \App\Support\TaxType::PPN,
+    ];
+
+    public function scopeTaxType($query, string $taxType)
+    {
+        return $query->where('tax_type', \App\Support\TaxType::assertValid($taxType));
+    }
 
     public function plate(): BelongsTo
     {

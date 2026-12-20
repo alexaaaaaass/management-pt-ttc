@@ -3,21 +3,33 @@
 namespace App\Filament\Admin\Resources\FinishGoodStockResource\Pages;
 
 use App\Filament\Admin\Resources\FinishGoodStockResource;
+use App\Models\FinishGoodStock;
 use App\Services\Inventory\FinishGoodStockService;
+use App\Support\TaxType;
 use Filament\Actions;
 use Filament\Notifications\Notification;
+use Filament\Resources\Components\Tab;
 use Filament\Resources\Pages\ListRecords;
+use Illuminate\Database\Eloquent\Builder;
 
 class ListFinishGoodStocks extends ListRecords
 {
     protected static string $resource = FinishGoodStockResource::class;
 
-    public function mount(): void
+    public function getTabs(): array
     {
-        parent::mount();
-
-        // Pastikan seluruh FinishGoodItem sudah terdaftar di tabel FinishGoodStock
-        app(FinishGoodStockService::class)->syncExistingStock();
+        return [
+            'all' => Tab::make('Semua')
+                ->badge(fn () => FinishGoodStock::count()),
+            'ppn' => Tab::make('Stok PPN')
+                ->badge(fn () => FinishGoodStock::where('tax_type', TaxType::PPN)->count())
+                ->badgeColor('info')
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('tax_type', TaxType::PPN)),
+            'non_ppn' => Tab::make('Stok Non-PPN')
+                ->badge(fn () => FinishGoodStock::where('tax_type', TaxType::NON_PPN)->count())
+                ->badgeColor('warning')
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('tax_type', TaxType::NON_PPN)),
+        ];
     }
 
     protected function getHeaderActions(): array

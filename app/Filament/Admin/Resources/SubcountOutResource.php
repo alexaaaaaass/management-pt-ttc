@@ -11,6 +11,7 @@ use App\Models\MasterSupplier;
 use App\Models\SubcountOut;
 use App\Services\Subcontract\SubcontractService;
 use App\Support\MoneyHelper;
+use App\Support\TaxType;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
@@ -72,6 +73,15 @@ class SubcountOutResource extends Resource
                             ->default('FULL_MAKLON')
                             ->searchable()
                             ->required(),
+
+                        Forms\Components\Select::make('tax_type')
+                            ->label('Status Pajak (PPN / Non-PPN)')
+                            ->options(TaxType::options())
+                            ->default(TaxType::PPN)
+                            ->native(false)
+                            ->required()
+                            ->live()
+                            ->helperText('Otomatis mengikuti SPK jika memilih item SPK. Material yang dikirim hanya memotong stok sesuai status pajak ini.'),
 
                         Forms\Components\DatePicker::make('tanggal_subcount')
                             ->label('Tanggal Kirim')
@@ -145,8 +155,9 @@ class SubcountOutResource extends Resource
                                                 $cust = $spk->salesOrder?->customer?->nama_customer ?? '-';
                                                 $prod = $spk->salesOrder?->itemable?->nama_barang
                                                     ?? ($spk->salesOrder?->product_name ?? '-');
+                                                $taxLabel = TaxType::label($spk->resolved_tax_type);
 
-                                                return [$spk->id => "{$spk->no_spk} — {$cust} · {$prod}"];
+                                                return [$spk->id => "{$spk->no_spk} [{$taxLabel}] — {$cust} · {$prod}"];
                                             })
                                             ->all();
                                     })
@@ -167,6 +178,10 @@ class SubcountOutResource extends Resource
                                         }
 
                                         $spk = MasterSpk::with('salesOrder.itemable.satuan')->find($state);
+
+                                        if ($spk) {
+                                            $set('../../tax_type', $spk->resolved_tax_type);
+                                        }
 
                                         $set(
                                             'nama_produk',
@@ -274,6 +289,12 @@ class SubcountOutResource extends Resource
                     ->sortable()
                     ->copyable(),
 
+                Tables\Columns\TextColumn::make('tax_type')
+                    ->label('Pajak')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => TaxType::label($state))
+                    ->color(fn (?string $state): string => TaxType::badgeColor($state)),
+
                 Tables\Columns\TextColumn::make('tanggal_subcount')
                     ->label('Tgl Kirim')
                     ->date('d/m/Y')
@@ -337,6 +358,10 @@ class SubcountOutResource extends Resource
                     ->toggleable(),
             ])
             ->filters([
+                Tables\Filters\SelectFilter::make('tax_type')
+                    ->label('Status Pajak')
+                    ->options(TaxType::shortOptions()),
+
                 Tables\Filters\SelectFilter::make('supplier_id')
                     ->label('Vendor Subcount')
                     ->options(fn () => static::vendorOptions())

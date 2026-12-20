@@ -8,10 +8,20 @@ class FinishGoodStock extends Model
 {
     protected $fillable = [
         'finish_good_item_id',
+        'tax_type',
         'on_hand',
         'reserved',
         'blocked',
     ];
+
+    protected $attributes = [
+        'tax_type' => \App\Support\TaxType::PPN,
+    ];
+
+    public function scopeTaxType($query, string $taxType)
+    {
+        return $query->where('tax_type', \App\Support\TaxType::assertValid($taxType));
+    }
 
     protected $casts = [
         'on_hand'  => 'float',

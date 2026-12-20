@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Resources;
 use App\Filament\Admin\Resources\SuratJalanResource\Pages;
 use App\Models\SalesOrder;
 use App\Models\SuratJalan;
+use App\Support\TaxType;
 use Filament\Forms;
 use Filament\Forms\Components\Wizard;
 use Filament\Forms\Form;
@@ -77,13 +78,13 @@ class SuratJalanResource extends Resource
                                     modifyQueryUsing: function (Builder $query, ?SuratJalan $record) {
                                         $spkDelivered = "(SELECT COALESCE(SUM(sj.qty_pengiriman), 0) FROM surat_jalans sj WHERE sj.sales_order_id = sales_orders.id)";
                                         $spkPackedGood = "(SELECT COALESCE(SUM(pkg.grand_total), 0) FROM packagings pkg JOIN master_spk spk ON pkg.spk_id = spk.id WHERE spk.sales_order_id = sales_orders.id AND pkg.jenis_transfer != 'blokir')";
-                                        $hasFgStocks = \Illuminate\Support\Facades\Schema::hasTable('finish_good_stocks');
+                                        $hasFgStocks = \App\Support\AppCache::hasTable('finish_good_stocks');
                                         $fgStockReady = $hasFgStocks
-                                            ? "EXISTS (SELECT 1 FROM finish_good_stocks fgs WHERE fgs.finish_good_item_id = sales_orders.itemable_id AND fgs.on_hand > 0)"
+                                            ? "EXISTS (SELECT 1 FROM finish_good_stocks fgs WHERE fgs.finish_good_item_id = sales_orders.itemable_id AND fgs.tax_type = COALESCE(sales_orders.tax_type, 'PPN') AND fgs.on_hand > 0)"
                                             : "1 = 0";
                                         $materialOrder = "(SELECT COALESCE(SUM(soi.qty), 0) FROM sales_order_items soi WHERE soi.sales_order_id = sales_orders.id)";
                                         $materialDelivered = "(SELECT COALESCE(SUM(sji.qty_kirim), 0) FROM surat_jalan_items sji JOIN sales_order_items soi ON sji.sales_order_item_id = soi.id WHERE soi.sales_order_id = sales_orders.id)";
-                                        $materialStockReady = "EXISTS (SELECT 1 FROM sales_order_items soi JOIN material_stocks ms ON ms.item_id = soi.master_item_id WHERE soi.sales_order_id = sales_orders.id AND ms.on_hand > 0)";
+                                        $materialStockReady = "EXISTS (SELECT 1 FROM sales_order_items soi JOIN material_stocks ms ON ms.item_id = soi.master_item_id AND ms.tax_type = COALESCE(sales_orders.tax_type, 'PPN') WHERE soi.sales_order_id = sales_orders.id AND ms.on_hand > 0)";
 
                                         return $query
                                             ->with(['customer', 'itemable', 'spk', 'items.material'])
@@ -120,10 +121,12 @@ class SuratJalanResource extends Resource
                                     $produk = $record->product_name ?: '-';
                                     $siapKirim = (float) $record->current_stock;
                                     $sisaOrder = (float) $record->outstanding_qty;
+                                    $taxLabel = TaxType::label($record->resolved_tax_type);
 
                                     return sprintf(
-                                        '%s — %s | %s (Siap Kirim: %s pcs | Sisa: %s pcs)',
+                                        '%s [%s] — %s | %s (Siap Kirim: %s pcs | Sisa: %s pcs)',
                                         $record->no_sales_order,
+                                        $taxLabel,
                                         $customer,
                                         $produk,
                                         number_format($siapKirim, 0, ',', '.'),
@@ -382,6 +385,12 @@ class SuratJalanResource extends Resource
                     ->searchable()
                     ->sortable(),
 
+                Tables\Columns\TextColumn::make('resolved_tax_type')
+                    ->label('Pajak')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => TaxType::label($state))
+                    ->color(fn (?string $state): string => TaxType::badgeColor($state)),
+
                 Tables\Columns\TextColumn::make('salesOrder.customer.nama_customer')
                     ->label('Customer')
                     ->searchable()
@@ -435,6 +444,11 @@ class SuratJalanResource extends Resource
                     ->label('Tgl Kirim')
                     ->date('d/m/Y')
                     ->sortable(),
+            ])
+            ->filters([
+                Tables\Filters\SelectFilter::make('tax_type')
+                    ->label('Status Pajak')
+                    ->options(TaxType::shortOptions()),
             ])
             ->actions([
                 Tables\Actions\ActionGroup::make([

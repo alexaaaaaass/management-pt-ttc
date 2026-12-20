@@ -416,8 +416,9 @@ class ProductionService
 
             $packaging = Packaging::create($data);
 
-            // Otomatis tambahkan ke FinishGoodStock
+            // Otomatis tambahkan ke FinishGoodStock (dipisah berdasarkan tax_type SPK)
             $fgId = $spk->salesOrder?->itemable_id;
+            $taxType = $spk->resolved_tax_type;
             if ($fgId && (! $spk->salesOrder?->itemable_type || $spk->salesOrder?->itemable_type === FinishGoodItem::class)) {
                 $fgStockService = app(FinishGoodStockService::class);
                 if ($packaging->jenis_transfer === 'blokir') {
@@ -426,7 +427,8 @@ class ProductionService
                         qty: (float) $packaging->grand_total,
                         reference: $packaging,
                         spkId: $spk->id,
-                        remarks: 'Hasil Packaging (Blokir) - ' . $packaging->kode_packaging
+                        remarks: 'Hasil Packaging (Blokir) - ' . $packaging->kode_packaging,
+                        taxType: $taxType
                     );
                 } else {
                     $remarkPrefix = $packaging->jenis_transfer === 'buffer_stock'
@@ -439,7 +441,8 @@ class ProductionService
                         reference: $packaging,
                         source: 'PACKAGING',
                         spkId: $spk->id,
-                        remarks: $remarkPrefix . $packaging->kode_packaging
+                        remarks: $remarkPrefix . $packaging->kode_packaging,
+                        taxType: $taxType
                     );
                 }
             }
@@ -456,6 +459,7 @@ class ProductionService
         return DB::transaction(function () use ($packaging, $data) {
             $oldSpk = $packaging->spk()->with('salesOrder')->first();
             $oldFgId = $oldSpk?->salesOrder?->itemable_id;
+            $oldTaxType = $oldSpk?->resolved_tax_type ?? \App\Support\TaxType::PPN;
             $oldGrandTotal = (float) $packaging->grand_total;
             $oldJenis = $packaging->jenis_transfer;
 
@@ -463,7 +467,7 @@ class ProductionService
 
             if ($oldFgId && $oldGrandTotal > 0) {
                 if ($oldJenis === 'blokir') {
-                    $fgStockService->decreaseBlockedStock((int) $oldFgId, $oldGrandTotal, $packaging, $packaging->spk_id);
+                    $fgStockService->decreaseBlockedStock((int) $oldFgId, $oldGrandTotal, $packaging, $packaging->spk_id, null, $oldTaxType);
                 } else {
                     $fgStockService->decreaseStock(
                         finishGoodItemId: (int) $oldFgId,
@@ -472,7 +476,8 @@ class ProductionService
                         source: 'PACKAGING',
                         spkId: $packaging->spk_id,
                         remarks: 'Rollback Update Packaging - ' . $packaging->kode_packaging,
-                        allowNegative: true
+                        allowNegative: true,
+                        taxType: $oldTaxType
                     );
                 }
             }
@@ -482,6 +487,7 @@ class ProductionService
 
             $newSpk = $packaging->spk()->with('salesOrder')->first();
             $newFgId = $newSpk?->salesOrder?->itemable_id;
+            $newTaxType = $newSpk?->resolved_tax_type ?? \App\Support\TaxType::PPN;
             $newGrandTotal = (float) $packaging->grand_total;
 
             if ($newFgId && $newGrandTotal > 0) {
@@ -491,7 +497,8 @@ class ProductionService
                         qty: $newGrandTotal,
                         reference: $packaging,
                         spkId: $packaging->spk_id,
-                        remarks: 'Update Packaging (Blokir) - ' . $packaging->kode_packaging
+                        remarks: 'Update Packaging (Blokir) - ' . $packaging->kode_packaging,
+                        taxType: $newTaxType
                     );
                 } else {
                     $remark = $packaging->jenis_transfer === 'buffer_stock'
@@ -504,7 +511,8 @@ class ProductionService
                         reference: $packaging,
                         source: 'PACKAGING',
                         spkId: $packaging->spk_id,
-                        remarks: $remark
+                        remarks: $remark,
+                        taxType: $newTaxType
                     );
                 }
             }
@@ -532,10 +540,11 @@ class ProductionService
             }
 
             $fgId = $spk?->salesOrder?->itemable_id;
+            $taxType = $spk?->resolved_tax_type ?? \App\Support\TaxType::PPN;
             if ($fgId && (float) $packaging->grand_total > 0) {
                 $fgStockService = app(FinishGoodStockService::class);
                 if ($packaging->jenis_transfer === 'blokir') {
-                    $fgStockService->decreaseBlockedStock((int) $fgId, (float) $packaging->grand_total, $packaging, $packaging->spk_id);
+                    $fgStockService->decreaseBlockedStock((int) $fgId, (float) $packaging->grand_total, $packaging, $packaging->spk_id, null, $taxType);
                 } else {
                     $fgStockService->decreaseStock(
                         finishGoodItemId: (int) $fgId,
@@ -544,7 +553,8 @@ class ProductionService
                         source: 'PACKAGING',
                         spkId: $packaging->spk_id,
                         remarks: 'Rollback Hapus Packaging - ' . $packaging->kode_packaging,
-                        allowNegative: true
+                        allowNegative: true,
+                        taxType: $taxType
                     );
                 }
             }

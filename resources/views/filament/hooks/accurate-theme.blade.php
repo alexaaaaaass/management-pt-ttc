@@ -193,11 +193,18 @@
     }
 
     .fi-ta-header-toolbar,
-    .fi-ta-actions,
     .fi-pagination,
     .fi-breadcrumbs-list {
         flex-wrap: wrap !important;
         gap: 0.5rem !important;
+    }
+
+    .fi-ta-actions {
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+        gap: 0.45rem !important;
+        white-space: nowrap !important;
     }
 
     .fi-tabs {

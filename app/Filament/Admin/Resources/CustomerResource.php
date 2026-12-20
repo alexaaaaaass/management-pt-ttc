@@ -4,6 +4,8 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\CustomerResource\Pages;
 use App\Models\Customer;
+use App\Support\TaxType;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
@@ -50,6 +52,14 @@ class CustomerResource extends Resource
             TextInput::make('nama_pic') // field baru
                 ->label('Nama PIC')
                 ->required(),
+
+            Select::make('default_tax_type')
+                ->label('Default Status Pajak (PPN / Non-PPN)')
+                ->options(TaxType::options())
+                ->default(TaxType::PPN)
+                ->native(false)
+                ->required()
+                ->helperText('Otomatis menjadi default pada Order Confirmation & Sales Order customer ini.'),
         ])
         ->columns(2);
 }
@@ -72,8 +82,19 @@ public static function getNavigationLabel(): string
             TextColumn::make('nama_group')
                 ->label('Group'),
 
+            TextColumn::make('default_tax_type')
+                ->label('Default Pajak')
+                ->badge()
+                ->formatStateUsing(fn (?string $state): string => TaxType::label($state))
+                ->color(fn (?string $state): string => TaxType::badgeColor($state)),
+
             TextColumn::make('alamat_lengkap')
                 ->limit(40),
+        ])
+        ->filters([
+            Tables\Filters\SelectFilter::make('default_tax_type')
+                ->label('Status Pajak')
+                ->options(TaxType::shortOptions()),
         ])
         ->actions([
             Tables\Actions\ActionGroup::make([

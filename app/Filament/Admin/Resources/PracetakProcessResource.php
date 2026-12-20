@@ -7,12 +7,14 @@ use App\Models\ApprovalForm;
 use App\Models\MasterMaterialPlate;
 use App\Models\MasterSpk;
 use App\Models\MesinPraCetak;
+use App\Models\PracetakMaterialStock;
 use App\Models\PracetakMaterialUsage;
 use App\Models\PracetakPlateArchive;
 use App\Models\PracetakProcess;
 use App\Services\Pracetak\PracetakCostingService;
 use App\Services\Pracetak\PracetakStockService;
 use App\Support\MoneyHelper;
+use App\Support\TaxType;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
@@ -61,7 +63,13 @@ class PracetakProcessResource extends Resource
 
         $unitPrice = 0.0;
         if ($plate) {
-            $avgStock = (float) ($plate->stock?->harga_rata_rata ?? 0);
+            $spkId = $get('../../spk_id');
+            $spk = $spkId ? MasterSpk::with('salesOrder')->find($spkId) : null;
+            $taxType = $spk?->resolved_tax_type ?? TaxType::PPN;
+            $plateStock = PracetakMaterialStock::where('master_material_plate_id', $plate->id)
+                ->where('tax_type', $taxType)
+                ->first();
+            $avgStock = (float) ($plateStock?->harga_rata_rata ?? 0);
             $unitPrice = $avgStock > 0 ? $avgStock : (float) $plate->harga_beli;
         }
 
@@ -536,16 +544,24 @@ class PracetakProcessResource extends Resource
                                             Forms\Components\Grid::make(3)->schema([
                                                 Forms\Components\Select::make('master_material_plate_id')
                                                     ->label('Material Plate')
-                                                    ->options(function () {
-                                                        return MasterMaterialPlate::with('stock')
-                                                            ->where('status', 'aktif')
+                                                    ->options(function (Get $get) {
+                                                        $spkId = $get('../../spk_id');
+                                                        $spk = $spkId ? MasterSpk::with('salesOrder')->find($spkId) : null;
+                                                        $taxType = $spk?->resolved_tax_type ?? TaxType::PPN;
+                                                        $taxLabel = TaxType::label($taxType);
+
+                                                        $stocks = PracetakMaterialStock::where('tax_type', $taxType)
+                                                            ->get()
+                                                            ->keyBy('master_material_plate_id');
+
+                                                        return MasterMaterialPlate::where('status', 'aktif')
                                                             ->orderBy('nama_material')
                                                             ->get()
-                                                            ->mapWithKeys(function (MasterMaterialPlate $p) {
-                                                                $stok = number_format((float) ($p->stock?->stok_sheet_utuh ?? 0), 2, ',', '.');
+                                                            ->mapWithKeys(function (MasterMaterialPlate $p) use ($stocks, $taxLabel) {
+                                                                $stok = number_format((float) ($stocks->get($p->id)?->stok_sheet_utuh ?? 0), 2, ',', '.');
 
                                                                 return [
-                                                                    $p->id => "{$p->kode_material} · {$p->nama_material} (Stok: {$stok} sh)",
+                                                                    $p->id => "{$p->kode_material} · {$p->nama_material} (Stok {$taxLabel}: {$stok} sh)",
                                                                 ];
                                                             });
                                                     })
@@ -743,6 +759,12 @@ class PracetakProcessResource extends Resource
                     ->sortable()
                     ->weight('semibold'),
 
+                Tables\Columns\TextColumn::make('resolved_tax_type')
+                    ->label('Pajak')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => TaxType::label($state))
+                    ->color(fn (?string $state): string => TaxType::badgeColor($state)),
+
                 Tables\Columns\TextColumn::make('status')
                     ->label('Tahap')
                     ->badge()
@@ -825,6 +847,10 @@ class PracetakProcessResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
+                Tables\Filters\SelectFilter::make('tax_type')
+                    ->label('Status Pajak')
+                    ->options(TaxType::shortOptions()),
+
                 Tables\Filters\SelectFilter::make('status')
                     ->options([
                         'design'      => 'A. Trial Design',

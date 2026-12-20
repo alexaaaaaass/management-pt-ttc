@@ -352,6 +352,11 @@ class ExternalReturnResource extends Resource
         ]);
 }
 
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return parent::getEloquentQuery()->with(['penerimaanBarang.purchaseOrder.supplier']);
+    }
+
     public static function getRelations(): array
     {
         return [

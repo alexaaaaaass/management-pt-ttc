@@ -61,7 +61,20 @@ class MasterMaterialPlate extends Model
 
     public function stock(): HasOne
     {
-        return $this->hasOne(PracetakMaterialStock::class, 'master_material_plate_id');
+        return $this->hasOne(PracetakMaterialStock::class, 'master_material_plate_id')
+            ->orderByRaw("CASE WHEN tax_type = 'PPN' THEN 0 ELSE 1 END");
+    }
+
+    public function stocks(): HasMany
+    {
+        return $this->hasMany(PracetakMaterialStock::class, 'master_material_plate_id');
+    }
+
+    public function stockByTaxType(string $taxType): ?PracetakMaterialStock
+    {
+        $normalized = \App\Support\TaxType::assertValid($taxType);
+
+        return $this->stocks()->where('tax_type', $normalized)->first();
     }
 
     public function movements(): HasMany
@@ -120,7 +133,7 @@ class MasterMaterialPlate extends Model
      */
     public function syncLinkedMasterItem(): ?MasterItem
     {
-        if (! \Illuminate\Support\Facades\Schema::hasColumn('master_material_plates', 'master_item_id')) {
+        if (! \App\Support\AppCache::hasColumn('master_material_plates', 'master_item_id')) {
             return null;
         }
 

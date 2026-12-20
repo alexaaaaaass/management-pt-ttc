@@ -26,18 +26,26 @@ class PurchaseRequestResource extends Resource
 
                 Forms\Components\Section::make('Informasi Purchase Request')
                     ->schema([
-
-                    Forms\Components\Select::make('departemen_id')
-    ->label('Departemen')
-    ->relationship('departemen', 'nama_departemen')
-    ->preload()
-    ->required(),
+                        Forms\Components\Select::make('departemen_id')
+                            ->label('Departemen')
+                            ->relationship('departemen', 'nama_departemen')
+                            ->preload()
+                            ->required(),
 
                         Forms\Components\DatePicker::make('tanggal_pr')
                             ->label('Tanggal PR')
+                            ->default(now())
                             ->required(),
 
-                    ])->columns(2),
+                        Forms\Components\Select::make('tax_type')
+                            ->label('Jalur Pajak (PPN / Non-PPN)')
+                            ->options(\App\Support\TaxType::options())
+                            ->default(\App\Support\TaxType::PPN)
+                            ->required()
+                            ->disabled(fn (?PurchaseRequest $record): bool => (bool) ($record && $record->purchaseOrders()->exists()))
+                            ->dehydrated()
+                            ->helperText('Material Non-PPN hanya dapat digunakan pada SPK Non-PPN, dan sebaliknya.'),
+                    ])->columns(3),
 
                 Forms\Components\Section::make('Item Request')
                 ->extraAttributes([
@@ -121,6 +129,13 @@ class PurchaseRequestResource extends Resource
             Tables\Columns\TextColumn::make('nomor_pr')
                 ->label('No PR')
                 ->searchable()
+                ->sortable(),
+
+            Tables\Columns\TextColumn::make('tax_type')
+                ->label('Pajak')
+                ->badge()
+                ->formatStateUsing(fn (?string $state): string => \App\Support\TaxType::label($state))
+                ->color(fn (?string $state): string => \App\Support\TaxType::badgeColor($state))
                 ->sortable(),
 
             Tables\Columns\TextColumn::make('departemen.nama_departemen')

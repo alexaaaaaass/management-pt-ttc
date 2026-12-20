@@ -151,6 +151,15 @@
         .c-ket { width: 23%; }
         .c-num { width: 8%; }
 
+        .accounting-note {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-left: 3px solid #64748b;
+            padding: 4px 8px;
+            margin-bottom: 7px;
+            font-size: 7.5px;
+            color: #475569;
+        }
         .footer-note {
             width: 100%;
             font-size: 7.5px;
@@ -164,6 +173,7 @@
 <body>
     @php
         $fmt = fn ($val) => 'Rp ' . number_format((float) $val, 2, ',', '.');
+        $isCashBankAccount = \App\Services\Finance\FinancialReportService::isCashOrBankCoa($data['selected_account'] ?? null);
     @endphp
 
     <table class="header-table">
@@ -229,6 +239,14 @@
             @endif
         </tr>
     </table>
+
+    @if($isCashBankAccount)
+        <div class="accounting-note">
+            <strong>Standar Buku Besar (Akun Aset Kas/Bank):</strong>
+            Debit = Uang Masuk (+ menambah saldo), Kredit = Uang Keluar (&minus; mengurangi saldo).
+            <em>Berbeda dengan Rekening Koran Bank (CR/DB) yang dicatat dari sudut pandang pihak Bank.</em>
+        </div>
+    @endif
 
     @php
         $rowChunks = array_chunk($data['rows'] ?? [], 40, true);

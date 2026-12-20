@@ -14,6 +14,7 @@ use App\Models\SubcountOut;
 use App\Models\TypeItem;
 use App\Services\Subcontract\SubcontractService;
 use App\Support\MoneyHelper;
+use App\Support\TaxType;
 use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Grid;
@@ -103,9 +104,10 @@ class SubcountInResource extends Resource
                                                 $vendor = $out->supplier?->nama_supplier ?? 'Tanpa Vendor';
                                                 $proses = $out->jenis_proses ? " · {$out->jenis_proses_label}" : '';
                                                 $sisa = number_format($out->outstanding_qty, 0, ',', '.');
+                                                $taxLabel = TaxType::label($out->tax_type);
 
                                                 return [
-                                                    $out->id => "{$out->surat_jalan_subcount} — {$vendor}{$proses} (Sisa: {$sisa})",
+                                                    $out->id => "{$out->surat_jalan_subcount} [{$taxLabel}] — {$vendor}{$proses} (Sisa: {$sisa})",
                                                 ];
                                             })
                                             ->all();
@@ -130,6 +132,7 @@ class SubcountInResource extends Resource
                                         }
 
                                         $set('supplier_id', $subcountOut->supplier_id);
+                                        $set('tax_type', TaxType::normalize($subcountOut->tax_type));
 
                                         $service = app(SubcontractService::class);
                                         $items = [];
@@ -176,6 +179,10 @@ class SubcountInResource extends Resource
                                 Hidden::make('supplier_id')
                                     ->dehydrated(),
 
+                                Hidden::make('tax_type')
+                                    ->default(TaxType::PPN)
+                                    ->dehydrated(),
+
                                 TextInput::make('no_subcount')
                                     ->label('No. Subcount In')
                                     ->disabled()
@@ -219,6 +226,15 @@ class SubcountInResource extends Resource
                                         $out = SubcountOut::with('supplier')->find($get('subcount_out_id'));
 
                                         return $out?->supplier?->nama_supplier ?? '-';
+                                    }),
+
+                                Placeholder::make('summary_tax_type')
+                                    ->label('Status Pajak (Mewarisi Subcount Out)')
+                                    ->extraAttributes(['class' => 'text-sm font-medium'])
+                                    ->content(function (Get $get): string {
+                                        $out = SubcountOut::find($get('subcount_out_id'));
+
+                                        return $out ? TaxType::label($out->tax_type) : '-';
                                     }),
 
                                 Placeholder::make('summary_proses')
@@ -550,6 +566,12 @@ class SubcountInResource extends Resource
                     ->copyable()
                     ->sortable(),
 
+                Tables\Columns\TextColumn::make('resolved_tax_type')
+                    ->label('Pajak')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => TaxType::label($state))
+                    ->color(fn (?string $state): string => TaxType::badgeColor($state)),
+
                 Tables\Columns\TextColumn::make('tanggal_subcount')
                     ->label('Tgl Terima')
                     ->date('d/m/Y')
@@ -622,6 +644,10 @@ class SubcountInResource extends Resource
                     ->toggleable(),
             ])
             ->filters([
+                Tables\Filters\SelectFilter::make('tax_type')
+                    ->label('Status Pajak')
+                    ->options(TaxType::shortOptions()),
+
                 Tables\Filters\SelectFilter::make('supplier_id')
                     ->label('Vendor Subcount')
                     ->options(fn () => \App\Support\AppCache::subcountVendorOptions())

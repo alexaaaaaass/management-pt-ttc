@@ -13,6 +13,7 @@ class MasterSpk extends Model
     'no_spk',
     'kode_ik',
     'sales_order_id',
+    'tax_type',
     'production_plan',
     'status',
     'tanggal_estimasi_selesai',
@@ -31,6 +32,19 @@ class MasterSpk extends Model
     public function salesOrder()
     {
         return $this->belongsTo(SalesOrder::class);
+    }
+
+    public function getResolvedTaxTypeAttribute(): string
+    {
+        if (! empty($this->attributes['tax_type'])) {
+            return \App\Support\TaxType::normalize($this->attributes['tax_type']);
+        }
+
+        if ($this->sales_order_id) {
+            return $this->salesOrder?->resolved_tax_type ?? \App\Support\TaxType::DEFAULT;
+        }
+
+        return \App\Support\TaxType::DEFAULT;
     }
 
     public function pracetaks()
@@ -192,11 +206,16 @@ class MasterSpk extends Model
                 $model->no_spk = app(\App\Services\Production\ProductionService::class)->generateNoSpk($model->kode_ik ?: '01');
             }
 
-            if (empty($model->tanggal_po) && $model->sales_order_id) {
-                $so = SalesOrder::find($model->sales_order_id);
+            if ($model->sales_order_id) {
+                $so = SalesOrder::with(['orderConfirmation', 'customer'])->find($model->sales_order_id);
                 if ($so) {
-                    $model->tanggal_po = $so->tanggal_po;
+                    if (empty($model->tanggal_po)) {
+                        $model->tanggal_po = $so->tanggal_po;
+                    }
+                    $model->tax_type = $so->resolved_tax_type;
                 }
+            } else {
+                $model->tax_type = \App\Support\TaxType::normalize($model->tax_type);
             }
         });
 

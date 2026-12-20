@@ -14,6 +14,7 @@ class SubcountIn extends Model
         'no_subcount',
         'subcount_out_id',
         'supplier_id',
+        'tax_type',
         'tanggal_subcount',
         'surat_jalan_pengiriman',
         'admin_produksi',
@@ -56,11 +57,27 @@ class SubcountIn extends Model
         return $this->supplier ?? $this->resolved_subcount_out?->supplier;
     }
 
+    public function getResolvedTaxTypeAttribute(): string
+    {
+        if (! empty($this->attributes['tax_type'])) {
+            return \App\Support\TaxType::normalize($this->attributes['tax_type']);
+        }
+
+        return $this->resolved_subcount_out?->resolved_tax_type ?? \App\Support\TaxType::DEFAULT;
+    }
+
     protected static function booted()
     {
         static::creating(function ($model) {
             if (empty($model->no_subcount) || $model->no_subcount === 'AUTO') {
                 $model->no_subcount = app(SubcontractService::class)->generateSubcountInNumber();
+            }
+
+            if ($model->subcount_out_id) {
+                $outTax = SubcountOut::where('id', $model->subcount_out_id)->value('tax_type');
+                $model->tax_type = \App\Support\TaxType::normalize($outTax ?: $model->tax_type);
+            } else {
+                $model->tax_type = \App\Support\TaxType::normalize($model->tax_type);
             }
         });
 

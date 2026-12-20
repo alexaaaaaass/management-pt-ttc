@@ -248,6 +248,7 @@ class PurchaseOrderResource extends Resource
                                 ->dehydrated()
                                 ->getOptionLabelFromRecordUsing(function ($record) {
                                     $dept = $record->departemen?->nama_departemen ?? '-';
+                                    $taxLbl = \App\Support\TaxType::label($record->tax_type);
                                     $totalReq = (float) $record->items->sum('qty');
                                     $totalOrd = (float) $record->purchaseOrders->flatMap->items->sum('qty_po');
                                     $sisa = max(0.0, round($totalReq - $totalOrd, 2));
@@ -255,13 +256,19 @@ class PurchaseOrderResource extends Resource
                                         ? ' (Sudah Full PO)'
                                         : ($totalOrd > 0 ? ' (Sisa ' . static::formatQtyNumber($sisa) . ')' : '');
 
-                                    return "{$record->nomor_pr} - {$dept}{$statusTag}";
+                                    return "{$record->nomor_pr} [{$taxLbl}] - {$dept}{$statusTag}";
                                 })
                                 ->required()
                                 ->live()
                                 ->afterStateUpdated(function ($state, callable $set, callable $get, string $operation) {
                                     $prId = $state ? (int) $state : null;
                                     $set('pr_preview', static::buildPrPreviewHtml($prId, null, $operation === 'create'));
+
+                                    if ($prId) {
+                                        $prTax = \App\Support\TaxType::normalize(PurchaseRequest::whereKey($prId)->value('tax_type'));
+                                        $set('tax_type', $prTax);
+                                        $set('ppn', \App\Support\TaxType::defaultPpnRate($prTax));
+                                    }
 
                                     if ($operation === 'create') {
                                         if ($prId) {
@@ -285,6 +292,16 @@ class PurchaseOrderResource extends Resource
                                     'subcount' => 'Subcount',
                                 ])
                                 ->default('reguler')
+                                ->required(),
+
+                            Forms\Components\Select::make('tax_type')
+                                ->label('Jalur Pajak (Otomatis dari PR)')
+                                ->options(\App\Support\TaxType::options())
+                                ->default(\App\Support\TaxType::PPN)
+                                ->disabled(fn (callable $get, string $operation): bool => filled($get('purchase_request_id')) || $operation === 'edit')
+                                ->dehydrated()
+                                ->live()
+                                ->afterStateUpdated(fn ($state, callable $set) => $set('ppn', \App\Support\TaxType::defaultPpnRate($state)))
                                 ->required(),
 
                             Forms\Components\Select::make('supplier_id')
@@ -354,6 +371,8 @@ class PurchaseOrderResource extends Resource
                                 ->numeric()
                                 ->suffix('%')
                                 ->default(11)
+                                ->disabled(fn (callable $get): bool => \App\Support\TaxType::isNonPpn($get('tax_type')))
+                                ->dehydrated()
                                 ->live(onBlur: true),
 
                             Forms\Components\TextInput::make('ongkir')
@@ -819,6 +838,13 @@ class PurchaseOrderResource extends Resource
                         default    => 'gray',
                     }),
 
+                Tables\Columns\TextColumn::make('tax_type')
+                    ->label('Pajak')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => \App\Support\TaxType::label($state))
+                    ->color(fn (?string $state): string => \App\Support\TaxType::badgeColor($state))
+                    ->sortable(),
+
                 Tables\Columns\TextColumn::make('status')
                     ->label('Status')
                     ->badge()
@@ -845,6 +871,10 @@ class PurchaseOrderResource extends Resource
                     ->relationship('purchaseRequest', 'nomor_pr')
                     ->searchable()
                     ->preload(),
+
+                Tables\Filters\SelectFilter::make('tax_type')
+                    ->label('Jalur Pajak')
+                    ->options(\App\Support\TaxType::shortOptions()),
             ])
             ->actions([
                 Tables\Actions\ActionGroup::make([

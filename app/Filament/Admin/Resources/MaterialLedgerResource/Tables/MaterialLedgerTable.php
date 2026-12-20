@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\MaterialLedgerResource\Tables;
 
+use App\Support\TaxType;
 use Filament\Forms;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -26,14 +27,22 @@ class MaterialLedgerTable
                     ->label('Material')
                     ->searchable(),
 
-                Tables\Columns\BadgeColumn::make('movement_type')
+                Tables\Columns\TextColumn::make('tax_type')
+                    ->label('Pajak')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => TaxType::label($state))
+                    ->color(fn (?string $state): string => TaxType::badgeColor($state)),
+
+                Tables\Columns\TextColumn::make('movement_type')
                     ->label('Aktivitas')
-                    ->colors([
-                        'success' => 'LPB',
-                        'warning' => 'APPROVE',
-                        'danger'  => 'ISSUE',
-                        'info'    => 'RETURN',
-                    ]),
+                    ->badge()
+                    ->color(fn (?string $state): string => match ($state) {
+                        'LPB', 'IN', 'SUBCOUNT_IN', 'RECLASSIFY_IN', 'INTERNAL_RETURN' => 'success',
+                        'APPROVE', 'RECLASSIFY_OUT' => 'warning',
+                        'ISSUE', 'OUT', 'SUBCOUNT_OUT', 'EXTERNAL_RETURN' => 'danger',
+                        'RETURN' => 'info',
+                        default => 'gray',
+                    }),
 
                 Tables\Columns\TextColumn::make('qty')
                     ->label('Qty')
@@ -71,6 +80,24 @@ class MaterialLedgerTable
             */
 
             ->filters([
+
+                Tables\Filters\SelectFilter::make('tax_type')
+                    ->label('Status Pajak')
+                    ->options(TaxType::shortOptions()),
+
+                Tables\Filters\SelectFilter::make('movement_type')
+                    ->label('Aktivitas')
+                    ->options([
+                        'LPB'             => 'LPB (Masuk)',
+                        'APPROVE'         => 'Alokasi (Approve IMR)',
+                        'ISSUE'           => 'Pengeluaran (Issue)',
+                        'INTERNAL_RETURN' => 'Return Internal',
+                        'EXTERNAL_RETURN' => 'Return External',
+                        'SUBCOUNT_OUT'    => 'Subcount Out',
+                        'SUBCOUNT_IN'     => 'Subcount In',
+                        'RECLASSIFY_OUT'  => 'Reklasifikasi Keluar (PPN)',
+                        'RECLASSIFY_IN'   => 'Reklasifikasi Masuk (Non-PPN)',
+                    ]),
 
                 /*
                 | Filter Material

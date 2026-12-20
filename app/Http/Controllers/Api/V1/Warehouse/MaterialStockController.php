@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Warehouse;
 use App\Http\Controllers\Controller;
 use App\Models\MaterialMovement;
 use App\Models\MaterialStock;
+use App\Support\TaxType;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -23,6 +24,12 @@ class MaterialStockController extends Controller
                 $q->where('nama_master_item', 'like', "%{$search}%")
                   ->orWhere('kode_master_item', 'like', "%{$search}%");
             });
+        }
+
+        if ($taxType = $request->input('tax_type')) {
+            if (in_array(strtoupper((string) $taxType), [TaxType::PPN, TaxType::NON_PPN], true)) {
+                $query->where('tax_type', strtoupper((string) $taxType));
+            }
         }
 
         if ($request->boolean('low_stock_only')) {
@@ -45,6 +52,7 @@ class MaterialStockController extends Controller
 
         $movements = MaterialMovement::with('user')
             ->where('item_id', $materialStock->item_id)
+            ->where('tax_type', TaxType::normalize($materialStock->tax_type))
             ->latest('id')
             ->limit(25)
             ->get();
@@ -67,6 +75,12 @@ class MaterialStockController extends Controller
                 $q->where('remarks', 'like', "%{$search}%")
                   ->orWhereHas('item', fn ($iq) => $iq->where('nama_master_item', 'like', "%{$search}%")->orWhere('kode_master_item', 'like', "%{$search}%"));
             });
+        }
+
+        if ($taxType = $request->input('tax_type')) {
+            if (in_array(strtoupper((string) $taxType), [TaxType::PPN, TaxType::NON_PPN], true)) {
+                $query->where('tax_type', strtoupper((string) $taxType));
+            }
         }
 
         if ($type = $request->input('movement_type')) {

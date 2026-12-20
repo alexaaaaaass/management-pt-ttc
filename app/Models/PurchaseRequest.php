@@ -11,8 +11,14 @@ protected $fillable = [
     'nomor_pr',
     'departemen_id',
     'tanggal_pr',
+    'tax_type',
     'status',
 ];
+
+public function getResolvedTaxTypeAttribute(): string
+{
+    return \App\Support\TaxType::normalize($this->attributes['tax_type'] ?? null);
+}
 
 public function departemen()
 {

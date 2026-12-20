@@ -8,6 +8,7 @@ class FinishGoodMovement extends Model
 {
     protected $fillable = [
         'finish_good_item_id',
+        'tax_type',
         'spk_id',
         'movement_type',
         'source',

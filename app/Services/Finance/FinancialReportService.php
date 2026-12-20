@@ -328,6 +328,7 @@ class FinancialReportService
 
         $operasionalPays = OperasionalPay::query()
             ->where('status', 'ACTIVE')
+            ->approved()
             ->whereDate('tanggal_transaksi', '>=', $start)
             ->whereDate('tanggal_transaksi', '<=', $end)
             ->get();
@@ -636,12 +637,44 @@ class FinancialReportService
     }
 
     /**
+     * Cek apakah suatu akun COA termasuk kelompok Kas / Bank (Aset Likuid 101.0xx / 101.1xx / 111x).
+     */
+    public static function isCashOrBankCoa(?MasterCOA $coa): bool
+    {
+        if (! $coa) {
+            return false;
+        }
+
+        $kode = trim((string) $coa->kode_akun);
+        $class = strtolower(trim((string) ($coa->account_class ?? '')));
+
+        return str_starts_with($kode, '1') && (
+            str_starts_with($kode, '101.0')
+            || str_starts_with($kode, '101.1')
+            || str_starts_with($kode, '111')
+            || str_contains($class, 'bank')
+            || str_contains($class, 'cash')
+        );
+    }
+
+    /**
      * Resolve label, filter key, warna badge web, dan kelas PDF untuk setiap CoaMovement.
      */
     public function resolveMovementRefMeta(CoaMovement $m, array $bankTypes = [], array $kasTypes = []): array
     {
         $rt = (string) $m->reference_type;
         $remarksLower = mb_strtolower((string) ($m->remarks ?? ''));
+        $isCashOrBank = self::isCashOrBankCoa($m->coa);
+        $debit = (float) ($m->debit ?? 0);
+        $kredit = (float) ($m->kredit ?? 0);
+        $isDebitRow = $debit > 0.0001 && $kredit <= 0.0001;
+        $isKreditRow = $kredit > 0.0001 && $debit <= 0.0001;
+
+        if (! $isDebitRow && ! $isKreditRow) {
+            $mt = strtoupper(trim((string) ($m->movement_type ?? '')));
+            $isDebitRow = $mt === 'DEBIT';
+            $isKreditRow = $mt === 'KREDIT';
+        }
 
         if ($rt === 'TRANS_BANK') {
             $tipe = $bankTypes[$m->reference_id] ?? null;
@@ -651,6 +684,27 @@ class FinancialReportService
                 } elseif (str_contains($remarksLower, 'pengeluaran') || str_contains($remarksLower, 'bank keluar')) {
                     $tipe = 'BANK_KELUAR';
                 }
+            }
+
+            // Pindah buku antar Kas/Bank: tampilkan arah mutasi aktual dari sudut pandang akun Kas/Bank ini
+            if ($isCashOrBank && $tipe === 'BANK_KELUAR' && $isDebitRow) {
+                return [
+                    'key'       => 'TRANS_TRANSFER_MASUK',
+                    'label'     => 'Transfer Masuk',
+                    'bg'        => '#dcfce7',
+                    'fg'        => '#15803d',
+                    'pdf_class' => 'badge-masuk',
+                ];
+            }
+
+            if ($isCashOrBank && $tipe === 'BANK_MASUK' && $isKreditRow) {
+                return [
+                    'key'       => 'TRANS_TRANSFER_KELUAR',
+                    'label'     => 'Transfer Keluar',
+                    'bg'        => '#fee2e2',
+                    'fg'        => '#b91c1c',
+                    'pdf_class' => 'badge-keluar',
+                ];
             }
 
             if ($tipe === 'BANK_MASUK') {
@@ -690,6 +744,27 @@ class FinancialReportService
                 } elseif (str_contains($remarksLower, 'pengeluaran') || str_contains($remarksLower, 'kas keluar')) {
                     $tipe = 'KAS_KELUAR';
                 }
+            }
+
+            // Pindah buku antara Kas Kecil & Rekening Bank: arahkan label sesuai arus dana akun ini
+            if ($isCashOrBank && $tipe === 'KAS_KELUAR' && $isDebitRow) {
+                return [
+                    'key'       => 'TRANS_TRANSFER_MASUK',
+                    'label'     => 'Transfer Masuk',
+                    'bg'        => '#dcfce7',
+                    'fg'        => '#15803d',
+                    'pdf_class' => 'badge-masuk',
+                ];
+            }
+
+            if ($isCashOrBank && $tipe === 'KAS_MASUK' && $isKreditRow) {
+                return [
+                    'key'       => 'TRANS_TRANSFER_KELUAR',
+                    'label'     => 'Transfer Keluar',
+                    'bg'        => '#fee2e2',
+                    'fg'        => '#b91c1c',
+                    'pdf_class' => 'badge-keluar',
+                ];
             }
 
             if ($tipe === 'KAS_MASUK') {
@@ -746,12 +821,14 @@ class FinancialReportService
         }
 
         return match ($refType) {
-            'TRANS_BANK_MASUK'  => 'Bank Masuk',
-            'TRANS_BANK_KELUAR' => 'Bank Keluar',
-            'TRANS_BANK'        => 'Semua Transaksi Bank',
-            'TRANS_KAS_MASUK'   => 'Kas Masuk',
-            'TRANS_KAS_KELUAR'  => 'Kas Keluar',
-            'TRANS_KAS'         => 'Semua Transaksi Kas',
+            'TRANS_BANK_MASUK'      => 'Bank Masuk',
+            'TRANS_BANK_KELUAR'     => 'Bank Keluar',
+            'TRANS_BANK'            => 'Semua Transaksi Bank',
+            'TRANS_KAS_MASUK'       => 'Kas Masuk',
+            'TRANS_KAS_KELUAR'      => 'Kas Keluar',
+            'TRANS_KAS'             => 'Semua Transaksi Kas',
+            'TRANS_TRANSFER_MASUK'  => 'Transfer Masuk',
+            'TRANS_TRANSFER_KELUAR' => 'Transfer Keluar',
             'INVOICE'           => 'Invoice Penjualan',
             'INV_PAYMENT'       => 'Pembayaran Bon/Invoice',
             'OPERASIONAL_PAY'   => 'Operasional / Komisi',

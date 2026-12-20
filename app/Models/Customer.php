@@ -12,6 +12,7 @@ class Customer extends Model
     protected $fillable = [
         'kode_customer',
         'nama_customer',
+        'default_tax_type',
         'alamat_lengkap',
         'alamat_kedua',
         'alamat_ketiga',

@@ -3,6 +3,7 @@
 namespace App\Services\Inventory;
 
 use App\Models\MaterialMovement;
+use App\Support\TaxType;
 
 class RecordMaterialMovement
 {
@@ -14,29 +15,20 @@ class RecordMaterialMovement
         float $after,
         ?string $remarks = null,
         ?string $referenceType = null,
-        ?int $referenceId = null
+        ?int $referenceId = null,
+        string $taxType = TaxType::PPN
     ): MaterialMovement {
-
         return MaterialMovement::create([
-
-            'item_id' => $itemId,
-
-            'created_by' => auth()->id(),
-
+            'item_id'        => $itemId,
+            'tax_type'       => TaxType::assertValid($taxType),
+            'created_by'     => auth()->id(),
             'reference_type' => $referenceType ?: 'MANUAL',
-
-            'reference_id' => $referenceId,
-
-            'movement_type' => strtoupper($movementType),
-
-            'qty' => $qty,
-
-            'stock_before' => $before,
-
-            'stock_after' => $after,
-
-            'remarks' => $remarks,
-
+            'reference_id'   => $referenceId,
+            'movement_type'  => strtoupper($movementType),
+            'qty'            => $qty,
+            'stock_before'   => $before,
+            'stock_after'    => $after,
+            'remarks'        => $remarks,
         ]);
     }
 }

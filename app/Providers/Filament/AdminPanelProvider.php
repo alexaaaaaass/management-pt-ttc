@@ -45,7 +45,7 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogoHeight('40px')
             ->sidebarCollapsibleOnDesktop()
             ->databaseNotifications()
-            ->databaseNotificationsPolling('30s')
+            ->databaseNotificationsPolling('90s')
             ->spa()
             ->spaUrlExceptions([
                 '*/pdf/*',

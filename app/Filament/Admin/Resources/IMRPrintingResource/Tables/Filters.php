@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\IMRPrintingResource\Tables;
 
+use App\Support\TaxType;
 use Filament\Tables;
 
 class Filters
@@ -29,6 +30,10 @@ class Filters
 
 
                 ]),
+
+            Tables\Filters\SelectFilter::make('tax_type')
+                ->label('Status Pajak')
+                ->options(TaxType::shortOptions()),
 
             Tables\Filters\SelectFilter::make('departemen_id')
                 ->relationship(

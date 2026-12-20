@@ -3,12 +3,12 @@
 namespace App\Filament\Admin\Widgets;
 
 use App\Models\Invoice;
+use App\Support\AppCache;
 use Carbon\Carbon;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Schema;
 
 class PiutangJatuhTempoWidget extends TableWidget
 {
@@ -22,7 +22,7 @@ class PiutangJatuhTempoWidget extends TableWidget
 
     public function table(Table $table): Table
     {
-        if (! Schema::hasTable('invoices')) {
+        if (! AppCache::hasTable('invoices')) {
             return $table->query(Invoice::query()->whereRaw('1=0'));
         }
 

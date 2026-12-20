@@ -25,6 +25,7 @@ class SubcountOut extends Model
         'tanggal_subcount',
         'tanggal_target_selesai',
         'supplier_id',
+        'tax_type',
         'jenis_proses',
         'admin_produksi',
         'surat_jalan_subcount',
@@ -37,6 +38,11 @@ class SubcountOut extends Model
         'tanggal_subcount' => 'date',
         'tanggal_target_selesai' => 'date',
     ];
+
+    public function getResolvedTaxTypeAttribute(): string
+    {
+        return \App\Support\TaxType::normalize($this->attributes['tax_type'] ?? null);
+    }
 
     public function supplier()
     {

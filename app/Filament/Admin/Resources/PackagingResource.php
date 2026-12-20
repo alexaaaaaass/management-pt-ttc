@@ -18,6 +18,26 @@ class PackagingResource extends Resource
      protected static ?int $navigationSort = 2;
     protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
 
+    /**
+     * In-request cache agar 5+ placeholder pada form Packaging hanya mengeksekusi 1 query SPK.
+     *
+     * @var array<int, ?\App\Models\MasterSpk>
+     */
+    protected static array $spkFormMemo = [];
+
+    protected static function resolveSpkForForm(mixed $spkId): ?\App\Models\MasterSpk
+    {
+        $id = (int) $spkId;
+        if ($id <= 0) {
+            return null;
+        }
+        if (! array_key_exists($id, static::$spkFormMemo)) {
+            static::$spkFormMemo[$id] = \App\Models\MasterSpk::with(['finishings', 'diemakings', 'packagings', 'salesOrder'])->find($id);
+        }
+
+        return static::$spkFormMemo[$id];
+    }
+
 public static function form(Form $form): Form
 {
     return $form
@@ -66,12 +86,16 @@ public static function form(Form $form): Form
                         ->schema([
                             Forms\Components\Placeholder::make('info_order_qty')
                                 ->label('Target Qty Order')
-                                ->content(fn ($get) => optional(\App\Models\MasterSpk::find($get('spk_id')))->order_qty ? number_format(\App\Models\MasterSpk::find($get('spk_id'))->order_qty, 0, ',', '.') . ' pcs' : '-'),
+                                ->content(function ($get) {
+                                    $spk = static::resolveSpkForForm($get('spk_id'));
+
+                                    return $spk?->order_qty ? number_format($spk->order_qty, 0, ',', '.') . ' pcs' : '-';
+                                }),
 
                             Forms\Components\Placeholder::make('info_finishing_good')
                                 ->label('Hasil Baik Finishing')
                                 ->content(function ($get) {
-                                    $spk = \App\Models\MasterSpk::with(['finishings', 'diemakings'])->find($get('spk_id'));
+                                    $spk = static::resolveSpkForForm($get('spk_id'));
                                     if (! $spk) {
                                         return '-';
                                     }
@@ -83,12 +107,16 @@ public static function form(Form $form): Form
 
                             Forms\Components\Placeholder::make('info_already_packed')
                                 ->label('Sudah Di-Packing (Masuk FG)')
-                                ->content(fn ($get) => optional(\App\Models\MasterSpk::find($get('spk_id')))->total_good_packed !== null ? number_format(\App\Models\MasterSpk::find($get('spk_id'))->total_good_packed, 0, ',', '.') . ' pcs' : '-'),
+                                ->content(function ($get) {
+                                    $spk = static::resolveSpkForForm($get('spk_id'));
+
+                                    return $spk?->total_good_packed !== null ? number_format($spk->total_good_packed, 0, ',', '.') . ' pcs' : '-';
+                                }),
 
                             Forms\Components\Placeholder::make('info_sisa_finishing')
                                 ->label('Sisa Finishing Belum Di-Packing')
                                 ->content(function ($get) {
-                                    $spk = \App\Models\MasterSpk::with('finishings')->find($get('spk_id'));
+                                    $spk = static::resolveSpkForForm($get('spk_id'));
                                     if (! $spk) {
                                         return '-';
                                     }
@@ -103,12 +131,12 @@ public static function form(Form $form): Form
                             Forms\Components\Placeholder::make('info_overproduction_alert')
                                 ->hiddenLabel()
                                 ->visible(function ($get): bool {
-                                    $spk = \App\Models\MasterSpk::with('finishings')->find($get('spk_id'));
+                                    $spk = static::resolveSpkForForm($get('spk_id'));
 
                                     return $spk !== null && $spk->unpacked_finishing_qty > 0;
                                 })
                                 ->content(function ($get) {
-                                    $spk = \App\Models\MasterSpk::with('finishings')->find($get('spk_id'));
+                                    $spk = static::resolveSpkForForm($get('spk_id'));
                                     if (! $spk || $spk->unpacked_finishing_qty <= 0) {
                                         return '';
                                     }
@@ -358,6 +386,11 @@ public static function form(Form $form): Form
 
         ]);
 }
+
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return parent::getEloquentQuery()->with(['spk.finishings', 'spk.packagings', 'spk.salesOrder']);
+    }
 
     public static function getRelations(): array
     {

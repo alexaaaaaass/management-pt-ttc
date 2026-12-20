@@ -5,7 +5,9 @@ namespace App\Filament\Admin\Resources\IMRDieMakingResource\Schemas;
 use App\Models\MasterDepartemen;
 use App\Models\MasterItem;
 use App\Models\MasterSpk;
+use App\Services\Inventory\StockService;
 use App\Support\MoneyHelper;
+use App\Support\TaxType;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
@@ -63,8 +65,9 @@ class IMRDieMakingForm
                             $cust = $spk->salesOrder?->customer?->nama_customer ?? '-';
                             $prod = $spk->salesOrder?->product_name
                                 ?: ($spk->salesOrder?->itemable?->nama_barang ?? '-');
+                            $taxLabel = TaxType::label($spk->resolved_tax_type);
 
-                            return "{$spk->no_spk} — {$cust} · {$prod}";
+                            return "{$spk->no_spk} [{$taxLabel}] — {$cust} · {$prod}";
                         }),
 
                     Forms\Components\Select::make('departemen_id')
@@ -158,13 +161,16 @@ class IMRDieMakingForm
                                 }
 
                                 $items = [];
+                                $taxType = $spk->resolved_tax_type;
+                                $taxLabel = TaxType::label($taxType);
+                                $stockService = app(StockService::class);
 
                                 foreach ($materials as $bom) {
                                     if (! $bom->material) {
                                         continue;
                                     }
 
-                                    $available = (float) ($bom->material->stock?->available ?? 0);
+                                    $available = $stockService->getAvailableStock((int) $bom->master_item_id, $taxType);
                                     $satuan = $bom->material->satuan?->nama_satuan ?? '-';
 
                                     $items[] = [
@@ -172,7 +178,7 @@ class IMRDieMakingForm
                                         'nama_item'     => $bom->material->nama_master_item ?? '-',
                                         'department'    => $bom->departemen?->nama_departemen ?? 'BOM SPK',
                                         'satuan'        => $satuan,
-                                        'stok_gudang'   => number_format($available, 2, ',', '.') . ' ' . $satuan,
+                                        'stok_gudang'   => number_format($available, 2, ',', '.') . " {$satuan} ({$taxLabel})",
                                         'total_pesanan' => round((float) $bom->qty * (float) $spk->salesOrder->qty, 4),
                                         'qty_approved'  => 0,
                                         'qty_request'   => 0,
@@ -236,16 +242,20 @@ class IMRDieMakingForm
                                     if (! $state) {
                                         return;
                                     }
-                                    $item = MasterItem::with(['satuan', 'stock'])->find($state);
+                                    $item = MasterItem::with('satuan')->find($state);
                                     if (! $item) {
                                         return;
                                     }
+                                    $spkId = $get('../../spk_id');
+                                    $spk = $spkId ? MasterSpk::with('salesOrder')->find($spkId) : null;
+                                    $taxType = $spk?->resolved_tax_type ?? TaxType::PPN;
+                                    $taxLabel = TaxType::label($taxType);
                                     $satuan = $item->satuan?->nama_satuan ?? '-';
-                                    $available = (float) ($item->stock?->available ?? 0);
+                                    $available = app(StockService::class)->getAvailableStock((int) $item->id, $taxType);
 
                                     $set('nama_item', $item->nama_master_item);
                                     $set('satuan', $satuan);
-                                    $set('stok_gudang', number_format($available, 2, ',', '.') . ' ' . $satuan);
+                                    $set('stok_gudang', number_format($available, 2, ',', '.') . " {$satuan} ({$taxLabel})");
                                     if (blank($get('department'))) {
                                         $set('department', 'Tambahan Manual');
                                     }

@@ -1,5 +1,12 @@
 @php
+$taxType = \App\Support\TaxType::normalize($stock->tax_type);
+$taxLabel = \App\Support\TaxType::label($taxType);
+$taxBadgeClass = $taxType === \App\Support\TaxType::PPN
+    ? 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-600/20 dark:bg-sky-400/10 dark:text-sky-300 dark:ring-sky-400/20'
+    : 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/20';
+
 $movements = $stock->movements()
+    ->where('tax_type', $taxType)
     ->with(['spk'])
     ->latest()
     ->take(25)
@@ -29,6 +36,9 @@ $statusBadge = $stock->on_hand > 0
             <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
                 <span class="font-mono text-xs bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded">
                     {{ $fg?->kode_material_produk ?? '-' }}
+                </span>
+                <span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium {{ $taxBadgeClass }}">
+                    {{ $taxLabel }}
                 </span>
                 @if($fg?->customer)
                     <span class="text-slate-300 dark:text-slate-700">&bull;</span>
@@ -92,7 +102,7 @@ $statusBadge = $stock->on_hand > 0
                 </span>
             </div>
             <div class="mt-3 text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
-                {{ $stock->movements()->count() }}
+                {{ $stock->movements()->where('tax_type', $taxType)->count() }}
             </div>
             <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">Total aktivitas masuk & keluar</p>
         </div>
@@ -133,11 +143,13 @@ $statusBadge = $stock->on_hand > 0
                         };
 
                         $sourceLabel = match($move->source){
-                            'PACKAGING'         => 'Packaging Produksi',
-                            'SUBCOUNT_IN'       => 'Subcount In',
-                            'SURAT_JALAN'       => 'Surat Jalan (Kirim)',
-                            'MANUAL_ADJUSTMENT' => 'Penyesuaian Manual',
-                            default             => $move->source ?: $move->movement_type
+                            'PACKAGING'             => 'Packaging Produksi',
+                            'SUBCOUNT_IN'           => 'Subcount In',
+                            'SURAT_JALAN'           => 'Surat Jalan (Kirim)',
+                            'MANUAL_ADJUSTMENT'     => 'Penyesuaian Manual',
+                            'TAX_RECLASSIFICATION'  => 'Reklasifikasi Pajak',
+                            'OPENING_BALANCE_SPLIT' => 'Pecah Saldo Awal',
+                            default                 => $move->source ?: $move->movement_type
                         };
                     @endphp
 

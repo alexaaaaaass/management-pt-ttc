@@ -5,10 +5,13 @@ namespace App\Filament\Admin\Resources;
 use App\Filament\Admin\Resources\PracetakMaterialStockResource\Pages;
 use App\Models\MasterMaterialPlate;
 use App\Models\PracetakMaterialStock;
+use App\Services\Pracetak\PracetakStockService;
+use App\Support\TaxType;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Infolists;
 use Filament\Infolists\Infolist;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -62,6 +65,13 @@ class PracetakMaterialStockResource extends Resource
                     ->searchable()
                     ->sortable()
                     ->wrap(),
+
+                Tables\Columns\TextColumn::make('tax_type')
+                    ->label('Pajak')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => TaxType::label($state))
+                    ->color(fn (?string $state): string => TaxType::badgeColor($state))
+                    ->sortable(),
 
                 Tables\Columns\BadgeColumn::make('plate.brand')
                     ->label('Brand')
@@ -119,6 +129,10 @@ class PracetakMaterialStockResource extends Resource
             ])
             ->defaultSort('stok_sheet_utuh', 'desc')
             ->filters([
+                Tables\Filters\SelectFilter::make('tax_type')
+                    ->label('Status Pajak')
+                    ->options(TaxType::shortOptions()),
+
                 Tables\Filters\SelectFilter::make('brand')
                     ->label('Brand')
                     ->relationship('plate', 'brand'),
@@ -129,6 +143,125 @@ class PracetakMaterialStockResource extends Resource
             ])
             ->actions([
                 Tables\Actions\ViewAction::make(),
+
+                Tables\Actions\ActionGroup::make([
+                    Tables\Actions\Action::make('reclassify')
+                        ->label('Reklasifikasi (PPN → Non-PPN)')
+                        ->icon('heroicon-o-arrows-right-left')
+                        ->color('warning')
+                        ->visible(fn (PracetakMaterialStock $record): bool => $record->tax_type === TaxType::PPN
+                            && (float) $record->stok_sheet_utuh > 0
+                            && (bool) auth()->user()?->hasAnyRole(['super_admin', 'direktur', 'finance']))
+                        ->modalHeading(fn (PracetakMaterialStock $record) => 'Reklasifikasi 1 Arah Plate (PPN → Non-PPN): ' . ($record->plate?->nama_material ?? '-'))
+                        ->modalDescription('Memindahkan saldo plate dari keranjang PPN ke Non-PPN secara tercatat. Non-PPN tidak dapat dikembalikan ke PPN.')
+                        ->modalSubmitActionLabel('Proses Reklasifikasi')
+                        ->form(fn (PracetakMaterialStock $record): array => [
+                            Forms\Components\Placeholder::make('plate_avail')
+                                ->label('Saldo Plate PPN Tersedia')
+                                ->content(rtrim(rtrim(number_format((float) $record->stok_sheet_utuh, 4, ',', '.'), '0'), ',') . ' Sheet'),
+
+                            Forms\Components\TextInput::make('qty_sheet')
+                                ->label('Qty Sheet Dipindahkan ke Non-PPN')
+                                ->numeric()
+                                ->required()
+                                ->minValue(0.01)
+                                ->maxValue((float) $record->stok_sheet_utuh)
+                                ->step('any')
+                                ->suffix('Sheet'),
+
+                            Forms\Components\Textarea::make('reason')
+                                ->label('Alasan Reklasifikasi (Wajib)')
+                                ->placeholder('Contoh: Kebutuhan darurat plate SPK Non-PPN disetujui Finance')
+                                ->required()
+                                ->minLength(5)
+                                ->rows(3),
+                        ])
+                        ->action(function (PracetakMaterialStock $record, array $data): void {
+                            try {
+                                app(PracetakStockService::class)->reclassifyStock(
+                                    plateId: (int) $record->master_material_plate_id,
+                                    fromTaxType: TaxType::PPN,
+                                    toTaxType: TaxType::NON_PPN,
+                                    qtySheet: (float) $data['qty_sheet'],
+                                    reason: (string) $data['reason'],
+                                    isOpeningSplit: false
+                                );
+
+                                Notification::make()
+                                    ->title('Reklasifikasi Plate Berhasil')
+                                    ->body("{$data['qty_sheet']} Sheet dipindahkan dari PPN ke Non-PPN.")
+                                    ->success()
+                                    ->send();
+                            } catch (\Throwable $e) {
+                                Notification::make()
+                                    ->title('Reklasifikasi Gagal')
+                                    ->body($e->getMessage())
+                                    ->danger()
+                                    ->persistent()
+                                    ->send();
+                            }
+                        }),
+
+                    Tables\Actions\Action::make('split_opening')
+                        ->label('Pecah Saldo Awal')
+                        ->icon('heroicon-o-scissors')
+                        ->color('gray')
+                        ->visible(fn (PracetakMaterialStock $record): bool => $record->tax_type === TaxType::PPN
+                            && (float) $record->stok_sheet_utuh > 0
+                            && (bool) auth()->user()?->hasAnyRole(['super_admin', 'direktur', 'finance', 'warehouse']))
+                        ->modalHeading(fn (PracetakMaterialStock $record) => 'Pecah Saldo Awal Plate: ' . ($record->plate?->nama_material ?? '-'))
+                        ->modalDescription('Membagi saldo awal plate eksisting dari PPN ke Non-PPN tanpa mengubah total fisik sheet.')
+                        ->modalSubmitActionLabel('Pecah Saldo')
+                        ->form(fn (PracetakMaterialStock $record): array => [
+                            Forms\Components\Placeholder::make('plate_split_avail')
+                                ->label('Saldo Plate PPN Saat Ini')
+                                ->content(rtrim(rtrim(number_format((float) $record->stok_sheet_utuh, 4, ',', '.'), '0'), ',') . ' Sheet'),
+
+                            Forms\Components\TextInput::make('qty_sheet')
+                                ->label('Qty Sheet Dialokasikan ke Non-PPN')
+                                ->numeric()
+                                ->required()
+                                ->minValue(0.01)
+                                ->maxValue((float) $record->stok_sheet_utuh)
+                                ->step('any')
+                                ->suffix('Sheet'),
+
+                            Forms\Components\Textarea::make('reason')
+                                ->label('Catatan Pecah Saldo Awal')
+                                ->default('Pecah saldo awal plate PPN / Non-PPN')
+                                ->required()
+                                ->rows(2),
+                        ])
+                        ->action(function (PracetakMaterialStock $record, array $data): void {
+                            try {
+                                app(PracetakStockService::class)->reclassifyStock(
+                                    plateId: (int) $record->master_material_plate_id,
+                                    fromTaxType: TaxType::PPN,
+                                    toTaxType: TaxType::NON_PPN,
+                                    qtySheet: (float) $data['qty_sheet'],
+                                    reason: (string) ($data['reason'] ?: 'Pecah saldo awal plate PPN / Non-PPN'),
+                                    isOpeningSplit: true
+                                );
+
+                                Notification::make()
+                                    ->title('Saldo Awal Plate Berhasil Dipecah')
+                                    ->body("{$data['qty_sheet']} Sheet dipindahkan ke keranjang Non-PPN.")
+                                    ->success()
+                                    ->send();
+                            } catch (\Throwable $e) {
+                                Notification::make()
+                                    ->title('Pecah Saldo Gagal')
+                                    ->body($e->getMessage())
+                                    ->danger()
+                                    ->persistent()
+                                    ->send();
+                            }
+                        }),
+                ])
+                    ->icon('heroicon-m-ellipsis-vertical')
+                    ->visible(fn (PracetakMaterialStock $record): bool => $record->tax_type === TaxType::PPN
+                        && (float) $record->stok_sheet_utuh > 0
+                        && (bool) auth()->user()?->hasAnyRole(['super_admin', 'direktur', 'finance', 'warehouse'])),
             ]);
     }
 
@@ -140,6 +273,11 @@ class PracetakMaterialStockResource extends Resource
                 ->schema([
                     Infolists\Components\TextEntry::make('plate.kode_material')->label('Kode Material')->weight('bold'),
                     Infolists\Components\TextEntry::make('plate.nama_material')->label('Nama Material Plate'),
+                    Infolists\Components\TextEntry::make('tax_type')
+                        ->label('Status Pajak')
+                        ->badge()
+                        ->formatStateUsing(fn (?string $state): string => TaxType::label($state))
+                        ->color(fn (?string $state): string => TaxType::badgeColor($state)),
                     Infolists\Components\TextEntry::make('plate.brand')->label('Brand / Merek')->badge(),
                     Infolists\Components\TextEntry::make('plate.tipe_plate')->label('Tipe Plate')->placeholder('-'),
                     Infolists\Components\TextEntry::make('plate.ketebalan_mm')->label('Ketebalan')->suffix(' mm'),
@@ -172,6 +310,11 @@ class PracetakMaterialStockResource extends Resource
     public static function getRelations(): array
     {
         return [];
+    }
+
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return parent::getEloquentQuery()->with(['plate.satuan']);
     }
 
     public static function getPages(): array

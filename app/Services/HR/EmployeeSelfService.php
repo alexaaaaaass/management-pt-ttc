@@ -12,6 +12,7 @@ use App\Models\Karyawan;
 use App\Models\Lembur;
 use App\Models\PengPinjaman;
 use App\Models\User;
+use App\Support\AppCache;
 use App\Support\MoneyHelper;
 use Carbon\Carbon;
 use Filament\Notifications\Actions\Action as NotificationAction;
@@ -53,30 +54,46 @@ class EmployeeSelfService
     }
 
     /**
-     * Ringkasan KPI pribadi untuk Dashboard Karyawan & Portal ESS.
+     * Ringkasan KPI pribadi untuk Dashboard Karyawan & Portal ESS (cached 60s per karyawan).
      */
     public function getEmployeeOverview(Karyawan $karyawan): array
     {
+        return AppCache::rememberEmployeeOverview((int) $karyawan->id, function () use ($karyawan): array {
+            return $this->computeEmployeeOverview($karyawan);
+        });
+    }
+
+    protected function computeEmployeeOverview(Karyawan $karyawan): array
+    {
         $now = now();
+        $today = $now->toDateString();
         $attendanceService = app(AttendanceService::class);
         $leaveQuota = $attendanceService->getRemainingAnnualLeave($karyawan->id, $now->year);
         $periodRange = $attendanceService->getPeriodDateRange($now->year, $now->month);
+        $periodStartStr = $periodRange['start']->toDateString();
+        $periodEndStr = $periodRange['end']->toDateString();
 
-        // Kehadiran periode cut-off berjalan (26 bulan lalu s/d 25 bulan ini)
+        // Kehadiran periode cut-off berjalan (sargable range agar memakai idx_absensis_kar_scan)
         $scanRows = Absensi::where('karyawan_id', $karyawan->id)
-            ->whereDate('tanggal_scan', '>=', $periodRange['start']->toDateString())
-            ->whereDate('tanggal_scan', '<=', $periodRange['end']->toDateString())
+            ->whereBetween('tanggal_scan', [$periodStartStr . ' 00:00:00', $periodEndStr . ' 23:59:59'])
             ->orderBy('tanggal_scan')
-            ->get();
+            ->get(['tanggal_scan']);
 
         $daysPresent = $scanRows
             ->groupBy(fn ($r) => Carbon::parse($r->tanggal_scan)->toDateString())
             ->count();
 
-        $todayScans = Absensi::where('karyawan_id', $karyawan->id)
-            ->whereDate('tanggal_scan', $now->toDateString())
-            ->orderBy('tanggal_scan')
-            ->get();
+        // Ambil scan hari ini langsung dari koleksi in-memory jika masuk rentang periode (hemat 1 query)
+        if ($today >= $periodStartStr && $today <= $periodEndStr) {
+            $todayScans = $scanRows->filter(
+                fn ($r) => Carbon::parse($r->tanggal_scan)->toDateString() === $today
+            )->values();
+        } else {
+            $todayScans = Absensi::where('karyawan_id', $karyawan->id)
+                ->whereBetween('tanggal_scan', [$today . ' 00:00:00', $today . ' 23:59:59'])
+                ->orderBy('tanggal_scan')
+                ->get(['tanggal_scan']);
+        }
 
         $todayCheckIn = $todayScans->first()
             ? Carbon::parse($todayScans->first()->tanggal_scan)->format('H:i')
@@ -91,10 +108,9 @@ class EmployeeSelfService
         $pendingLembur = Lembur::where('karyawan_id', $karyawan->id)->where('status', 'Pending')->count();
         $pendingPinjaman = PengPinjaman::where('karyawan_id', $karyawan->id)->where('status', 'Pending')->count();
 
-        // Izin / Sakit periode ini
+        // Izin / Sakit periode ini (sargable date range)
         $izinCountPeriod = Izin::where('karyawan_id', $karyawan->id)
-            ->whereDate('tanggal_izin', '>=', $periodRange['start']->toDateString())
-            ->whereDate('tanggal_izin', '<=', $periodRange['end']->toDateString())
+            ->whereBetween('tanggal_izin', [$periodStartStr, $periodEndStr])
             ->where('status', 'Approved')
             ->count();
 

@@ -103,9 +103,9 @@ class RoleDashboardService
 
     protected function getRoleWorkspaceData(string $role): array
     {
-        return Cache::remember("ttc:dash:role:{$role}", 60, function () use ($role) {
+        return AppCache::rememberRoleDashboard($role, function () use ($role) {
             $fmtRp = fn (float $v) => 'Rp ' . number_format($v, 0, ',', '.');
-            $monthStart = now()->startOfMonth()->toDateString();
+            $monthStart = now()->startOfMonth()->format('Y-m-d 00:00:00');
 
             return match ($role) {
                 'hrd' => $this->buildHrdData($monthStart),
@@ -147,7 +147,7 @@ class RoleDashboardService
                 : "{$openArCount} invoice belum lunas · belum jatuh tempo")
             : 'Seluruh invoice customer sudah lunas';
 
-        $npbPending = $this->safe(fn () => AppCache::badgeNpbApprovalPending(), 0);
+        $npbPending = $this->safe(fn () => AppCache::badgeNpbPending(), 0);
         $spkAktif = $this->safe(fn () => MasterSpk::count(), 0);
 
         return [
@@ -177,17 +177,17 @@ class RoleDashboardService
 
         $today = now()->toDateString();
         $aktif = $this->safe(fn () => Karyawan::where('status_pegawai', 'Aktif')->count(), 0);
-        $hadirHariIni = $this->safe(fn () => Absensi::whereDate('tanggal_scan', $today)
+        $hadirHariIni = $this->safe(fn () => Absensi::whereBetween('tanggal_scan', [$today . ' 00:00:00', $today . ' 23:59:59'])
             ->whereNotNull('karyawan_id')
             ->distinct('karyawan_id')
             ->count('karyawan_id'), 0);
         $cutiHariIni = $this->safe(fn () => Cuti::where('status', 'Approved')
-            ->whereDate('tanggal_mulai', '<=', $today)
-            ->whereDate('tanggal_selesai', '>=', $today)
+            ->where('tanggal_mulai', '<=', $today)
+            ->where('tanggal_selesai', '>=', $today)
             ->distinct('karyawan_id')
             ->count('karyawan_id'), 0);
         $izinHariIni = $this->safe(fn () => Izin::where('status', 'Approved')
-            ->whereDate('tanggal_izin', $today)
+            ->where('tanggal_izin', $today)
             ->distinct('karyawan_id')
             ->count('karyawan_id'), 0);
         $draftGaji = $this->safe(fn () => Gaji::where('periode', now()->format('Y-m'))->where('status', 'Draft')->count(), 0);
@@ -215,7 +215,7 @@ class RoleDashboardService
         $cb = $this->safe(fn () => app(FinancialReportService::class)->getCashBankBalancesSummary()['total_all'] ?? 0.0, 0.0);
         $openInv = $this->safe(fn () => Invoice::whereNotIn('status', ['Paid', 'Lunas', 'Cancelled'])->count(), 0);
         $openAp = $this->safe(fn () => PoBilling::whereNotIn('status', ['Paid', 'Lunas'])->count(), 0);
-        $npbPending = $this->safe(fn () => AppCache::badgeNpbApprovalPending(), 0);
+        $npbPending = $this->safe(fn () => AppCache::badgeNpbPending(), 0);
 
         return [
             'kpis' => [
@@ -238,10 +238,10 @@ class RoleDashboardService
 
     protected function buildMarketingData(string $monthStart): array
     {
-        $soMonth = $this->safe(fn () => SalesOrder::whereDate('created_at', '>=', $monthStart)->count(), 0);
-        $ocMonth = $this->safe(fn () => OrderConfirmation::whereDate('created_at', '>=', $monthStart)->count(), 0);
+        $soMonth = $this->safe(fn () => SalesOrder::where('created_at', '>=', $monthStart)->count(), 0);
+        $ocMonth = $this->safe(fn () => OrderConfirmation::where('created_at', '>=', $monthStart)->count(), 0);
         $customers = $this->safe(fn () => Customer::count(), 0);
-        $sjMonth = $this->safe(fn () => SuratJalan::whereDate('created_at', '>=', $monthStart)->count(), 0);
+        $sjMonth = $this->safe(fn () => SuratJalan::where('created_at', '>=', $monthStart)->count(), 0);
 
         return [
             'kpis' => [
@@ -262,11 +262,11 @@ class RoleDashboardService
 
     protected function buildPurchasingData(string $monthStart): array
     {
-        $prMonth = $this->safe(fn () => PurchaseRequest::whereDate('created_at', '>=', $monthStart)->count(), 0);
-        $poMonth = $this->safe(fn () => PurchaseOrder::whereDate('created_at', '>=', $monthStart)->count(), 0);
+        $prMonth = $this->safe(fn () => PurchaseRequest::where('created_at', '>=', $monthStart)->count(), 0);
+        $poMonth = $this->safe(fn () => PurchaseOrder::where('created_at', '>=', $monthStart)->count(), 0);
         $suppliers = $this->safe(fn () => MasterSupplier::active()->count(), 0);
         $materialSuppliers = $this->safe(fn () => MasterSupplier::forPurchasing()->count(), 0);
-        $lpbMonth = $this->safe(fn () => PenerimaanBarang::whereDate('created_at', '>=', $monthStart)->count(), 0);
+        $lpbMonth = $this->safe(fn () => PenerimaanBarang::where('created_at', '>=', $monthStart)->count(), 0);
 
         return [
             'kpis' => [
@@ -332,9 +332,9 @@ class RoleDashboardService
 
     protected function buildPrintingData(string $monthStart): array
     {
-        $printMonth = $this->safe(fn () => Printing::whereDate('created_at', '>=', $monthStart)->count(), 0);
-        $imrPrint = $this->safe(fn () => IMRPrinting::whereDate('created_at', '>=', $monthStart)->count(), 0);
-        $errMonth = $this->safe(fn () => ErrorProduction::whereDate('created_at', '>=', $monthStart)->count(), 0);
+        $printMonth = $this->safe(fn () => Printing::where('created_at', '>=', $monthStart)->count(), 0);
+        $imrPrint = $this->safe(fn () => IMRPrinting::where('created_at', '>=', $monthStart)->count(), 0);
+        $errMonth = $this->safe(fn () => ErrorProduction::where('created_at', '>=', $monthStart)->count(), 0);
         $spkTotal = $this->safe(fn () => MasterSpk::count(), 0);
 
         return [
@@ -355,9 +355,9 @@ class RoleDashboardService
 
     protected function buildDieMakingData(string $monthStart): array
     {
-        $dmMonth = $this->safe(fn () => DieMaking::whereDate('created_at', '>=', $monthStart)->count(), 0);
+        $dmMonth = $this->safe(fn () => DieMaking::where('created_at', '>=', $monthStart)->count(), 0);
         $mesinCnt = $this->safe(fn () => MesinDieMaking::count(), 0);
-        $errMonth = $this->safe(fn () => ErrorProduction::whereDate('created_at', '>=', $monthStart)->count(), 0);
+        $errMonth = $this->safe(fn () => ErrorProduction::where('created_at', '>=', $monthStart)->count(), 0);
         $spkTotal = $this->safe(fn () => MasterSpk::count(), 0);
 
         return [
@@ -377,9 +377,9 @@ class RoleDashboardService
 
     protected function buildFinishingData(string $monthStart): array
     {
-        $finMonth = $this->safe(fn () => MasterFinishing::whereDate('created_at', '>=', $monthStart)->count(), 0);
-        $imrFin = $this->safe(fn () => ImrFinish::whereDate('created_at', '>=', $monthStart)->count(), 0);
-        $pkgMonth = $this->safe(fn () => Packaging::whereDate('created_at', '>=', $monthStart)->count(), 0);
+        $finMonth = $this->safe(fn () => MasterFinishing::where('created_at', '>=', $monthStart)->count(), 0);
+        $imrFin = $this->safe(fn () => ImrFinish::where('created_at', '>=', $monthStart)->count(), 0);
+        $pkgMonth = $this->safe(fn () => Packaging::where('created_at', '>=', $monthStart)->count(), 0);
         $spkTotal = $this->safe(fn () => MasterSpk::count(), 0);
 
         return [
@@ -400,9 +400,9 @@ class RoleDashboardService
     protected function buildWarehouseData(string $monthStart): array
     {
         $matCount = $this->safe(fn () => MaterialStock::count(), 0);
-        $lpbMonth = $this->safe(fn () => PenerimaanBarang::whereDate('created_at', '>=', $monthStart)->count(), 0);
+        $lpbMonth = $this->safe(fn () => PenerimaanBarang::where('created_at', '>=', $monthStart)->count(), 0);
         $fgCount = $this->safe(fn () => FinishGoodStock::count(), 0);
-        $sjMonth = $this->safe(fn () => SuratJalan::whereDate('created_at', '>=', $monthStart)->count(), 0);
+        $sjMonth = $this->safe(fn () => SuratJalan::where('created_at', '>=', $monthStart)->count(), 0);
 
         return [
             'kpis' => [

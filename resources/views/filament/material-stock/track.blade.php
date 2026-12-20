@@ -1,6 +1,13 @@
 @php
+$taxType = \App\Support\TaxType::normalize($stock->tax_type);
+$taxLabel = \App\Support\TaxType::label($taxType);
+$taxBadgeClass = $taxType === \App\Support\TaxType::PPN
+    ? 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-600/20 dark:bg-sky-400/10 dark:text-sky-300 dark:ring-sky-400/20'
+    : 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/20';
+
 $movements = $stock->item
     ->movements()
+    ->where('tax_type', $taxType)
     ->latest()
     ->take(20)
     ->get();
@@ -37,6 +44,9 @@ if ($stock->available <= $stock->item->min_stock) {
             <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
                 <span class="font-mono text-xs bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded">
                     {{ $stock->item->kode_master_item }}
+                </span>
+                <span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium {{ $taxBadgeClass }}">
+                    {{ $taxLabel }}
                 </span>
                 @if($stock->item->satuan)
                     <span class="text-slate-300 dark:text-slate-700">&bull;</span>
@@ -142,19 +152,25 @@ if ($stock->available <= $stock->item->min_stock) {
                 @forelse($movements as $move)
                     @php
                         $badge = match($move->movement_type){
-                            'LPB'     => 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-400/10 dark:text-emerald-400 dark:ring-emerald-400/20',
-                            'APPROVE' => 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-400/10 dark:text-amber-400 dark:ring-amber-400/20',
-                            'ISSUE'   => 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/10 dark:bg-red-400/10 dark:text-red-400 dark:ring-red-400/20',
+                            'LPB', 'IN', 'SUBCOUNT_IN', 'RECLASSIFY_IN', 'INTERNAL_RETURN' => 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-400/10 dark:text-emerald-400 dark:ring-emerald-400/20',
+                            'APPROVE', 'RECLASSIFY_OUT' => 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-400/10 dark:text-amber-400 dark:ring-amber-400/20',
+                            'ISSUE', 'OUT', 'SUBCOUNT_OUT', 'EXTERNAL_RETURN' => 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/10 dark:bg-red-400/10 dark:text-red-400 dark:ring-red-400/20',
                             'RETURN'  => 'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20 dark:bg-blue-400/10 dark:text-blue-400 dark:ring-blue-400/20',
                             default   => 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-500/10 dark:bg-slate-400/10 dark:text-slate-400 dark:ring-slate-400/20'
                         };
 
                         $activity = match($move->movement_type){
-                            'LPB'     => 'Barang Masuk',
-                            'APPROVE' => 'Alokasi Material',
-                            'ISSUE'   => 'Issue Material',
-                            'RETURN'  => 'Return Material',
-                            default   => $move->movement_type
+                            'LPB'             => 'Barang Masuk (LPB)',
+                            'APPROVE'         => 'Alokasi Material',
+                            'ISSUE'           => 'Issue Material',
+                            'RETURN'          => 'Return Material',
+                            'INTERNAL_RETURN' => 'Return Internal',
+                            'EXTERNAL_RETURN' => 'Return Supplier',
+                            'SUBCOUNT_OUT'    => 'Subcount Out',
+                            'SUBCOUNT_IN'     => 'Subcount In',
+                            'RECLASSIFY_OUT'  => 'Reklasifikasi Keluar',
+                            'RECLASSIFY_IN'   => 'Reklasifikasi Masuk',
+                            default           => $move->movement_type
                         };
                     @endphp
 

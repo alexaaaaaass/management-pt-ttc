@@ -10,6 +10,7 @@ use App\Models\TransKas;
 use App\Models\TransKasBank;
 use App\Models\User;
 use App\Support\MoneyHelper;
+use App\Support\TaxType;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -97,8 +98,11 @@ class InvoiceService
         $subtotal = $this->calculateSubtotal($suratJalan);
         $so = $suratJalan->salesOrder;
         $oc = $so?->orderConfirmation;
+        $taxType = $suratJalan->resolved_tax_type;
 
         $result = [
+            'tax_type'               => $taxType,
+            'ppn'                    => TaxType::defaultPpnRate($taxType),
             'subtotal'               => $subtotal,
             'ongkir'                 => 0.0,
             'ongkir_note'            => null,
@@ -654,7 +658,9 @@ class InvoiceService
             $data['ongkir'] = (float) (MoneyHelper::clean($data['ongkir'] ?? 0) ?? 0);
             $data['uang_muka'] = (float) (MoneyHelper::clean($data['uang_muka'] ?? 0) ?? 0);
             $data['diskon'] = (float) ($data['diskon'] ?? 0);
-            $data['ppn'] = (float) ($data['ppn'] ?? 0);
+            $data['ppn'] = array_key_exists('ppn', $data) && $data['ppn'] !== null && $data['ppn'] !== ''
+                ? (float) $data['ppn']
+                : TaxType::defaultPpnRate($suratJalan->resolved_tax_type);
 
             if ($data['subtotal'] <= 0) {
                 $data['subtotal'] = $this->calculateSubtotal($suratJalan);

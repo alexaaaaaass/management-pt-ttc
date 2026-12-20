@@ -73,17 +73,13 @@ class CoaLedgerResource extends Resource
                         static $kasTypes = null;
                         if ($state === 'TRANS_BANK') {
                             $bankTypes ??= \App\Models\TransKasBank::pluck('tipe_transaksi', 'id')->all();
-                            $tipe = $bankTypes[$record->reference_id] ?? null;
-                            if ($tipe === 'BANK_MASUK') return 'Bank Masuk';
-                            if ($tipe === 'BANK_KELUAR') return 'Bank Keluar';
-                            return 'Transaksi Bank';
+                            return app(\App\Services\Finance\FinancialReportService::class)
+                                ->resolveMovementRefMeta($record, $bankTypes, [])['label'];
                         }
                         if ($state === 'TRANS_KAS') {
                             $kasTypes ??= \App\Models\TransKas::pluck('tipe_transaksi', 'id')->all();
-                            $tipe = $kasTypes[$record->reference_id] ?? null;
-                            if ($tipe === 'KAS_MASUK') return 'Kas Masuk';
-                            if ($tipe === 'KAS_KELUAR') return 'Kas Keluar';
-                            return 'Transaksi Kas';
+                            return app(\App\Services\Finance\FinancialReportService::class)
+                                ->resolveMovementRefMeta($record, [], $kasTypes)['label'];
                         }
 
                         return match ($state) {
@@ -107,11 +103,23 @@ class CoaLedgerResource extends Resource
                         static $kasTypes = null;
                         if ($state === 'TRANS_BANK') {
                             $bankTypes ??= \App\Models\TransKasBank::pluck('tipe_transaksi', 'id')->all();
-                            return ($bankTypes[$record->reference_id] ?? null) === 'BANK_MASUK' ? 'success' : 'danger';
+                            $key = app(\App\Services\Finance\FinancialReportService::class)
+                                ->resolveMovementRefMeta($record, $bankTypes, [])['key'];
+
+                            return in_array($key, ['TRANS_BANK_MASUK', 'TRANS_TRANSFER_MASUK'], true)
+                                ? 'success'
+                                : 'danger';
                         }
                         if ($state === 'TRANS_KAS') {
                             $kasTypes ??= \App\Models\TransKas::pluck('tipe_transaksi', 'id')->all();
-                            return ($kasTypes[$record->reference_id] ?? null) === 'KAS_MASUK' ? 'success' : 'warning';
+                            $key = app(\App\Services\Finance\FinancialReportService::class)
+                                ->resolveMovementRefMeta($record, [], $kasTypes)['key'];
+
+                            return match ($key) {
+                                'TRANS_KAS_MASUK', 'TRANS_TRANSFER_MASUK' => 'success',
+                                'TRANS_TRANSFER_KELUAR' => 'danger',
+                                default => 'warning',
+                            };
                         }
                         return 'primary';
                     })

@@ -5,6 +5,8 @@ namespace App\Filament\Admin\Resources\IMRDieMakingResource\Pages;
 use App\Filament\Admin\Resources\IMRDieMakingResource;
 use App\Models\IMRPrinting;
 use App\Models\MasterItem;
+use App\Services\Inventory\StockService;
+use App\Support\TaxType;
 use Filament\Actions;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -27,18 +29,23 @@ class EditIMRDieMaking extends EditRecord
     {
         /** @var IMRPrinting $record */
         $record = $this->record;
-        $record->loadMissing(['items.item.satuan', 'items.item.stock']);
+        $record->loadMissing(['spk.salesOrder', 'items.item.satuan']);
+        $taxType = $record->resolved_tax_type;
+        $taxLabel = TaxType::label($taxType);
+        $stockService = app(StockService::class);
 
-        $data['imr_items'] = $record->items->map(function ($item): array {
+        $data['imr_items'] = $record->items->map(function ($item) use ($taxType, $taxLabel, $stockService): array {
             $satuan = $item->satuan ?: ($item->item?->satuan?->nama_satuan ?? '-');
-            $available = (float) ($item->item?->stock?->available ?? 0);
+            $available = $item->item_id
+                ? $stockService->getAvailableStock((int) $item->item_id, $taxType)
+                : 0.0;
 
             return [
                 'item_id'       => $item->item_id,
                 'nama_item'     => $item->item?->nama_master_item ?? '-',
                 'department'    => (float) $item->total_pesanan > 0 ? 'BOM SPK' : 'Tambahan Manual',
                 'satuan'        => $satuan,
-                'stok_gudang'   => number_format($available, 2, ',', '.') . ' ' . $satuan,
+                'stok_gudang'   => number_format($available, 2, ',', '.') . " {$satuan} ({$taxLabel})",
                 'total_pesanan' => (float) $item->total_pesanan,
                 'qty_approved'  => (float) $item->qty_approved,
                 'qty_request'   => (float) $item->qty_request,

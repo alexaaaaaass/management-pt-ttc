@@ -5,14 +5,16 @@ namespace App\Filament\Admin\Widgets;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequest;
 use App\Models\SalesOrder;
+use App\Support\AppCache;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 class OrderOperationsOverview extends BaseWidget
 {
     protected static ?int $sort = 2;
+
+    protected static ?string $pollingInterval = null;
 
     protected static bool $isLazy = true;
 
@@ -25,13 +27,46 @@ class OrderOperationsOverview extends BaseWidget
 
     protected function getStats(): array
     {
-        $totalSo = $this->safeCount(SalesOrder::class);
-        $totalPo = $this->safeCount(PurchaseOrder::class);
-        $pendingPr = $this->safeCount(PurchaseRequest::class, ['status' => 'deotorisasi']);
-        $totalPr = $this->safeCount(PurchaseRequest::class);
+        $metrics = AppCache::rememberWidget('order_operations_overview', function (): array {
+            $soRow = AppCache::hasTable('sales_orders')
+                ? DB::table('sales_orders')
+                    ->whereNull('deleted_at')
+                    ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(COALESCE(qty, 0) * COALESCE(harga_pcs, 0)), 0) as total')
+                    ->first()
+                : null;
 
-        $soNominal = $this->calculateTotalSoNominal();
-        $poNominal = $this->calculateTotalPoNominal();
+            $poCount = AppCache::hasTable('purchase_orders')
+                ? (int) DB::table('purchase_orders')->count()
+                : 0;
+
+            $poNominal = AppCache::hasTable('purchase_order_items')
+                ? (float) DB::table('purchase_order_items')
+                    ->selectRaw('COALESCE(SUM(COALESCE(total, COALESCE(qty_po, 0) * COALESCE(price, 0))), 0) as total')
+                    ->value('total')
+                : 0.0;
+
+            $prRow = AppCache::hasTable('purchase_requests')
+                ? DB::table('purchase_requests')
+                    ->selectRaw("COUNT(*) as total_cnt, SUM(CASE WHEN status = 'deotorisasi' THEN 1 ELSE 0 END) as pending_cnt")
+                    ->first()
+                : null;
+
+            return [
+                'total_so'   => (int) ($soRow->cnt ?? 0),
+                'so_nominal' => (float) ($soRow->total ?? 0),
+                'total_po'   => $poCount,
+                'po_nominal' => $poNominal,
+                'total_pr'   => (int) ($prRow->total_cnt ?? 0),
+                'pending_pr' => (int) ($prRow->pending_cnt ?? 0),
+            ];
+        });
+
+        $totalSo = $metrics['total_so'];
+        $totalPo = $metrics['total_po'];
+        $pendingPr = $metrics['pending_pr'];
+        $totalPr = $metrics['total_pr'];
+        $soNominal = $metrics['so_nominal'];
+        $poNominal = $metrics['po_nominal'];
 
         $soDesc = $soNominal > 0
             ? 'Total Nilai: ' . $this->formatSingkatRupiah($soNominal)
@@ -80,31 +115,6 @@ class OrderOperationsOverview extends BaseWidget
         ];
     }
 
-    private function calculateTotalSoNominal(): float
-    {
-        try {
-            if (Schema::hasTable('sales_orders')) {
-                return (float) DB::table('sales_orders')
-                    ->whereNull('deleted_at')
-                    ->selectRaw('SUM(COALESCE(qty, 0) * COALESCE(harga_pcs, 0)) as total')
-                    ->value('total');
-            }
-        } catch (\Throwable $e) {}
-        return 0.0;
-    }
-
-    private function calculateTotalPoNominal(): float
-    {
-        try {
-            if (Schema::hasTable('purchase_order_items')) {
-                return (float) DB::table('purchase_order_items')
-                    ->selectRaw('SUM(COALESCE(total, COALESCE(qty_po, 0) * COALESCE(price, 0))) as total')
-                    ->value('total');
-            }
-        } catch (\Throwable $e) {}
-        return 0.0;
-    }
-
     private function formatSingkatRupiah(float $val): string
     {
         if ($val >= 1000000000) {
@@ -114,27 +124,5 @@ class OrderOperationsOverview extends BaseWidget
             return 'Rp ' . number_format($val / 1000000, 1, ',', '.') . ' Juta';
         }
         return 'Rp ' . number_format($val, 0, ',', '.');
-    }
-
-    /**
-     * Safe count agar tidak error jika tabel belum ada atau terjadi kendala query
-     */
-    private function safeCount(string $model, array $where = []): int
-    {
-        try {
-            if (!class_exists($model)) {
-                return 0;
-            }
-
-            $query = $model::query();
-
-            foreach ($where as $key => $value) {
-                $query->where($key, $value);
-            }
-
-            return (int) $query->count();
-        } catch (\Throwable $e) {
-            return 0;
-        }
     }
 }

@@ -22,11 +22,14 @@ class IssueMaterial
     ): void {
         DB::transaction(function () use ($imr, $data) {
             $imr->loadMissing([
-                'items.item.stock',
+                'spk.salesOrder',
+                'items.item.stocks',
                 'pracetakProcess',
                 'plateArchive',
             ]);
 
+            $taxType = $imr->resolved_tax_type;
+            $taxLabel = \App\Support\TaxType::label($taxType);
             $anyProcessed = false;
 
             foreach ($imr->items as $index => $item) {
@@ -43,16 +46,17 @@ class IssueMaterial
                 }
 
                 $stock = MaterialStock::where('item_id', $item->item_id)
+                    ->where('tax_type', $taxType)
                     ->lockForUpdate()
                     ->first();
 
                 if (! $stock) {
-                    throw new \Exception("Stock material {$item->item->nama_master_item} tidak ditemukan.");
+                    throw new \Exception("Stok {$taxLabel} untuk material {$item->item->nama_master_item} tidak ditemukan.");
                 }
 
-                // Cek fisik on_hand (karena alokasi untuk IMR ini sudah dipesan saat Approve)
+                // Cek fisik on_hand pada bucket jalur pajak SPK ini
                 if ($qtyIssue > (float) $stock->on_hand) {
-                    throw new \Exception("Stok fisik {$item->item->nama_master_item} di gudang hanya {$stock->on_hand} {$item->satuan}.");
+                    throw new \Exception("Stok fisik {$taxLabel} {$item->item->nama_master_item} di gudang hanya {$stock->on_hand} {$item->satuan}.");
                 }
 
                 // Fix bug: increment qty_issued tepat 1 kali saja
@@ -69,13 +73,14 @@ class IssueMaterial
 
                 $this->movement->handle([
                     'item_id'        => $item->item_id,
+                    'tax_type'       => $taxType,
                     'reference_type' => 'IMR',
                     'reference_id'   => $imr->id,
                     'movement_type'  => 'ISSUE',
                     'qty'            => -$qtyIssue,
                     'stock_before'   => $stockBefore,
                     'stock_after'    => $newOnHand,
-                    'remarks'        => "Issue Material {$imr->no_imr}",
+                    'remarks'        => "Issue Material {$imr->no_imr} [{$taxLabel}]",
                 ]);
 
                 $anyProcessed = true;

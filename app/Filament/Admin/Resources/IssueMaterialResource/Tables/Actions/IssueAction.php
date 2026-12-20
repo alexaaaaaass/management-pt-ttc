@@ -3,7 +3,9 @@
 namespace App\Filament\Admin\Resources\IssueMaterialResource\Tables\Actions;
 
 use App\Models\ImrPrinting;
+use App\Models\MaterialStock;
 use App\Services\IMR\IMRPrintingService;
+use App\Support\TaxType;
 use Filament\Forms;
 use Filament\Tables;
 use Filament\Notifications\Notification;
@@ -22,10 +24,10 @@ class IssueAction
 
             ->modalWidth('7xl')
 
-            ->modalHeading('Proses Pengeluaran Material')
+            ->modalHeading(fn (ImrPrinting $record) => 'Proses Pengeluaran Material · Stok ' . TaxType::label($record->resolved_tax_type))
 
             ->modalDescription(
-                'Masukkan jumlah material yang akan dikeluarkan dari gudang.'
+                fn (ImrPrinting $record) => 'Pengeluaran material hanya memotong keranjang stok ' . TaxType::label($record->resolved_tax_type) . ' sesuai status pajak SPK.'
             )
 
             ->form(fn(ImrPrinting $record) => self::form($record))
@@ -74,10 +76,19 @@ class IssueAction
     protected static function form(ImrPrinting $record): array
     {
         $record->loadMissing([
-            'items.item.stock',
+            'spk.salesOrder',
+            'items.item',
             'pracetakProcess',
             'plateArchive',
         ]);
+
+        $taxType = $record->resolved_tax_type;
+        $taxLabel = TaxType::label($taxType);
+        $itemIds = $record->items->pluck('item_id')->filter()->unique()->values()->all();
+        $stocksByItem = MaterialStock::whereIn('item_id', $itemIds)
+            ->where('tax_type', $taxType)
+            ->get()
+            ->keyBy('item_id');
 
         $schema = [];
 
@@ -146,7 +157,7 @@ class IssueAction
 
         foreach ($record->items as $index => $item) {
             $remaining = max(0, (float) $item->qty_approved - (float) $item->qty_issued);
-            $onHand = (float) ($item->item->stock?->on_hand ?? 0);
+            $onHand = (float) ($stocksByItem->get($item->item_id)?->on_hand ?? 0);
             $maxIssuable = min($remaining, $onHand);
             $satuan = trim((string) ($item->satuan ?? ''));
 
@@ -156,7 +167,7 @@ class IssueAction
                     'Disetujui: ' . number_format((float) $item->qty_approved, 2)
                     . ' | Sisa: ' . number_format($remaining, 2)
                     . ' | Keluar: ' . number_format($maxIssuable, 2) . ($satuan !== '' ? " {$satuan}" : '')
-                    . ' (Stok Gudang: ' . number_format($onHand, 2) . ')'
+                    . " (Stok {$taxLabel}: " . number_format($onHand, 2) . ')'
                 )
                 ->collapsible()
                 ->collapsed()

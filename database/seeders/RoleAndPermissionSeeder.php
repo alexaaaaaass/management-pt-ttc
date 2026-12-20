@@ -60,9 +60,12 @@ class RoleAndPermissionSeeder extends Seeder
         // 2. Definisi Resource Permissions per Role
         $roleResourceMap = [
             // Base role untuk SEMUA pegawai (Employee Self-Service, strict own data via PortalKaryawanPage)
-            'karyawan' => [],
+            'karyawan' => [
+                'pengajuan::operasional' => $crud,
+            ],
 
             'marketing' => [
+                'pengajuan::operasional' => $crud,
                 'customer'            => $cru,
                 'approval::form'      => $crud,
                 'order::confirmation' => $crud,
@@ -72,6 +75,7 @@ class RoleAndPermissionSeeder extends Seeder
             ],
 
             'purchasing' => [
+                'pengajuan::operasional' => $crud,
                 'purchase::request'  => $crud,
                 'purchase::order'    => $crud,
                 'report::po::vs::pb' => $allRead,
@@ -86,6 +90,7 @@ class RoleAndPermissionSeeder extends Seeder
             ],
 
             'ppic' => [
+                'pengajuan::operasional'   => $crud,
                 'surat::perintah::kerja'   => $crud,
                 'finish::good::item'       => $crud,
                 'finish::good::stock'      => $allRead,
@@ -104,6 +109,7 @@ class RoleAndPermissionSeeder extends Seeder
             ],
 
             'pracetak' => [
+                'pengajuan::operasional'       => $crud,
                 'pracetak::process'            => $cru,
                 'pracetak::penerimaan'         => $cru,
                 'pracetak::material::stock'    => $allRead,
@@ -117,6 +123,7 @@ class RoleAndPermissionSeeder extends Seeder
             ],
 
             'printing' => [
+                'pengajuan::operasional' => $crud,
                 'printing'               => $cru,
                 'master::printing'       => $cru,
                 'master::operator'       => $cru,
@@ -127,6 +134,7 @@ class RoleAndPermissionSeeder extends Seeder
             ],
 
             'die_making' => [
+                'pengajuan::operasional' => $crud,
                 'die::making'            => $cru,
                 'i::m::r::die::making'   => $cru,
                 'mesin::die::making'     => $cru,
@@ -136,6 +144,7 @@ class RoleAndPermissionSeeder extends Seeder
             ],
 
             'finishing' => [
+                'pengajuan::operasional' => $crud,
                 'master::finishing'      => $cru,
                 'imr::finish'            => $cru,
                 'mesin::finis'           => $cru,
@@ -146,6 +155,7 @@ class RoleAndPermissionSeeder extends Seeder
             ],
 
             'warehouse' => [
+                'pengajuan::operasional' => $crud,
                 'material::stock'      => $cru,
                 'material::ledger'     => $allRead,
                 'penerimaan::barang'   => $cru,
@@ -173,6 +183,7 @@ class RoleAndPermissionSeeder extends Seeder
                 'trans::kas'            => $crud,
                 'trans::kas::bank'      => $crud,
                 'operasional::pay'      => $crud,
+                'pengajuan::operasional'=> $crud,
                 'jurnal::memorial'      => $crud,
                 'coa::ledger'           => $allRead,
                 'master::c::o::a'       => $coaCrudWithTrash,
@@ -188,6 +199,7 @@ class RoleAndPermissionSeeder extends Seeder
             ],
 
             'hrd' => [
+                'pengajuan::operasional' => $crud,
                 'karyawan'           => $crud,
                 'master::departemen' => $cru,
                 'hr::shift'          => $cru,

@@ -55,7 +55,7 @@ class InvoiceLog extends Model
         ?array $meta = null,
         ?string $actorNameFallback = null
     ): ?self {
-        if (! $invoice->exists || ! Schema::hasTable('invoice_logs')) {
+        if (! $invoice->exists || ! \App\Support\AppCache::hasTable('invoice_logs')) {
             return null;
         }
 

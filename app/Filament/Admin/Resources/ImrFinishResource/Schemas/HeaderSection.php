@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources\ImrFinishResource\Schemas;
 
 use App\Models\MasterDepartemen;
 use App\Models\MasterSpk;
+use App\Support\TaxType;
 use Filament\Forms;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -40,8 +41,9 @@ class HeaderSection
                     ->getOptionLabelFromRecordUsing(function (MasterSpk $spk): string {
                         $cust = $spk->salesOrder?->customer?->nama_customer ?? '-';
                         $prod = $spk->salesOrder?->product_name ?: '-';
+                        $taxLabel = TaxType::label($spk->resolved_tax_type);
 
-                        return "{$spk->no_spk} — {$cust} · {$prod}";
+                        return "{$spk->no_spk} [{$taxLabel}] — {$cust} · {$prod}";
                     })
                     ->searchable()
                     ->preload()

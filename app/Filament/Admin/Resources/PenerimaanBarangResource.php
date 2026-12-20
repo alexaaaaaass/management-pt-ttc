@@ -245,6 +245,13 @@ class PenerimaanBarangResource extends Resource
                     ->label('No Penerimaan')
                     ->searchable(),
 
+                Tables\Columns\TextColumn::make('tax_type')
+                    ->label('Pajak')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => \App\Support\TaxType::label($state))
+                    ->color(fn (?string $state): string => \App\Support\TaxType::badgeColor($state))
+                    ->sortable(),
+
                 Tables\Columns\TextColumn::make('purchaseOrder.no_po')
                     ->label('No Purchase Order')
                     ->description(fn (PenerimaanBarang $record): ?string => $record->purchaseOrder?->purchaseRequest?->nomor_pr
