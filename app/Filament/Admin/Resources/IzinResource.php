@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\IzinResource\Pages;
 use App\Models\Izin;
+use App\Support\Filament\HrTableFilters;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -119,9 +120,10 @@ class IzinResource extends Resource
                     ->label('Karyawan')
                     ->searchable()
                     ->sortable()
-                    ->weight('bold'),
+                    ->weight('bold')
+                    ->description(fn (Izin $r) => $r->karyawan?->nip ? "NIP: {$r->karyawan->nip}" : null),
 
-                Tables\Columns\TextColumn::make('karyawan.nip')->label('NIP'),
+                HrTableFilters::departemenColumn(),
 
                 Tables\Columns\TextColumn::make('tanggal_izin')
                     ->label('Tanggal')
@@ -164,6 +166,13 @@ class IzinResource extends Resource
             ])
             ->defaultSort('id', 'desc')
             ->filters([
+                HrTableFilters::periodFilter('tanggal_izin', 'periode_izin', 'Periode Izin'),
+                HrTableFilters::departemen(),
+                Tables\Filters\SelectFilter::make('karyawan_id')
+                    ->label('Karyawan')
+                    ->relationship('karyawan', 'nama')
+                    ->searchable()
+                    ->preload(),
                 Tables\Filters\SelectFilter::make('jenis_izin')->options(Izin::JENIS_OPTIONS),
                 Tables\Filters\SelectFilter::make('status')
                     ->options(['Pending' => 'Pending', 'Approved' => 'Approved', 'Rejected' => 'Rejected']),
@@ -184,7 +193,7 @@ class IzinResource extends Resource
 
     public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
     {
-        return parent::getEloquentQuery()->with(['karyawan']);
+        return parent::getEloquentQuery()->with(['karyawan.departemen']);
     }
 
     public static function getPages(): array

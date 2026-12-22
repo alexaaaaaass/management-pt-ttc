@@ -9,6 +9,7 @@ use App\Models\Karyawan;
 use App\Models\MasterCOA;
 use App\Services\HR\AttendanceService;
 use App\Services\HR\PayrollService;
+use App\Support\Filament\HrTableFilters;
 use App\Support\Filament\PeriodDatePicker;
 use App\Support\MoneyHelper;
 use Filament\Forms\Components\Actions\Action as FormAction;
@@ -403,7 +404,9 @@ class GajiResource extends Resource
                     ->searchable()
                     ->sortable()
                     ->weight('bold')
-                    ->description(fn (Gaji $record) => ($record->karyawan?->nip ? "[{$record->karyawan->nip}] " : '') . ($record->karyawan?->jabatan ?: $record->karyawan?->departemen?->nama_departemen ?: '')),
+                    ->description(fn (Gaji $record) => $record->karyawan?->nip ? "NIP: {$record->karyawan->nip}" : null),
+
+                HrTableFilters::departemenColumn(),
 
                 TextColumn::make('tipe_payroll')
                     ->label('Skema')
@@ -480,9 +483,12 @@ class GajiResource extends Resource
             ])
             ->defaultSort('id', 'desc')
             ->filters([
+                HrTableFilters::stringPeriodFilter('periode', 'rentang_periode', 'Periode Payroll'),
+                HrTableFilters::periodFilter('tanggal_pembayaran', 'tanggal_bayar', 'Tanggal Pembayaran'),
+                HrTableFilters::departemen(),
                 Tables\Filters\SelectFilter::make('tipe_payroll')->label('Skema')->options(['Bulanan' => 'Bulanan', 'Harian' => 'Harian', 'Freelance' => 'Freelance']),
                 Tables\Filters\SelectFilter::make('status')->options(['Draft' => 'Draft', 'Approved' => 'Approved', 'Paid' => 'Paid']),
-                Tables\Filters\SelectFilter::make('periode')->options(fn () => Gaji::select('periode')->distinct()->orderByDesc('periode')->pluck('periode', 'periode')->toArray()),
+                Tables\Filters\SelectFilter::make('periode')->label('Periode (Exact)')->options(fn () => Gaji::select('periode')->distinct()->orderByDesc('periode')->pluck('periode', 'periode')->toArray()),
             ])
             ->actions([
                 Action::make('pdfSlip')

@@ -7,6 +7,7 @@ use App\Filament\Admin\Pages\RekapCutiTahunan;
 use App\Filament\Admin\Resources\CutiResource;
 use App\Filament\Admin\Resources\IzinResource;
 use App\Filament\Admin\Resources\LemburResource;
+use App\Support\Filament\HrPdfActions;
 use Filament\Actions;
 use Filament\Resources\Pages\ListRecords;
 
@@ -40,6 +41,21 @@ class ListCutis extends ListRecords
                 ->icon('heroicon-o-calendar-days')
                 ->color('info')
                 ->url(fn () => RekapCutiTahunan::getUrl()),
+
+            HrPdfActions::periodRecapAction(
+                name: 'pdfRekapCuti',
+                label: 'PDF Rekap Cuti',
+                routeName: 'hrd.rekap-cuti.preview',
+                routeFixedParams: ['tahun_explicit' => 1],
+                defaultMode: 'tahunan',
+                modeOptions: [
+                    'tahunan' => 'Setahun Penuh',
+                    'bulan'   => 'Per Bulan',
+                    'cutoff'  => 'Per Bulan (Cut-off HRD 26–25)',
+                    'tanggal' => 'Rentang Tanggal Kustom',
+                ],
+                color: 'primary',
+            ),
 
             Actions\CreateAction::make()
                 ->label('+ Tambah Cuti'),

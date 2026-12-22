@@ -158,38 +158,20 @@ class ListGajis extends ListRecords
                     ->label('PDF Rekap Payroll')
                     ->icon('heroicon-o-printer')
                     ->color('info')
-                    ->form([
-                        PeriodDatePicker::make('periode', 'Periode')
-                            ->required(),
-                        Forms\Components\Select::make('tipe')
-                            ->label('Skema Gaji')
-                            ->options([
-                                ''          => 'Semua Skema',
-                                'Bulanan'   => 'Bulanan',
-                                'Harian'    => 'Harian',
-                                'Freelance' => 'Freelance',
-                            ])
-                            ->default(''),
-                    ])
+                    ->form(fn () => self::payrollPdfForm(includeSkemaAndStatus: true))
                     ->action(function (array $data) {
-                        $url = route('hrd.rekap-payroll.preview', [
-                            'periode' => $data['periode'],
-                            'tipe'    => $data['tipe'] ?? '',
-                        ]);
-                        $this->js("window.open(" . json_encode($url) . ", '_blank')");
+                        $url = route('hrd.rekap-payroll.preview', self::buildPayrollPdfParams($data));
+                        $this->js('window.open(' . json_encode($url) . ", '_blank')");
                     }),
 
                 Actions\Action::make('cetakSlipMassal')
                     ->label('PDF Slip Massal')
                     ->icon('heroicon-o-document-duplicate')
                     ->color('gray')
-                    ->form([
-                        PeriodDatePicker::make('periode', 'Periode')
-                            ->required(),
-                    ])
+                    ->form(fn () => self::payrollPdfForm(includeSkemaAndStatus: true))
                     ->action(function (array $data) {
-                        $url = route('hrd.slip-gaji.batch', ['periode' => $data['periode']]);
-                        $this->js("window.open(" . json_encode($url) . ", '_blank')");
+                        $url = route('hrd.slip-gaji.batch', self::buildPayrollPdfParams($data));
+                        $this->js('window.open(' . json_encode($url) . ", '_blank')");
                     }),
 
                 Actions\Action::make('downloadTemplate')
@@ -286,5 +268,98 @@ class ListGajis extends ListRecords
             Actions\CreateAction::make()
                 ->label('+ Slip Manual'),
         ];
+    }
+
+    protected static function payrollPdfForm(bool $includeSkemaAndStatus = true): array
+    {
+        $schema = [
+            Forms\Components\Select::make('mode_filter')
+                ->label('Mode Periode')
+                ->options([
+                    'bulan'   => '1 Periode Bulan',
+                    'rentang' => 'Rentang Periode (Dari – Sampai Bulan)',
+                    'tanggal' => 'Rentang Tanggal Pembayaran',
+                ])
+                ->default('bulan')
+                ->live()
+                ->required(),
+
+            PeriodDatePicker::make('periode', 'Periode')
+                ->visible(fn (Forms\Get $get) => $get('mode_filter') === 'bulan')
+                ->required(fn (Forms\Get $get) => $get('mode_filter') === 'bulan'),
+
+            Forms\Components\Grid::make(2)
+                ->schema([
+                    PeriodDatePicker::make('periode_dari', 'Dari Periode')
+                        ->visible(fn (Forms\Get $get) => $get('mode_filter') === 'rentang'),
+                    PeriodDatePicker::make('periode_sampai', 'Sampai Periode')
+                        ->visible(fn (Forms\Get $get) => $get('mode_filter') === 'rentang'),
+                ]),
+
+            Forms\Components\Grid::make(2)
+                ->schema([
+                    Forms\Components\DatePicker::make('tanggal_dari')
+                        ->label('Dari Tanggal Bayar')
+                        ->default(now()->startOfMonth()->toDateString())
+                        ->visible(fn (Forms\Get $get) => $get('mode_filter') === 'tanggal'),
+                    Forms\Components\DatePicker::make('tanggal_sampai')
+                        ->label('Sampai Tanggal Bayar')
+                        ->default(now()->endOfMonth()->toDateString())
+                        ->visible(fn (Forms\Get $get) => $get('mode_filter') === 'tanggal'),
+                ]),
+
+            Forms\Components\Select::make('departemen_id')
+                ->label('Departemen')
+                ->options(fn () => ['' => 'Semua Departemen'] + \App\Models\MasterDepartemen::orderBy('nama_departemen')->pluck('nama_departemen', 'id')->toArray())
+                ->searchable()
+                ->default(''),
+        ];
+
+        if ($includeSkemaAndStatus) {
+            $schema[] = Forms\Components\Grid::make(2)->schema([
+                Forms\Components\Select::make('tipe')
+                    ->label('Skema Gaji')
+                    ->options([
+                        ''          => 'Semua Skema',
+                        'Bulanan'   => 'Bulanan',
+                        'Harian'    => 'Harian',
+                        'Freelance' => 'Freelance',
+                    ])
+                    ->default(''),
+                Forms\Components\Select::make('status')
+                    ->label('Status Slip')
+                    ->options([
+                        ''         => 'Semua Status',
+                        'Draft'    => 'Draft',
+                        'Approved' => 'Approved',
+                        'Paid'     => 'Paid',
+                    ])
+                    ->default(''),
+            ]);
+        }
+
+        return $schema;
+    }
+
+    protected static function buildPayrollPdfParams(array $data): array
+    {
+        $mode = $data['mode_filter'] ?? 'bulan';
+        $params = [
+            'departemen_id' => $data['departemen_id'] ?? null,
+            'tipe'          => $data['tipe'] ?? null,
+            'status'        => $data['status'] ?? null,
+        ];
+
+        if ($mode === 'rentang') {
+            $params['periode_dari'] = PeriodDatePicker::toPeriod($data['periode_dari'] ?? null);
+            $params['periode_sampai'] = PeriodDatePicker::toPeriod($data['periode_sampai'] ?? null);
+        } elseif ($mode === 'tanggal') {
+            $params['tanggal_dari'] = $data['tanggal_dari'] ?? null;
+            $params['tanggal_sampai'] = $data['tanggal_sampai'] ?? null;
+        } else {
+            $params['periode'] = PeriodDatePicker::toPeriod($data['periode'] ?? null);
+        }
+
+        return array_filter($params, fn ($v) => $v !== null && $v !== '');
     }
 }

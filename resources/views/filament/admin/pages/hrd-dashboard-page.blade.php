@@ -603,8 +603,9 @@
         </div>
 
         <nav class="hrd-quick-nav" aria-label="Navigasi cepat HRD">
-            <a href="{{ url('/admin/rekap-absensi-bulanan') }}" class="hrd-nav-link">Rekap Absensi</a>
-            <a href="{{ url('/admin/rekap-cuti-tahunan') }}" class="hrd-nav-link">Rekap Cuti</a>
+            <a href="{{ url('/admin/rekap-absensi-bulanan?tahun=' . $this->tahun . '&bulan=' . $this->bulan) }}" class="hrd-nav-link">Rekap Absensi</a>
+            <a href="{{ url('/admin/rekap-cuti-tahunan?tahun=' . $this->tahun . '&bulan=' . $this->bulan . '&mode_periode=bulan') }}" class="hrd-nav-link">Rekap Cuti</a>
+            <a href="{{ url('/admin/pemb-pinjamen/rekap?tahun=' . $this->tahun . '&bulan=' . $this->bulan . '&mode_periode=bulan') }}" class="hrd-nav-link">Rekap Pinjaman</a>
             <a href="{{ url('/admin/hr-shifts') }}" class="hrd-nav-link">Master Shift</a>
             <a href="{{ url('/admin/hrd-approval-page') }}" class="hrd-nav-link">
                 <span>Approval HRD</span>
@@ -692,7 +693,7 @@
                     <div class="hrd-card-title">Kehadiran &amp; Lembur · {{ $att['periode_label'] }}</div>
                     <div class="hrd-card-sub">Periode cut-off {{ $att['cutoff_label'] ?? '-' }}</div>
                 </div>
-                <a href="{{ url('/admin/rekap-absensi-bulanan') }}" class="hrd-ghost-btn">Detail &rarr;</a>
+                <a href="{{ url('/admin/rekap-absensi-bulanan?tahun=' . $this->tahun . '&bulan=' . $this->bulan) }}" class="hrd-ghost-btn">Detail &rarr;</a>
             </div>
             <div class="hrd-card-body">
                 @php

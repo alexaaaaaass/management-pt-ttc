@@ -27,8 +27,14 @@
                 <div class="sub">Pergudangan Sentral Singosari, Ardimulyo, Singosari, Malang · Rekapitulasi Kehadiran & Lembur</div>
             </td>
             <td>
-                <div class="title">LAPORAN REKAP ABSENSI BULANAN</div>
-                <div class="meta">Periode: <strong>{{ $recap['periode_label'] }}</strong> ({{ $recap['cutoff_label'] ?? '-' }}) | Hari Kerja Efektif: <strong>{{ $recap['hari_kerja'] }} Hari</strong></div>
+                <div class="title">LAPORAN REKAP ABSENSI {{ ($recap['mode_periode'] ?? 'bulan') === 'tanggal' ? 'PERIODE KUSTOM' : 'BULANAN' }}</div>
+                <div class="meta">
+                    Periode: <strong>{{ $recap['periode_label'] }}</strong>
+                    @if(($recap['mode_periode'] ?? 'bulan') !== 'tanggal')
+                        ({{ $recap['cutoff_label'] ?? '-' }})
+                    @endif
+                    | Hari Kerja Efektif: <strong>{{ $recap['hari_kerja'] }} Hari</strong>
+                </div>
             </td>
         </tr>
     </table>

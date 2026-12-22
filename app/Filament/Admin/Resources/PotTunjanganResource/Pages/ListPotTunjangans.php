@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Resources\PotTunjanganResource\Pages;
 use App\Filament\Admin\Resources\BonusKaryawanResource;
 use App\Filament\Admin\Resources\GajiResource;
 use App\Filament\Admin\Resources\PotTunjanganResource;
+use App\Support\Filament\HrPdfActions;
 use Filament\Actions;
 use Filament\Resources\Pages\ListRecords;
 
@@ -26,6 +27,15 @@ class ListPotTunjangans extends ListRecords
                 ->icon('heroicon-o-gift')
                 ->color('success')
                 ->url(fn () => BonusKaryawanResource::getUrl('index')),
+
+            HrPdfActions::periodRecapAction(
+                name: 'pdfRekapPotongan',
+                label: 'PDF Rekap Potongan',
+                routeName: 'hrd.rekap-aktivitas.preview',
+                routeFixedParams: ['type' => 'pot_tunjangan'],
+                statusOptions: null,
+                color: 'info',
+            ),
 
             Actions\CreateAction::make()
                 ->label('+ Tambah Potongan')

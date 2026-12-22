@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\PotTunjanganResource\Pages;
 use App\Models\PotTunjangan;
+use App\Support\Filament\HrTableFilters;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -105,6 +106,8 @@ class PotTunjanganResource extends Resource
                     ->sortable()
                     ->weight('bold'),
 
+                HrTableFilters::departemenColumn(),
+
                 TextColumn::make('periode_payroll')
                     ->label('Periode')
                     ->badge(),
@@ -135,6 +138,16 @@ class PotTunjanganResource extends Resource
                     ->label('Keterangan')
                     ->limit(30),
             ])
+            ->defaultSort('id', 'desc')
+            ->filters([
+                HrTableFilters::stringPeriodFilter('periode_payroll', 'rentang_periode', 'Periode Payroll'),
+                HrTableFilters::departemen(),
+                Tables\Filters\SelectFilter::make('karyawan_id')
+                    ->label('Karyawan')
+                    ->relationship('karyawan', 'nama')
+                    ->searchable()
+                    ->preload(),
+            ])
             ->actions([
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\DeleteAction::make(),
@@ -144,6 +157,11 @@ class PotTunjanganResource extends Resource
                     Tables\Actions\DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return parent::getEloquentQuery()->with(['karyawan.departemen']);
     }
 
     public static function getPages(): array

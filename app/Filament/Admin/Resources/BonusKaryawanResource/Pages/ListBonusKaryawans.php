@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Resources\BonusKaryawanResource\Pages;
 use App\Filament\Admin\Resources\BonusKaryawanResource;
 use App\Filament\Admin\Resources\GajiResource;
 use App\Filament\Admin\Resources\PotTunjanganResource;
+use App\Support\Filament\HrPdfActions;
 use Filament\Actions;
 use Filament\Resources\Pages\ListRecords;
 
@@ -26,6 +27,15 @@ class ListBonusKaryawans extends ListRecords
                 ->icon('heroicon-o-scissors')
                 ->color('danger')
                 ->url(fn () => PotTunjanganResource::getUrl('index')),
+
+            HrPdfActions::periodRecapAction(
+                name: 'pdfRekapBonus',
+                label: 'PDF Rekap Bonus',
+                routeName: 'hrd.rekap-aktivitas.preview',
+                routeFixedParams: ['type' => 'bonus'],
+                statusOptions: null,
+                color: 'info',
+            ),
 
             Actions\CreateAction::make()
                 ->label('+ Tambah Bonus'),

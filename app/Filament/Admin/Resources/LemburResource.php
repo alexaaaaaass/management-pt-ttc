@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\LemburResource\Pages;
 use App\Models\Lembur;
+use App\Support\Filament\HrTableFilters;
 use Carbon\Carbon;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -40,6 +41,8 @@ class LemburResource extends Resource
                         ->relationship('karyawan', 'nama')
                         ->searchable()
                         ->preload()
+                        ->live()
+                        ->helperText(fn ($state) => HrTableFilters::karyawanDeptHelper($state))
                         ->required(),
 
                     Forms\Components\TextInput::make('kode_gudang')
@@ -126,7 +129,10 @@ class LemburResource extends Resource
                 Tables\Columns\TextColumn::make('karyawan.nama')
                     ->label('Karyawan')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->description(fn (Lembur $r) => $r->karyawan?->nip ? "NIP: {$r->karyawan->nip}" : null),
+
+                HrTableFilters::departemenColumn(),
 
                 Tables\Columns\TextColumn::make('kode_gudang')->label('Gudang'),
 
@@ -155,6 +161,8 @@ class LemburResource extends Resource
             ])
             ->defaultSort('id', 'desc')
             ->filters([
+                HrTableFilters::periodFilter('tanggal_lembur', 'periode_lembur', 'Periode Lembur'),
+                HrTableFilters::departemen(),
                 Tables\Filters\SelectFilter::make('karyawan_id')
                     ->label('Karyawan')
                     ->relationship('karyawan', 'nama')
@@ -179,7 +187,7 @@ class LemburResource extends Resource
 
     public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
     {
-        return parent::getEloquentQuery()->with(['karyawan']);
+        return parent::getEloquentQuery()->with(['karyawan.departemen']);
     }
 
     public static function getPages(): array

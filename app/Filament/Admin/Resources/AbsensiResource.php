@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\AbsensiResource\Pages;
 use App\Models\Absensi;
+use App\Support\Filament\HrTableFilters;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -96,7 +97,12 @@ class AbsensiResource extends Resource
                     ->weight('bold'),
 
                 Tables\Columns\TextColumn::make('nip')->searchable(),
-                Tables\Columns\TextColumn::make('departemen')->searchable(),
+                Tables\Columns\TextColumn::make('departemen')
+                    ->label('Departemen')
+                    ->getStateUsing(fn (Absensi $r): string => $r->departemen ?: ($r->karyawan?->departemen?->nama_departemen ?: '-'))
+                    ->badge()
+                    ->color('gray')
+                    ->searchable(),
                 Tables\Columns\TextColumn::make('tanggal_scan')
                     ->label('Tanggal & Jam Scan')
                     ->dateTime('d/m/Y H:i')
@@ -111,6 +117,8 @@ class AbsensiResource extends Resource
             ])
             ->defaultSort('tanggal_scan', 'desc')
             ->filters([
+                HrTableFilters::periodFilter('tanggal_scan', 'periode_absensi', 'Periode Scan'),
+                HrTableFilters::departemen(),
                 Tables\Filters\SelectFilter::make('karyawan_id')
                     ->label('Karyawan')
                     ->relationship('karyawan', 'nama')
@@ -131,7 +139,7 @@ class AbsensiResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['karyawan']);
+        return parent::getEloquentQuery()->with(['karyawan.departemen']);
     }
 
     public static function getRelations(): array

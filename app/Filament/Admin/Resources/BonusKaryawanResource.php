@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources;
 
 use App\Filament\Admin\Resources\BonusKaryawanResource\Pages;
 use App\Models\BonusKaryawan;
+use App\Support\Filament\HrTableFilters;
 use App\Support\Filament\PeriodDatePicker;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -76,6 +77,8 @@ class BonusKaryawanResource extends Resource
                     ->sortable()
                     ->weight('bold'),
 
+                HrTableFilters::departemenColumn(),
+
                 TextColumn::make('periode')
                     ->label('Periode')
                     ->badge(),
@@ -100,6 +103,17 @@ class BonusKaryawanResource extends Resource
                     ->label('Keterangan')
                     ->limit(50),
             ])
+            ->defaultSort('id', 'desc')
+            ->filters([
+                HrTableFilters::stringPeriodFilter('periode', 'rentang_periode', 'Periode Bonus'),
+                HrTableFilters::periodFilter('tanggal_bonus', 'tgl_bonus', 'Tanggal Bonus'),
+                HrTableFilters::departemen(),
+                Tables\Filters\SelectFilter::make('karyawan_id')
+                    ->label('Karyawan')
+                    ->relationship('karyawan', 'nama')
+                    ->searchable()
+                    ->preload(),
+            ])
             ->actions([
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\DeleteAction::make(),
@@ -113,7 +127,7 @@ class BonusKaryawanResource extends Resource
 
     public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
     {
-        return parent::getEloquentQuery()->with(['karyawan']);
+        return parent::getEloquentQuery()->with(['karyawan.departemen']);
     }
 
     public static function getPages(): array

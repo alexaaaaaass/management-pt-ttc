@@ -31,8 +31,13 @@
                 <div class="sub">Pergudangan Sentral Singosari, Ardimulyo, Singosari, Malang · +62812 3339 0799</div>
             </td>
             <td>
-                <div class="title">{{ $mode === 'single' ? 'FORMULIR PINJAMAN KARYAWAN' : 'REKAP PINJAMAN KARYAWAN' }}</div>
-                <div style="text-align:right;font-size:8px;color:#475569;">Dicetak: {{ now()->format('d/m/Y H:i') }}</div>
+                <div class="title">{{ $mode === 'single' ? 'FORMULIR PINJAMAN KARYAWAN' : 'REKAP PINJAMAN & CICILAN KARYAWAN' }}</div>
+                <div style="text-align:right;font-size:8px;color:#475569;">
+                    @if($mode !== 'single' && ! empty($recap))
+                        Periode: <strong>{{ $recap['periode_label'] }}</strong> | Dept: <strong>{{ $recap['departemen_label'] }}</strong> | Status: <strong>{{ $recap['status_lunas'] }}</strong> |
+                    @endif
+                    Dicetak: {{ now()->format('d/m/Y H:i') }}
+                </div>
             </td>
         </tr>
     </table>
@@ -76,52 +81,88 @@
         <tr style="font-weight:bold;"><td>( {{ $pinjaman->karyawan?->nama ?? '-' }} )</td><td>( Bagian Keuangan )</td><td>( Owner )</td></tr>
     </table>
 @else
+    @php
+        $rekapRows = $recap['rows'] ?? collect($rows)->map(function ($item) {
+            $byr = (float) $item->pembayaran->sum('nominal_pembayaran');
+            $ss = max(0.0, (float) $item->nilai_pinjaman - $byr);
+            return [
+                'nomor_bukti'       => $item->nomor_bukti,
+                'karyawan_nama'     => $item->karyawan?->nama ?? '-',
+                'departemen'        => $item->karyawan?->departemen?->nama_departemen ?? '-',
+                'tanggal_pengajuan' => $item->tanggal_pengajuan,
+                'jangka_waktu'      => $item->jangka_waktu,
+                'nilai_pinjaman'    => (float) $item->nilai_pinjaman,
+                'bayar_periode'     => $byr,
+                'total_terbayar'    => $byr,
+                'sisa'              => $ss,
+                'is_lunas'          => $ss <= 0.01,
+                'status_approval'   => $item->status ?: 'Pending',
+            ];
+        })->all();
+        $hasPeriodWindow = ! empty($recap['window']['start_str']);
+    @endphp
     <table class="grid">
         <thead>
             <tr>
-                <th style="width:4%;">No</th>
-                <th style="width:14%;">No. Bukti</th>
-                <th style="width:20%;">Nama Karyawan</th>
-                <th style="width:10%;">Tgl Pengajuan</th>
-                <th style="width:8%;">Tenor</th>
-                <th style="width:13%;">Nilai Pinjaman</th>
-                <th style="width:13%;">Total Terbayar</th>
-                <th style="width:13%;">Sisa Pinjaman</th>
+                <th style="width:3.5%;">No</th>
+                <th style="width:12%;">No. Bukti</th>
+                <th style="width:17%;">Nama Karyawan</th>
+                <th style="width:10%;">Dept</th>
+                <th style="width:9%;">Tgl Pengajuan</th>
+                <th style="width:6.5%;">Tenor</th>
+                <th style="width:11%;">Nilai Pinjaman</th>
+                @if($hasPeriodWindow)
+                    <th style="width:10%;">Bayar Periode</th>
+                @endif
+                <th style="width:11%;">Total Terbayar</th>
+                <th style="width:11%;">Sisa Pinjaman</th>
                 <th style="width:9%;">Status</th>
             </tr>
         </thead>
         <tbody>
-            @php $totPinj = 0; $totBayar = 0; $totSisa = 0; @endphp
-            @forelse($rows as $i => $item)
+            @php $totPinj = 0; $totBayarPeriode = 0; $totBayar = 0; $totSisa = 0; @endphp
+            @forelse($rekapRows as $i => $row)
                 @php
-                    $byr = (float) $item->pembayaran->sum('nominal_pembayaran');
-                    $ss = max(0, (float) $item->nilai_pinjaman - $byr);
-                    $totPinj += (float) $item->nilai_pinjaman;
-                    $totBayar += $byr;
-                    $totSisa += $ss;
+                    $totPinj += (float) $row['nilai_pinjaman'];
+                    $totBayarPeriode += (float) ($row['bayar_periode'] ?? 0);
+                    $totBayar += (float) $row['total_terbayar'];
+                    $totSisa += (float) $row['sisa'];
                 @endphp
                 <tr>
                     <td class="text-center">{{ $i + 1 }}</td>
-                    <td>{{ $item->nomor_bukti }}</td>
-                    <td><strong>{{ $item->karyawan?->nama ?? '-' }}</strong></td>
-                    <td class="text-center">{{ $item->tanggal_pengajuan?->format('d/m/Y') ?? '-' }}</td>
-                    <td class="text-center">{{ $item->jangka_waktu }} Bln</td>
-                    <td class="text-right">{{ $fmt($item->nilai_pinjaman) }}</td>
-                    <td class="text-right">{{ $fmt($byr) }}</td>
-                    <td class="text-right" style="font-weight:bold;color:{{ $ss > 0 ? '#b91c1c' : '#047857' }};">{{ $fmt($ss) }}</td>
-                    <td class="text-center">{{ $ss <= 0 ? 'Lunas' : 'Belum Lunas' }}</td>
+                    <td>{{ $row['nomor_bukti'] }}</td>
+                    <td><strong>{{ $row['karyawan_nama'] }}</strong></td>
+                    <td>{{ $row['departemen'] ?? '-' }}</td>
+                    <td class="text-center">{{ $row['tanggal_pengajuan'] ? \Carbon\Carbon::parse($row['tanggal_pengajuan'])->format('d/m/Y') : '-' }}</td>
+                    <td class="text-center">{{ $row['jangka_waktu'] }} Bln</td>
+                    <td class="text-right">{{ $fmt($row['nilai_pinjaman']) }}</td>
+                    @if($hasPeriodWindow)
+                        <td class="text-right">{{ $fmt($row['bayar_periode'] ?? 0) }}</td>
+                    @endif
+                    <td class="text-right">{{ $fmt($row['total_terbayar']) }}</td>
+                    <td class="text-right" style="font-weight:bold;color:{{ $row['sisa'] > 0 ? '#b91c1c' : '#047857' }};">{{ $fmt($row['sisa']) }}</td>
+                    <td class="text-center">{{ $row['is_lunas'] ? 'Lunas' : 'Belum Lunas' }}</td>
                 </tr>
             @empty
-                <tr><td colspan="9" class="text-center">Belum ada data pinjaman karyawan.</td></tr>
+                <tr><td colspan="{{ $hasPeriodWindow ? 11 : 10 }}" class="text-center">Belum ada data pinjaman karyawan pada filter periode ini.</td></tr>
             @endforelse
             <tr style="background:#1f4e79;color:#fff;font-weight:bold;">
-                <td colspan="5" class="text-center">TOTAL KESELURUHAN</td>
+                <td colspan="6" class="text-center">TOTAL KESELURUHAN ({{ count($rekapRows) }} DATA)</td>
                 <td class="text-right">{{ $fmt($totPinj) }}</td>
+                @if($hasPeriodWindow)
+                    <td class="text-right">{{ $fmt($totBayarPeriode) }}</td>
+                @endif
                 <td class="text-right">{{ $fmt($totBayar) }}</td>
                 <td class="text-right">{{ $fmt($totSisa) }}</td>
                 <td></td>
             </tr>
         </tbody>
+    </table>
+
+    <table class="sig">
+        <tr><td>Disusun Oleh (HRD),</td><td>Diperiksa Oleh (Keuangan),</td><td>Disetujui Oleh (Direktur),</td></tr>
+        <tr><td class="sig-space"></td><td class="sig-space"></td><td class="sig-space"></td></tr>
+        <tr style="font-weight:bold;"><td>( Bagian HRD )</td><td>( Bagian Keuangan )</td><td>( Direktur )</td></tr>
     </table>
 @endif
 </body>

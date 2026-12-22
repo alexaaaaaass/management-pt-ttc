@@ -7,6 +7,7 @@ use App\Models\MasterCOA;
 use App\Models\PembPinjaman;
 use App\Models\PengPinjaman;
 use App\Services\Finance\TreasuryService;
+use App\Support\Filament\HrTableFilters;
 use App\Support\MoneyHelper;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -157,6 +158,7 @@ class PembPinjamanResource extends Resource
                 Tables\Columns\TextColumn::make('no_bukti')->label('No Bukti')->searchable()->weight('bold'),
                 Tables\Columns\TextColumn::make('pengPinjaman.nomor_bukti')->label('Ref. Pinjaman')->badge()->color('info'),
                 Tables\Columns\TextColumn::make('karyawan.nama')->label('Karyawan')->searchable()->sortable(),
+                HrTableFilters::departemenColumn(),
                 Tables\Columns\TextColumn::make('tanggal_pembayaran')->label('Tgl Bayar')->date('d/m/Y')->sortable(),
                 Tables\Columns\TextColumn::make('nominal_pembayaran')
                     ->label('Nominal')
@@ -172,6 +174,28 @@ class PembPinjamanResource extends Resource
                 Tables\Columns\TextColumn::make('keterangan')->limit(30),
             ])
             ->defaultSort('id', 'desc')
+            ->filters([
+                HrTableFilters::periodFilter('tanggal_pembayaran', 'periode_bayar', 'Periode Pembayaran'),
+                HrTableFilters::departemen(),
+                Tables\Filters\SelectFilter::make('karyawan_id')
+                    ->label('Karyawan')
+                    ->relationship('karyawan', 'nama')
+                    ->searchable()
+                    ->preload(),
+                Tables\Filters\SelectFilter::make('sumber')
+                    ->label('Sumber Cicilan')
+                    ->options([
+                        'POTONG_GAJI' => 'Potong Gaji Otomatis',
+                        'MANUAL'      => 'Setoran Manual',
+                    ])
+                    ->query(function (\Illuminate\Database\Eloquent\Builder $query, array $data) {
+                        return match ($data['value'] ?? null) {
+                            'POTONG_GAJI' => $query->whereNotNull('gaji_id'),
+                            'MANUAL'      => $query->whereNull('gaji_id'),
+                            default       => $query,
+                        };
+                    }),
+            ])
             ->actions([
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\DeleteAction::make()
@@ -189,7 +213,7 @@ class PembPinjamanResource extends Resource
 
     public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
     {
-        return parent::getEloquentQuery()->with(['karyawan', 'pengPinjaman', 'gaji']);
+        return parent::getEloquentQuery()->with(['karyawan.departemen', 'pengPinjaman', 'gaji']);
     }
 
     public static function getPages(): array

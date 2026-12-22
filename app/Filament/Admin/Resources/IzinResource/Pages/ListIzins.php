@@ -6,6 +6,7 @@ use App\Filament\Admin\Pages\HrdApprovalPage;
 use App\Filament\Admin\Resources\CutiResource;
 use App\Filament\Admin\Resources\IzinResource;
 use App\Filament\Admin\Resources\LemburResource;
+use App\Support\Filament\HrPdfActions;
 use Filament\Actions;
 use Filament\Resources\Pages\ListRecords;
 
@@ -33,6 +34,14 @@ class ListIzins extends ListRecords
                 ->icon('heroicon-o-clock')
                 ->color('success')
                 ->url(fn () => LemburResource::getUrl('index')),
+
+            HrPdfActions::periodRecapAction(
+                name: 'pdfRekapIzin',
+                label: 'PDF Rekap Izin',
+                routeName: 'hrd.rekap-aktivitas.preview',
+                routeFixedParams: ['type' => 'izin'],
+                color: 'primary',
+            ),
 
             Actions\CreateAction::make()
                 ->label('+ Input Izin / Scorsing'),

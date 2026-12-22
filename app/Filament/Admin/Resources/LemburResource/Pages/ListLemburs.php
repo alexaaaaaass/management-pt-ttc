@@ -6,6 +6,7 @@ use App\Filament\Admin\Pages\HrdApprovalPage;
 use App\Filament\Admin\Resources\CutiResource;
 use App\Filament\Admin\Resources\IzinResource;
 use App\Filament\Admin\Resources\LemburResource;
+use App\Support\Filament\HrPdfActions;
 use Filament\Actions;
 use Filament\Resources\Pages\ListRecords;
 
@@ -33,6 +34,14 @@ class ListLemburs extends ListRecords
                 ->icon('heroicon-o-calendar')
                 ->color('info')
                 ->url(fn () => CutiResource::getUrl('index')),
+
+            HrPdfActions::periodRecapAction(
+                name: 'pdfRekapLembur',
+                label: 'PDF Rekap Lembur',
+                routeName: 'hrd.rekap-aktivitas.preview',
+                routeFixedParams: ['type' => 'lembur'],
+                color: 'primary',
+            ),
 
             Actions\CreateAction::make()
                 ->label('+ Input Lembur'),

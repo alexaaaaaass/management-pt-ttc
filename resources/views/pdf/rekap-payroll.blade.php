@@ -52,7 +52,7 @@
             </td>
             <td style="vertical-align: middle;">
                 <div class="title">REKAPITULASI PAYROLL KARYAWAN</div>
-                <div class="meta">Periode: <strong>{{ $periode }}</strong> | Skema: <strong>{{ $tipe ?: 'Semua' }}</strong> | Total: <strong>{{ $rows->count() }} Orang</strong></div>
+                <div class="meta">Periode: <strong>{{ $periode }}</strong> | Skema: <strong>{{ $tipe ?: 'Semua' }}</strong> | Status: <strong>{{ $statusFilter ?? 'Semua' }}</strong> | Dept: <strong>{{ $departemenLabel ?? 'Semua' }}</strong> | Total: <strong>{{ $rows->count() }} Orang</strong></div>
             </td>
         </tr>
     </table>

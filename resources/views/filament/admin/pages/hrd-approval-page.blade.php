@@ -1,7 +1,10 @@
 <x-filament-panels::page>
     @php
         $counts = $this->getCounts();
-        $items = $this->getItems();
+        $recap = $this->getActiveRecap();
+        $items = $recap['items']->take(300);
+        $depts = $this->getDepartemens();
+        $bulanNama = \App\Services\HR\HrRecapService::BULAN_OPTIONS;
         $tabs = [
             'cuti'     => ['label' => 'Cuti', 'create' => url('/admin/cutis/create')],
             'izin'     => ['label' => 'Izin, Sakit & Scorsing', 'create' => url('/admin/izins/create')],
@@ -198,6 +201,75 @@
             overflow: hidden;
         }
 
+        .apv-filter-bar {
+            background: var(--apv-surface);
+            border: 1px solid var(--apv-border);
+            border-radius: 12px;
+            padding: 12px 14px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .apv-filter-group {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            gap: 10px;
+        }
+        .apv-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .apv-field label {
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--apv-text-muted);
+        }
+        .apv-input {
+            background-color: var(--apv-surface-subtle);
+            border: 1px solid var(--apv-border);
+            color: var(--apv-text);
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 12.5px;
+            font-weight: 500;
+            line-height: 1.3;
+        }
+        select.apv-input {
+            appearance: none !important;
+            -webkit-appearance: none !important;
+            -moz-appearance: none !important;
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%2394a3b8' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.75' d='M6 8l4 4 4-4'/%3e%3c/svg%3e") !important;
+            background-position: right 0.55rem center !important;
+            background-repeat: no-repeat !important;
+            background-size: 1.05em 1.05em !important;
+            padding-right: 32px !important;
+            cursor: pointer;
+        }
+        .apv-dept-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 9px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 600;
+            background: var(--apv-tab-bg);
+            color: var(--apv-text-secondary);
+            border: 1px solid var(--apv-border);
+            white-space: nowrap;
+        }
+        .apv-period-pill {
+            font-size: 12px;
+            color: var(--apv-text-secondary);
+            background: var(--apv-surface-subtle);
+            border: 1px solid var(--apv-border);
+            padding: 5px 10px;
+            border-radius: 8px;
+        }
+
         .apv-table-wrap {
             width: 100%;
             overflow-x: auto;
@@ -352,6 +424,75 @@
             background: var(--apv-tab-hover-bg);
         }
 
+        .apv-filter-bar {
+            background: var(--apv-surface);
+            border: 1px solid var(--apv-border);
+            border-radius: 12px;
+            padding: 12px 14px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .apv-filter-group {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            gap: 10px;
+        }
+        .apv-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .apv-field label {
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--apv-text-muted);
+        }
+        .apv-input {
+            background-color: var(--apv-surface-subtle);
+            border: 1px solid var(--apv-border);
+            color: var(--apv-text);
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 12.5px;
+            font-weight: 500;
+            line-height: 1.3;
+        }
+        select.apv-input {
+            appearance: none !important;
+            -webkit-appearance: none !important;
+            -moz-appearance: none !important;
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%2394a3b8' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.75' d='M6 8l4 4 4-4'/%3e%3c/svg%3e") !important;
+            background-position: right 0.55rem center !important;
+            background-repeat: no-repeat !important;
+            background-size: 1.05em 1.05em !important;
+            padding-right: 32px !important;
+            cursor: pointer;
+        }
+        .apv-dept-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 9px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 600;
+            background: var(--apv-tab-bg);
+            color: var(--apv-text-secondary);
+            border: 1px solid var(--apv-border);
+            white-space: nowrap;
+        }
+        .apv-period-pill {
+            font-size: 12px;
+            color: var(--apv-text-secondary);
+            background: var(--apv-surface-subtle);
+            border: 1px solid var(--apv-border);
+            padding: 5px 10px;
+            border-radius: 8px;
+        }
+
         .apv-table-wrap {
             max-width: 100%;
             -webkit-overflow-scrolling: touch;
@@ -409,12 +550,85 @@
             </label>
         </div>
 
+        <div class="apv-filter-bar">
+            <div class="apv-filter-group">
+                <div class="apv-field">
+                    <label>Mode Periode</label>
+                    <select wire:model.live="modePeriode" class="apv-input">
+                        <option value="semua">Semua Periode</option>
+                        <option value="bulan">Per Bulan</option>
+                        <option value="cutoff">Cut-off HRD (26–25)</option>
+                        <option value="tahunan">Per Tahun</option>
+                        <option value="tanggal">Rentang Tanggal Kustom</option>
+                    </select>
+                </div>
+
+                @if(in_array($this->modePeriode, ['bulan', 'cutoff'], true))
+                    <div class="apv-field">
+                        <label>Bulan</label>
+                        <select wire:model.live="bulan" class="apv-input">
+                            @foreach($bulanNama as $num => $nm)
+                                <option value="{{ $num }}">{{ $nm }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
+
+                @if(in_array($this->modePeriode, ['bulan', 'cutoff', 'tahunan'], true))
+                    <div class="apv-field">
+                        <label>Tahun</label>
+                        <select wire:model.live="tahun" class="apv-input">
+                            @foreach(range(now()->year - 3, now()->year + 1) as $yr)
+                                <option value="{{ $yr }}">{{ $yr }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @elseif($this->modePeriode === 'tanggal')
+                    <div class="apv-field">
+                        <label>Dari Tanggal</label>
+                        <input type="date" wire:model.live="tanggalDari" class="apv-input">
+                    </div>
+                    <div class="apv-field">
+                        <label>Sampai Tanggal</label>
+                        <input type="date" wire:model.live="tanggalSampai" class="apv-input">
+                    </div>
+                @endif
+
+                <div class="apv-field">
+                    <label>Departemen</label>
+                    <select wire:model.live="departemenId" class="apv-input">
+                        <option value="">Semua Departemen</option>
+                        @foreach($depts as $d)
+                            <option value="{{ $d->id }}">{{ $d->nama_departemen }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                @if(! $this->onlyPending)
+                    <div class="apv-field">
+                        <label>Status</label>
+                        <select wire:model.live="statusFilter" class="apv-input">
+                            <option value="">Semua Status</option>
+                            <option value="Pending">Pending</option>
+                            <option value="Approved">Approved</option>
+                            <option value="Rejected">Rejected</option>
+                        </select>
+                    </div>
+                @endif
+            </div>
+
+            <div class="apv-period-pill">
+                Track: <strong>{{ $recap['periode_label'] }}</strong> · {{ $recap['items']->count() }} data
+            </div>
+        </div>
+
         <div class="apv-card">
             <div class="apv-table-wrap">
                 <table class="apv-table">
                     <thead>
                         <tr>
                             <th style="text-align: left;">Karyawan</th>
+                            <th style="text-align: left;">Departemen</th>
                             <th style="text-align: left;">Detail Pengajuan</th>
                             <th style="text-align: left;">Keterangan</th>
                             <th style="text-align: center;">Status</th>
@@ -435,6 +649,12 @@
                                 <td>
                                     <div class="apv-emp-name">{{ $item->karyawan?->nama ?? '-' }}</div>
                                     <div class="apv-sub">NIP: {{ $item->karyawan?->nip ?: '-' }}</div>
+                                </td>
+                                <td>
+                                    <span class="apv-dept-badge">{{ $item->karyawan?->departemen?->nama_departemen ?: 'Belum Diatur' }}</span>
+                                    @if($item->karyawan?->jabatan)
+                                        <div class="apv-sub">{{ $item->karyawan->jabatan }}</div>
+                                    @endif
                                 </td>
                                 <td>
                                     @if($this->activeTab === 'cuti')
@@ -485,7 +705,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="apv-empty">
+                                <td colspan="6" class="apv-empty">
                                     <div class="apv-empty-title">Belum ada pengajuan {{ strtolower($activeMeta['label']) }}</div>
                                     <div class="apv-empty-sub">
                                         {{ $this->onlyPending ? 'Semua pengajuan pada tab ini sudah diproses.' : 'Data pengajuan yang masuk akan tampil di sini untuk persetujuan.' }}

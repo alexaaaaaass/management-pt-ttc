@@ -17,13 +17,16 @@ class RekapAbsensiBulanan extends Page
     protected static ?string $navigationIcon = 'heroicon-o-table-cells';
     protected static string $view = 'filament.admin.pages.rekap-absensi-bulanan';
     protected static ?string $navigationLabel = 'Rekap Absensi';
-    protected static ?string $title = 'Rekap Absensi Bulanan';
+    protected static ?string $title = 'Rekap Absensi & Kehadiran';
     protected static ?string $navigationGroup = 'HRD';
     protected static ?int $navigationSort = 3;
     protected static bool $shouldRegisterNavigation = false;
 
+    public string $modePeriode = 'bulan';
     public int $bulan;
     public int $tahun;
+    public string $tanggalDari = '';
+    public string $tanggalSampai = '';
     public ?string $departemenId = '';
     public ?string $tipeGaji = '';
 
@@ -34,7 +37,29 @@ class RekapAbsensiBulanan extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Rekapitulasi kehadiran, keterlambatan, izin/cuti, scorsing, dan jam lembur per periode cut-off';
+        return 'Rekapitulasi kehadiran, keterlambatan, izin/cuti, scorsing, dan jam lembur per periode cut-off atau rentang tanggal';
+    }
+
+    protected function pdfParams(bool $download = false): array
+    {
+        $params = [
+            'mode_periode'  => $this->modePeriode,
+            'tahun'         => $this->tahun,
+            'bulan'         => $this->bulan,
+            'departemen_id' => $this->departemenId,
+            'tipe_gaji'     => $this->tipeGaji,
+        ];
+
+        if ($this->modePeriode === 'tanggal') {
+            $params['tanggal_dari'] = $this->tanggalDari;
+            $params['tanggal_sampai'] = $this->tanggalSampai;
+        }
+
+        if ($download) {
+            $params['download'] = 1;
+        }
+
+        return array_filter($params, fn ($v) => $v !== null && $v !== '');
     }
 
     protected function getHeaderActions(): array
@@ -51,20 +76,40 @@ class RekapAbsensiBulanan extends Page
                 ->label('Cetak PDF Rekap')
                 ->icon('heroicon-o-printer')
                 ->color('primary')
-                ->url(fn () => route('hrd.rekap-absensi.preview', [
-                    'tahun' => $this->tahun,
-                    'bulan' => $this->bulan,
-                    'departemen_id' => $this->departemenId,
-                    'tipe_gaji' => $this->tipeGaji,
-                ]))
+                ->url(fn () => route('hrd.rekap-absensi.preview', $this->pdfParams(false)))
                 ->openUrlInNewTab(),
         ];
     }
 
     public function mount(): void
     {
-        $this->bulan = (int) request()->query('bulan', now()->month);
+        $this->bulan = max(1, min(12, (int) request()->query('bulan', now()->month)));
         $this->tahun = (int) request()->query('tahun', now()->year);
+        $this->modePeriode = (string) request()->query('mode_periode', 'bulan');
+        $this->departemenId = (string) request()->query('departemen_id', '');
+        $this->tipeGaji = (string) request()->query('tipe_gaji', '');
+
+        $defaultRange = app(AttendanceService::class)->getPeriodDateRange($this->tahun, $this->bulan);
+        $this->tanggalDari = (string) request()->query('tanggal_dari', $defaultRange['start']->toDateString());
+        $this->tanggalSampai = (string) request()->query('tanggal_sampai', $defaultRange['end']->toDateString());
+    }
+
+    public function updatedBulan(): void
+    {
+        if ($this->modePeriode === 'bulan') {
+            $range = app(AttendanceService::class)->getPeriodDateRange($this->tahun, $this->bulan);
+            $this->tanggalDari = $range['start']->toDateString();
+            $this->tanggalSampai = $range['end']->toDateString();
+        }
+    }
+
+    public function updatedTahun(): void
+    {
+        if ($this->modePeriode === 'bulan') {
+            $range = app(AttendanceService::class)->getPeriodDateRange($this->tahun, $this->bulan);
+            $this->tanggalDari = $range['start']->toDateString();
+            $this->tanggalSampai = $range['end']->toDateString();
+        }
     }
 
     public function getRecap(): array
@@ -73,7 +118,9 @@ class RekapAbsensiBulanan extends Page
             $this->tahun,
             $this->bulan,
             filled($this->departemenId) ? (int) $this->departemenId : null,
-            filled($this->tipeGaji) ? $this->tipeGaji : null
+            filled($this->tipeGaji) ? $this->tipeGaji : null,
+            $this->modePeriode === 'tanggal' ? $this->tanggalDari : null,
+            $this->modePeriode === 'tanggal' ? $this->tanggalSampai : null
         );
     }
 

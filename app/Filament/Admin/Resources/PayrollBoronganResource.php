@@ -8,6 +8,7 @@ use App\Models\Karyawan;
 use App\Models\MasterCOA;
 use App\Models\PayrollBorongan;
 use App\Services\HR\PayrollService;
+use App\Support\Filament\HrTableFilters;
 use App\Support\Filament\PeriodDatePicker;
 use App\Support\MoneyHelper;
 use Filament\Forms\Components\Actions\Action as FormAction;
@@ -344,8 +345,10 @@ class PayrollBoronganResource extends Resource
             ])
             ->defaultSort('id', 'desc')
             ->filters([
+                HrTableFilters::stringPeriodFilter('periode', 'rentang_periode', 'Periode'),
+                HrTableFilters::overlapPeriodFilter('tanggal_mulai', 'tanggal_selesai', 'rentang_kerja', 'Tanggal Kerja'),
                 Tables\Filters\SelectFilter::make('status')->options(PayrollBorongan::STATUS_OPTIONS),
-                Tables\Filters\SelectFilter::make('periode')->options(fn () => PayrollBorongan::select('periode')->distinct()->orderByDesc('periode')->pluck('periode', 'periode')->toArray()),
+                Tables\Filters\SelectFilter::make('periode')->label('Periode (Exact)')->options(fn () => PayrollBorongan::select('periode')->distinct()->orderByDesc('periode')->pluck('periode', 'periode')->toArray()),
             ])
             ->actions([
                 Action::make('previewPdf')

@@ -102,9 +102,22 @@
         }
 
         .rab-select:hover,
-        .rab-select:focus {
+        .rab-select:focus,
+        .rab-date:hover,
+        .rab-date:focus {
             border-color: var(--rab-blue);
             outline: none;
+        }
+
+        .rab-date {
+            background-color: var(--rab-surface-subtle);
+            border: 1px solid var(--rab-border);
+            color: var(--rab-text);
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 12.5px;
+            font-weight: 500;
+            line-height: 1.3;
         }
 
         .rab-meta-right {
@@ -332,22 +345,42 @@
         <div class="rab-bar">
             <div class="rab-filters">
                 <div class="rab-field">
-                    <label>Bulan</label>
-                    <select wire:model.live="bulan" class="rab-select" style="min-width: 132px;">
-                        @foreach($bulanNama as $num => $nm)
-                            <option value="{{ $num }}">{{ $nm }}</option>
-                        @endforeach
+                    <label>Mode Periode</label>
+                    <select wire:model.live="modePeriode" class="rab-select" style="min-width: 158px;">
+                        <option value="bulan">Bulanan (Cut-off HRD)</option>
+                        <option value="tanggal">Rentang Tanggal Kustom</option>
                     </select>
                 </div>
 
-                <div class="rab-field">
-                    <label>Tahun</label>
-                    <select wire:model.live="tahun" class="rab-select" style="min-width: 92px;">
-                        @foreach(range(now()->year - 2, now()->year + 1) as $yr)
-                            <option value="{{ $yr }}">{{ $yr }}</option>
-                        @endforeach
-                    </select>
-                </div>
+                @if($this->modePeriode === 'tanggal')
+                    <div class="rab-field">
+                        <label>Dari Tanggal</label>
+                        <input type="date" wire:model.live="tanggalDari" class="rab-date">
+                    </div>
+
+                    <div class="rab-field">
+                        <label>Sampai Tanggal</label>
+                        <input type="date" wire:model.live="tanggalSampai" class="rab-date">
+                    </div>
+                @else
+                    <div class="rab-field">
+                        <label>Bulan</label>
+                        <select wire:model.live="bulan" class="rab-select" style="min-width: 132px;">
+                            @foreach($bulanNama as $num => $nm)
+                                <option value="{{ $num }}">{{ $nm }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="rab-field">
+                        <label>Tahun</label>
+                        <select wire:model.live="tahun" class="rab-select" style="min-width: 92px;">
+                            @foreach(range(now()->year - 2, now()->year + 1) as $yr)
+                                <option value="{{ $yr }}">{{ $yr }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
 
                 <div class="rab-field">
                     <label>Departemen</label>
@@ -371,7 +404,7 @@
             </div>
 
             <div class="rab-meta-right">
-                <span class="rab-cutoff-pill">Cut-off Aktif · {{ $recap['cutoff_label'] ?? '-' }}</span>
+                <span class="rab-cutoff-pill">{{ $this->modePeriode === 'tanggal' ? 'Periode Track' : 'Cut-off Aktif' }} · {{ $recap['cutoff_label'] ?? '-' }}</span>
                 <span class="rab-meta-note">Menghitung shift karyawan, hari libur nasional, dan scorsing</span>
             </div>
         </div>

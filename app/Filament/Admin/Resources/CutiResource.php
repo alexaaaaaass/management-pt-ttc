@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Resources;
 use App\Filament\Admin\Resources\CutiResource\Pages;
 use App\Models\Cuti;
 use App\Services\HR\AttendanceService;
+use App\Support\Filament\HrTableFilters;
 use Carbon\Carbon;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -37,6 +38,7 @@ class CutiResource extends Resource
                         ->searchable()
                         ->preload()
                         ->live()
+                        ->helperText(fn ($state) => HrTableFilters::karyawanDeptHelper($state))
                         ->required(),
 
                     Forms\Components\Select::make('jenis_cuti')
@@ -157,7 +159,10 @@ class CutiResource extends Resource
                     ->label('Karyawan')
                     ->searchable()
                     ->sortable()
-                    ->weight('bold'),
+                    ->weight('bold')
+                    ->description(fn (Cuti $r) => $r->karyawan?->nip ? "NIP: {$r->karyawan->nip}" : null),
+
+                HrTableFilters::departemenColumn(),
 
                 Tables\Columns\TextColumn::make('jenis_cuti')
                     ->label('Jenis Cuti')
@@ -193,6 +198,13 @@ class CutiResource extends Resource
             ])
             ->defaultSort('id', 'desc')
             ->filters([
+                HrTableFilters::overlapPeriodFilter('tanggal_mulai', 'tanggal_selesai', 'periode_cuti', 'Periode Cuti'),
+                HrTableFilters::departemen(),
+                Tables\Filters\SelectFilter::make('karyawan_id')
+                    ->label('Karyawan')
+                    ->relationship('karyawan', 'nama')
+                    ->searchable()
+                    ->preload(),
                 Tables\Filters\SelectFilter::make('jenis_cuti')
                     ->options([
                         'Cuti Tahunan'    => 'Cuti Tahunan',
@@ -217,7 +229,7 @@ class CutiResource extends Resource
 
     public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
     {
-        return parent::getEloquentQuery()->with(['karyawan']);
+        return parent::getEloquentQuery()->with(['karyawan.departemen']);
     }
 
     public static function getPages(): array

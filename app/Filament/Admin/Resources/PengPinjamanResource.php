@@ -9,6 +9,7 @@ use App\Models\MasterCOA;
 use App\Models\PengPinjaman;
 use App\Services\Finance\FinanceHrdSyncService;
 use App\Services\Finance\TreasuryService;
+use App\Support\Filament\HrTableFilters;
 use App\Support\MoneyHelper;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -36,6 +37,8 @@ class PengPinjamanResource extends Resource
                     ->relationship('karyawan', 'nama')
                     ->searchable()
                     ->preload()
+                    ->live()
+                    ->helperText(fn ($state) => HrTableFilters::karyawanDeptHelper($state))
                     ->required(),
 
                 Forms\Components\TextInput::make('kode_gudang')
@@ -115,7 +118,11 @@ class PengPinjamanResource extends Resource
                 Tables\Columns\TextColumn::make('karyawan.nama')
                     ->label('Karyawan')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->weight('bold')
+                    ->description(fn (PengPinjaman $r) => $r->karyawan?->nip ? "NIP: {$r->karyawan->nip}" : null),
+
+                HrTableFilters::departemenColumn(),
 
                 Tables\Columns\TextColumn::make('tanggal_pengajuan')
                     ->label('Tanggal')
@@ -166,8 +173,32 @@ class PengPinjamanResource extends Resource
             ->defaultSort('id', 'desc')
             ->searchPlaceholder('Cari nomor bukti atau nama karyawan...')
             ->filters([
+                HrTableFilters::periodFilter('tanggal_pengajuan', 'periode_pinjaman', 'Periode Pinjaman'),
+                HrTableFilters::departemen(),
+                Tables\Filters\SelectFilter::make('karyawan_id')
+                    ->label('Karyawan')
+                    ->relationship('karyawan', 'nama')
+                    ->searchable()
+                    ->preload(),
                 Tables\Filters\SelectFilter::make('status')
                     ->options(['Pending' => 'Pending', 'Approved' => 'Approved', 'Rejected' => 'Rejected']),
+                Tables\Filters\SelectFilter::make('status_lunas')
+                    ->label('Status Pelunasan')
+                    ->options([
+                        'BELUM_LUNAS' => 'Belum Lunas',
+                        'LUNAS'       => 'Lunas',
+                    ])
+                    ->query(function (\Illuminate\Database\Eloquent\Builder $query, array $data): \Illuminate\Database\Eloquent\Builder {
+                        $val = $data['value'] ?? null;
+                        if (blank($val)) {
+                            return $query;
+                        }
+                        $sub = '(SELECT COALESCE(SUM(nominal_pembayaran), 0) FROM pemb_pinjamans WHERE pemb_pinjamans.peng_pinjaman_id = peng_pinjamans.id)';
+
+                        return $val === 'LUNAS'
+                            ? $query->whereRaw("{$sub} >= (peng_pinjamans.nilai_pinjaman - 0.01)")
+                            : $query->whereRaw("{$sub} < (peng_pinjamans.nilai_pinjaman - 0.01)");
+                    }),
                 Tables\Filters\TernaryFilter::make('is_disbursed')
                     ->label('Status Pencairan Finance'),
             ])
@@ -239,7 +270,7 @@ class PengPinjamanResource extends Resource
 
     public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
     {
-        return parent::getEloquentQuery()->with(['karyawan', 'pembayaran']);
+        return parent::getEloquentQuery()->with(['karyawan.departemen', 'pembayaran']);
     }
 
     public static function getPages(): array

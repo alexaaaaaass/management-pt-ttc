@@ -221,19 +221,42 @@ class AttendanceService
     }
 
     /**
-     * Rekap absensi bulanan seluruh karyawan aktif (mendukung Cut-off 26-25, Multi-Shift & Scorsing).
+     * Rekap absensi bulanan seluruh karyawan aktif (mendukung Cut-off 26-25, rentang tanggal kustom, Multi-Shift & Scorsing).
      */
-    public function getMonthlyRecap(int $year, int $month, ?int $departemenId = null, ?string $tipeGaji = null): array
-    {
-        $range = $this->getPeriodDateRange($year, $month);
-        $start = $range['start'];
-        $end = $range['end'];
+    public function getMonthlyRecap(
+        int $year,
+        int $month,
+        ?int $departemenId = null,
+        ?string $tipeGaji = null,
+        ?string $customStart = null,
+        ?string $customEnd = null
+    ): array {
+        $isCustom = filled($customStart) || filled($customEnd);
+        if ($isCustom) {
+            $fallback = $this->getPeriodDateRange($year, $month);
+            $start = filled($customStart) ? Carbon::parse($customStart)->startOfDay() : $fallback['start']->copy();
+            $end = filled($customEnd) ? Carbon::parse($customEnd)->endOfDay() : $fallback['end']->copy();
+            if ($end->lessThan($start)) {
+                [$start, $end] = [$end->copy()->startOfDay(), $start->copy()->endOfDay()];
+            }
+            $rangeLabel = $start->format('d M Y') . ' – ' . $end->format('d M Y');
+            $periodeSlug = $start->format('Ymd') . '_' . $end->format('Ymd');
+            $periodeLabel = 'Rentang ' . $rangeLabel;
+        } else {
+            $range = $this->getPeriodDateRange($year, $month);
+            $start = $range['start'];
+            $end = $range['end'];
+            $rangeLabel = $range['label'];
+            $anchor = Carbon::create($year, $month, 1);
+            $periodeSlug = $anchor->format('Y-m');
+            $periodeLabel = $anchor->translatedFormat('F Y');
+        }
+
         $startStr = $start->toDateString();
         $endStr = $end->toDateString();
 
         $setting = HrPayrollSetting::current();
         $hariKerjaEfektif = $this->countEffectiveWorkDays($start, $end);
-        $anchorMonth = Carbon::create($year, $month, 1);
 
         $karyawans = Karyawan::with(['departemen', 'shift'])
             ->where('status_pegawai', 'Aktif')
@@ -245,12 +268,15 @@ class AttendanceService
         $ids = $karyawans->pluck('id')->all();
         if (empty($ids)) {
             return [
-                'periode'          => $anchorMonth->format('Y-m'),
-                'periode_label'    => $anchorMonth->translatedFormat('F Y'),
-                'cutoff_label'     => $range['label'],
-                'hari_kerja'       => $hariKerjaEfektif,
-                'rows'             => [],
-                'summary'          => ['karyawan' => 0, 'hadir' => 0, 'telat' => 0, 'izin' => 0, 'sakit' => 0, 'cuti' => 0, 'alpha' => 0, 'scorsing' => 0, 'lembur' => 0],
+                'mode_periode'   => $isCustom ? 'tanggal' : 'bulan',
+                'tanggal_dari'   => $startStr,
+                'tanggal_sampai' => $endStr,
+                'periode'        => $periodeSlug,
+                'periode_label'  => $periodeLabel,
+                'cutoff_label'   => $rangeLabel,
+                'hari_kerja'     => $hariKerjaEfektif,
+                'rows'           => [],
+                'summary'        => ['karyawan' => 0, 'hadir' => 0, 'telat' => 0, 'izin' => 0, 'sakit' => 0, 'cuti' => 0, 'alpha' => 0, 'scorsing' => 0, 'lembur' => 0],
             ];
         }
 
@@ -378,12 +404,15 @@ class AttendanceService
         }
 
         return [
-            'periode'       => $anchorMonth->format('Y-m'),
-            'periode_label' => $anchorMonth->translatedFormat('F Y'),
-            'cutoff_label'  => $range['label'],
-            'hari_kerja'    => $hariKerjaEfektif,
-            'rows'          => $rows,
-            'summary'       => $summary,
+            'mode_periode'   => $isCustom ? 'tanggal' : 'bulan',
+            'tanggal_dari'   => $startStr,
+            'tanggal_sampai' => $endStr,
+            'periode'        => $periodeSlug,
+            'periode_label'  => $periodeLabel,
+            'cutoff_label'   => $rangeLabel,
+            'hari_kerja'     => $hariKerjaEfektif,
+            'rows'           => $rows,
+            'summary'        => $summary,
         ];
     }
 

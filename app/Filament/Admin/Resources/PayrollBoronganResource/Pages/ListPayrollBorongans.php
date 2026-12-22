@@ -3,7 +3,9 @@
 namespace App\Filament\Admin\Resources\PayrollBoronganResource\Pages;
 
 use App\Filament\Admin\Resources\PayrollBoronganResource;
+use App\Models\PayrollBorongan;
 use App\Services\HR\PayrollExcelImportService;
+use App\Support\Filament\HrPdfActions;
 use App\Support\Filament\PeriodDatePicker;
 use Filament\Actions;
 use Filament\Forms;
@@ -92,6 +94,15 @@ class ListPayrollBorongans extends ListRecords
                         }
                     }
                 }),
+
+            HrPdfActions::periodRecapAction(
+                name: 'rekapBoronganPdf',
+                label: 'PDF Rekap Borongan',
+                routeName: 'hrd.borongan.rekap.preview',
+                statusOptions: ['' => 'Semua Status'] + PayrollBorongan::STATUS_OPTIONS,
+                includeDepartemen: false,
+                color: 'info',
+            ),
 
             Actions\Action::make('downloadTemplateBorongan')
                 ->label('Template')

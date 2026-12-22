@@ -461,6 +461,12 @@ Route::middleware('auth')->group(function () {
         ->name('hrd.pinjaman.rekap.preview');
     Route::get('/hrd/rekap-absensi/preview', [\App\Http\Controllers\HrdPdfController::class, 'previewRekapAbsensi'])
         ->name('hrd.rekap-absensi.preview');
+    Route::get('/hrd/rekap-cuti/preview', [\App\Http\Controllers\HrdPdfController::class, 'previewRekapCuti'])
+        ->name('hrd.rekap-cuti.preview');
+    Route::get('/hrd/borongan-rekap/preview', [\App\Http\Controllers\HrdPdfController::class, 'previewRekapBorongan'])
+        ->name('hrd.borongan.rekap.preview');
+    Route::get('/hrd/rekap-aktivitas/{type}/preview', [\App\Http\Controllers\HrdPdfController::class, 'previewRekapAktivitas'])
+        ->name('hrd.rekap-aktivitas.preview');
     Route::get('/hrd/payroll/template', [\App\Http\Controllers\HrdPdfController::class, 'downloadPayrollTemplate'])
         ->name('hrd.payroll.template');
     Route::get('/hrd/borongan/template', [\App\Http\Controllers\HrdPdfController::class, 'downloadBoronganTemplate'])

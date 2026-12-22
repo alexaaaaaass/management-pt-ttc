@@ -8,7 +8,9 @@ use App\Filament\Admin\Resources\LemburResource;
 use App\Models\Cuti;
 use App\Models\Izin;
 use App\Models\Lembur;
+use App\Models\MasterDepartemen;
 use App\Models\PengPinjaman;
+use App\Services\HR\HrRecapService;
 use App\Support\Filament\ShieldProtectedPage;
 use Filament\Actions;
 use Filament\Notifications\Notification;
@@ -25,6 +27,16 @@ class HrdApprovalPage extends Page
     protected static ?string $navigationGroup = 'HRD';
     protected static ?int $navigationSort = 4;
 
+    public string $activeTab = 'cuti';
+    public bool $onlyPending = false;
+    public string $modePeriode = 'semua';
+    public int $bulan;
+    public int $tahun;
+    public string $tanggalDari = '';
+    public string $tanggalSampai = '';
+    public string $departemenId = '';
+    public string $statusFilter = '';
+
     public function getMaxContentWidth(): MaxWidth
     {
         return MaxWidth::Full;
@@ -32,7 +44,30 @@ class HrdApprovalPage extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Pusat persetujuan pengajuan cuti, izin/scorsing, lembur, dan pinjaman karyawan';
+        return 'Pusat persetujuan dan tracking periode pengajuan cuti, izin/scorsing, lembur, dan pinjaman karyawan';
+    }
+
+    protected function pdfParams(bool $download = false): array
+    {
+        $status = $this->onlyPending ? 'Pending' : $this->statusFilter;
+        $params = [
+            'mode_periode'  => $this->modePeriode,
+            'tahun'         => $this->tahun,
+            'bulan'         => $this->bulan,
+            'departemen_id' => $this->departemenId,
+            'status'        => $status,
+        ];
+
+        if ($this->modePeriode === 'tanggal') {
+            $params['tanggal_dari'] = $this->tanggalDari;
+            $params['tanggal_sampai'] = $this->tanggalSampai;
+        }
+
+        if ($download) {
+            $params['download'] = 1;
+        }
+
+        return array_filter($params, fn ($v) => $v !== null && $v !== '');
     }
 
     protected function getHeaderActions(): array
@@ -65,11 +100,23 @@ class HrdApprovalPage extends Page
                 ->color('gray')
                 ->outlined()
                 ->url(fn () => RekapCutiTahunan::getUrl()),
+
+            Actions\Action::make('cetakTabPdf')
+                ->label('Cetak PDF Tab')
+                ->icon('heroicon-o-printer')
+                ->color('primary')
+                ->url(fn () => route('hrd.rekap-aktivitas.preview', ['type' => $this->activeTab] + $this->pdfParams(false)))
+                ->openUrlInNewTab(),
         ];
     }
 
-    public string $activeTab = 'cuti';
-    public bool $onlyPending = false;
+    public function mount(): void
+    {
+        $this->bulan = max(1, min(12, (int) request()->query('bulan', now()->month)));
+        $this->tahun = (int) request()->query('tahun', now()->year);
+        $this->tanggalDari = now()->startOfMonth()->toDateString();
+        $this->tanggalSampai = now()->endOfMonth()->toDateString();
+    }
 
     public static function getNavigationBadge(): ?string
     {
@@ -187,19 +234,26 @@ class HrdApprovalPage extends Page
         ];
     }
 
+    public function getDepartemens()
+    {
+        return MasterDepartemen::orderBy('nama_departemen')->get();
+    }
+
+    public function getActiveRecap(): array
+    {
+        return app(HrRecapService::class)->getAktivitasRecap($this->activeTab, [
+            'mode_periode'   => $this->modePeriode,
+            'tahun'          => $this->tahun,
+            'bulan'          => $this->bulan,
+            'tanggal_dari'   => $this->tanggalDari,
+            'tanggal_sampai' => $this->tanggalSampai,
+            'departemen_id'  => $this->departemenId,
+            'status'         => $this->onlyPending ? 'Pending' : $this->statusFilter,
+        ]);
+    }
+
     public function getItems()
     {
-        $q = match ($this->activeTab) {
-            'izin'     => Izin::with('karyawan'),
-            'lembur'   => Lembur::with('karyawan'),
-            'pinjaman' => PengPinjaman::with('karyawan'),
-            default    => Cuti::with('karyawan'),
-        };
-
-        if ($this->onlyPending) {
-            $q->where('status', 'Pending');
-        }
-
-        return $q->orderByDesc('id')->limit(100)->get();
+        return $this->getActiveRecap()['items']->take(300);
     }
 }

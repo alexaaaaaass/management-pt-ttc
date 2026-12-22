@@ -6,11 +6,21 @@ use App\Models\Gaji;
 use App\Models\PayrollBorongan;
 use App\Models\PengPinjaman;
 use App\Services\HR\AttendanceService;
+use App\Services\HR\HrRecapService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 
 class HrdPdfController extends Controller
 {
+    protected function respondPdf($pdf, string $filename, Request $request)
+    {
+        $clean = preg_replace('/[^A-Za-z0-9._-]/', '-', $filename) ?: 'dokumen-hrd.pdf';
+
+        return $request->boolean('download')
+            ? $pdf->download($clean)
+            : $pdf->stream($clean);
+    }
+
     protected function preparePdfRuntime(): void
     {
         @set_time_limit(300);
@@ -109,42 +119,47 @@ class HrdPdfController extends Controller
     {
         $this->authorizeHrdOrFinance();
         $this->preparePdfRuntime();
-        $periode = $request->query('periode', now()->format('Y-m'));
-        $slips = Gaji::with(['karyawan.departemen', 'accountKas'])
-            ->where('periode', $periode)
-            ->orderBy('id')
-            ->get();
+        $recap = app(HrRecapService::class)->getPayrollRecap($request->all());
 
         $pdf = Pdf::loadView('pdf.slip-gaji', [
             'logoBase64' => $this->getLogoBase64(),
-            'slips'      => $slips,
-            'periode'    => $periode,
+            'slips'      => $recap['rows'],
+            'periode'    => $recap['periode'],
         ])->setPaper('A4', 'portrait');
 
-        return $pdf->stream("Slip-Gaji-Massal-{$periode}.pdf");
+        return $this->respondPdf($pdf, "Slip-Gaji-Massal-{$recap['slug']}.pdf", $request);
     }
 
     public function previewRekapPayroll(Request $request)
     {
         $this->authorizeHrdOrFinance();
         $this->preparePdfRuntime();
-        $periode = $request->query('periode', now()->format('Y-m'));
-        $tipe = $request->query('tipe', '');
-
-        $rows = Gaji::with(['karyawan.departemen', 'accountKas'])
-            ->where('periode', $periode)
-            ->when(filled($tipe), fn ($q) => $q->where('tipe_payroll', $tipe))
-            ->orderBy('id')
-            ->get();
+        $recap = app(HrRecapService::class)->getPayrollRecap($request->all());
 
         $pdf = Pdf::loadView('pdf.rekap-payroll', [
-            'logoBase64' => $this->getLogoBase64(),
-            'periode'    => $periode,
-            'tipe'       => $tipe ?: 'Semua Skema',
-            'rows'       => $rows,
+            'logoBase64'      => $this->getLogoBase64(),
+            'periode'         => $recap['periode'],
+            'tipe'            => $recap['tipe'],
+            'statusFilter'    => $recap['status'],
+            'departemenLabel' => $recap['departemen_label'],
+            'rows'            => $recap['rows'],
         ])->setPaper('A4', 'landscape');
 
-        return $pdf->stream("Rekap-Payroll-{$periode}.pdf");
+        return $this->respondPdf($pdf, "Rekap-Payroll-{$recap['slug']}.pdf", $request);
+    }
+
+    public function previewRekapBorongan(Request $request)
+    {
+        $this->authorizeHrdOrFinance();
+        $this->preparePdfRuntime();
+        $recap = app(HrRecapService::class)->getBoronganRecap($request->all());
+
+        $pdf = Pdf::loadView('pdf.rekap-borongan', [
+            'logoBase64' => $this->getLogoBase64(),
+            'recap'      => $recap,
+        ])->setPaper('A4', 'landscape');
+
+        return $this->respondPdf($pdf, "Rekap-Borongan-{$recap['window']['slug']}.pdf", $request);
     }
 
     public function previewPayrollBorongan(PayrollBorongan $payrollBorongan)
@@ -187,18 +202,27 @@ class HrdPdfController extends Controller
         return $pdf->stream('Form-Pinjaman-' . str_replace('/', '-', $pengPinjaman->nomor_bukti) . '.pdf');
     }
 
-    public function previewRekapPinjaman()
+    public function previewRekapPinjaman(Request $request)
     {
         $this->authorizeHrdOrFinance();
         $this->preparePdfRuntime();
-        $rows = PengPinjaman::with(['karyawan.departemen', 'pembayaran'])->orderByDesc('id')->get();
+
+        $filters = $request->all();
+        if (blank($filters['status_approval'] ?? null) && filled($filters['status'] ?? null)) {
+            $filters['status_approval'] = $filters['status'];
+        }
+
+        $recap = app(HrRecapService::class)->getPinjamanRecap($filters);
+        $rows = collect($recap['rows'])->pluck('model');
+
         $pdf = Pdf::loadView('pdf.pinjaman-karyawan', [
             'logoBase64' => $this->getLogoBase64(),
             'mode'       => 'rekap',
+            'recap'      => $recap,
             'rows'       => $rows,
         ])->setPaper('A4', 'landscape');
 
-        return $pdf->stream('Rekap-Pinjaman-Karyawan.pdf');
+        return $this->respondPdf($pdf, "Rekap-Pinjaman-{$recap['window']['slug']}.pdf", $request);
     }
 
     public function previewRekapAbsensi(Request $request)
@@ -209,14 +233,67 @@ class HrdPdfController extends Controller
         $bulan = (int) $request->query('bulan', now()->month);
         $deptId = filled($request->query('departemen_id')) ? (int) $request->query('departemen_id') : null;
         $tipe = filled($request->query('tipe_gaji')) ? (string) $request->query('tipe_gaji') : null;
+        $mode = (string) $request->query('mode_periode', 'bulan');
+        $customStart = $mode === 'tanggal' || filled($request->query('tanggal_dari'))
+            ? (string) $request->query('tanggal_dari', '')
+            : null;
+        $customEnd = $mode === 'tanggal' || filled($request->query('tanggal_sampai'))
+            ? (string) $request->query('tanggal_sampai', '')
+            : null;
 
-        $recap = app(AttendanceService::class)->getMonthlyRecap($tahun, $bulan, $deptId, $tipe);
+        $recap = app(AttendanceService::class)->getMonthlyRecap(
+            $tahun,
+            $bulan,
+            $deptId,
+            $tipe,
+            filled($customStart) ? $customStart : null,
+            filled($customEnd) ? $customEnd : null
+        );
+
         $pdf = Pdf::loadView('pdf.rekap-absensi', [
             'logoBase64' => $this->getLogoBase64(),
             'recap'      => $recap,
         ])->setPaper('A4', 'landscape');
 
-        return $pdf->stream("Rekap-Absensi-{$recap['periode']}.pdf");
+        return $this->respondPdf($pdf, "Rekap-Absensi-{$recap['periode']}.pdf", $request);
+    }
+
+    public function previewRekapCuti(Request $request)
+    {
+        $this->authorizeHrdOrFinance();
+        $this->preparePdfRuntime();
+
+        $filters = $request->all();
+        if (filled($request->query('tanggal_dari')) || filled($request->query('tanggal_sampai'))) {
+            $filters['mode_periode'] = $filters['mode_periode'] ?? 'tanggal';
+        }
+        $recap = app(HrRecapService::class)->getCutiRecap($filters);
+
+        $pdf = Pdf::loadView('pdf.rekap-cuti', [
+            'logoBase64' => $this->getLogoBase64(),
+            'recap'      => $recap,
+        ])->setPaper('A4', 'landscape');
+
+        return $this->respondPdf($pdf, "Rekap-Cuti-{$recap['window']['slug']}.pdf", $request);
+    }
+
+    public function previewRekapAktivitas(Request $request, string $type)
+    {
+        $this->authorizeHrdOrFinance();
+        abort_unless(
+            in_array($type, ['cuti', 'izin', 'lembur', 'pinjaman', 'bonus', 'pot_tunjangan'], true),
+            404
+        );
+        $this->preparePdfRuntime();
+
+        $recap = app(HrRecapService::class)->getAktivitasRecap($type, $request->all());
+
+        $pdf = Pdf::loadView('pdf.rekap-aktivitas', [
+            'logoBase64' => $this->getLogoBase64(),
+            'recap'      => $recap,
+        ])->setPaper('A4', 'landscape');
+
+        return $this->respondPdf($pdf, "Rekap-{$type}-{$recap['window']['slug']}.pdf", $request);
     }
 
     public function downloadPayrollTemplate()
