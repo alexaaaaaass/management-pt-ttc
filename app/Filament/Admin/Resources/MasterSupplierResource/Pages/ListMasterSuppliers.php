@@ -28,19 +28,19 @@ class ListMasterSuppliers extends ListRecords
                 ->badge(fn (): int => MasterSupplier::count()),
 
             'material' => Tab::make('Supplier Material')
-                ->modifyQueryUsing(fn (Builder $q) => $q->where('kategori_vendor', MasterSupplier::KATEGORI_MATERIAL))
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('kategori_vendor', MasterSupplier::KATEGORI_MATERIAL))
                 ->badge(fn (): int => MasterSupplier::where('kategori_vendor', MasterSupplier::KATEGORI_MATERIAL)->count()),
 
-            'jasa' => Tab::make('Vendor Jasa')
-                ->modifyQueryUsing(fn (Builder $q) => $q->where('kategori_vendor', MasterSupplier::KATEGORI_JASA))
+            'jasa' => Tab::make('Vendor Barang & Jasa')
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('kategori_vendor', MasterSupplier::KATEGORI_JASA))
                 ->badge(fn (): int => MasterSupplier::where('kategori_vendor', MasterSupplier::KATEGORI_JASA)->count()),
 
             'subcount' => Tab::make('Subcount')
-                ->modifyQueryUsing(fn (Builder $q) => $q->where('kategori_vendor', MasterSupplier::KATEGORI_SUBCOUNT))
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('kategori_vendor', MasterSupplier::KATEGORI_SUBCOUNT))
                 ->badge(fn (): int => MasterSupplier::where('kategori_vendor', MasterSupplier::KATEGORI_SUBCOUNT)->count()),
 
             'hybrid' => Tab::make('Hybrid')
-                ->modifyQueryUsing(fn (Builder $q) => $q->where('kategori_vendor', MasterSupplier::KATEGORI_HYBRID))
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('kategori_vendor', MasterSupplier::KATEGORI_HYBRID))
                 ->badge(fn (): int => MasterSupplier::where('kategori_vendor', MasterSupplier::KATEGORI_HYBRID)->count()),
         ];
     }

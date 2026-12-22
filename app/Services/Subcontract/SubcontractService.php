@@ -125,7 +125,7 @@ class SubcontractService
             $uniqueSpkTax = array_values(array_unique($spkTaxTypes));
             if (count($uniqueSpkTax) > 1) {
                 throw ValidationException::withMessages([
-                    'items' => 'Dalam 1 dokumen Subcount Out tidak boleh mencampur SPK PPN dan SPK Non-PPN.',
+                    'items' => 'Dalam 1 dokumen Subcount Out tidak boleh mencampur SPK PPN dan SPK NPN.',
                 ]);
             }
 

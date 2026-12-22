@@ -4,37 +4,37 @@
     <meta charset="UTF-8">
     <title>{{ $judul }} - {{ $no_bukti }}</title>
     <style>
-        @page { margin: 22px 28px; }
-        body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #111827; margin: 0; padding: 0; }
-        .header-table { width: 100%; border-bottom: 2.5px solid #1e3a8a; padding-bottom: 8px; margin-bottom: 12px; }
-        .company-name { font-size: 15px; font-weight: bold; color: #1e3a8a; letter-spacing: 0.5px; }
-        .company-sub { font-size: 9.5px; color: #4b5563; line-height: 1.35; }
-        .doc-title { font-size: 14px; font-weight: bold; text-align: right; color: #111827; }
-        .doc-subtitle { font-size: 9px; text-align: right; color: #6b7280; letter-spacing: 0.5px; }
+        @page { margin: 18px 24px; }
+        body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #111827; margin: 0; padding: 0; line-height: 1.38; }
+        .header-table { width: 100%; border-bottom: 2px solid #1e3a8a; padding-bottom: 6px; margin-bottom: 10px; }
+        .company-name { font-size: 11.5px; font-weight: bold; color: #1e3a8a; letter-spacing: 0.3px; }
+        .company-sub { font-size: 8px; color: #4b5563; line-height: 1.35; }
+        .doc-title { font-size: 11.5px; font-weight: bold; text-align: right; color: #111827; }
+        .doc-subtitle { font-size: 8px; text-align: right; color: #6b7280; letter-spacing: 0.4px; }
 
-        .meta-table { width: 100%; margin-bottom: 12px; border-collapse: collapse; }
-        .meta-table td { padding: 3px 6px; font-size: 10.5px; vertical-align: top; }
-        .meta-label { font-weight: bold; width: 130px; color: #374151; }
+        .meta-table { width: 100%; margin-bottom: 10px; border-collapse: collapse; }
+        .meta-table td { padding: 2.5px 5px; font-size: 8.8px; vertical-align: top; }
+        .meta-label { font-weight: bold; width: 120px; color: #374151; }
 
-        .journal-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-        .journal-table th { background-color: #1e3a8a; color: #ffffff; padding: 6px 8px; font-size: 10px; text-transform: uppercase; border: 1px solid #1e3a8a; }
-        .journal-table td { padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 10.5px; }
+        .journal-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+        .journal-table th { background-color: #1f4e78; color: #ffffff; padding: 4.5px 6px; font-size: 8.5px; text-transform: uppercase; border: 1px solid #1f4e78; }
+        .journal-table td { padding: 4.5px 6px; border: 1px solid #cbd5e1; font-size: 8.8px; }
         .journal-table tfoot td { background-color: #f1f5f9; font-weight: bold; border: 1px solid #94a3b8; }
 
-        .terbilang-box { background-color: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #1e3a8a; padding: 7px 10px; margin-bottom: 16px; font-size: 10.5px; }
+        .terbilang-box { background-color: #f8fafc; border: 1px solid #cbd5e1; border-left: 3px solid #1e3a8a; padding: 5.5px 8px; margin-bottom: 12px; font-size: 8.8px; }
 
-        .sig-table { width: 100%; border-collapse: collapse; margin-top: 18px; }
-        .sig-table td { width: 25%; text-align: center; vertical-align: top; border: 1px solid #cbd5e1; padding: 6px; }
-        .sig-role { font-size: 9.5px; font-weight: bold; color: #374151; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; margin-bottom: 48px; }
-        .sig-name { font-size: 10px; font-weight: bold; color: #111827; }
+        .sig-table { width: 100%; border-collapse: collapse; margin-top: 14px; }
+        .sig-table td { width: 25%; text-align: center; vertical-align: top; border: 1px solid #cbd5e1; padding: 5px; }
+        .sig-role { font-size: 8.3px; font-weight: bold; color: #374151; border-bottom: 1px solid #e2e8f0; padding-bottom: 3px; margin-bottom: 42px; }
+        .sig-name { font-size: 8.5px; font-weight: bold; color: #111827; }
     </style>
 </head>
 <body>
     <table class="header-table">
         <tr>
-            <td style="width: 65px; vertical-align: middle;">
+            <td style="width: 56px; vertical-align: middle;">
                 @if(!empty($logoBase64))
-                    <img src="{{ $logoBase64 }}" style="width: 55px; height: auto;" alt="Logo TTC">
+                    <img src="{{ $logoBase64 }}" style="width: 46px; height: auto;" alt="Logo TTC">
                 @endif
             </td>
             <td style="vertical-align: middle;">

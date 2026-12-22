@@ -437,4 +437,27 @@
     .fi-resource-jurnal-memorials tr.fi-ta-summary-header-row + tr.fi-ta-summary-row + tr.fi-ta-summary-row {
         background-color: rgba(148, 163, 184, 0.07);
     }
+
+    /* 12. Dropdown ActionGroup agar label panjang tidak terpotong elipsis (...) */
+    .fi-dropdown-panel:has(.fi-dropdown-list) {
+        width: max-content !important;
+        min-width: 14rem !important;
+        max-width: min(22rem, calc(100vw - 2rem)) !important;
+    }
+
+    .fi-dropdown-list-item {
+        white-space: normal !important;
+        align-items: center !important;
+    }
+
+    .fi-dropdown-list-item-icon {
+        flex-shrink: 0 !important;
+    }
+
+    .fi-dropdown-list-item-label {
+        overflow: visible !important;
+        text-overflow: clip !important;
+        white-space: normal !important;
+        line-height: 1.35 !important;
+    }
 </style>

@@ -1,194 +1,206 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
-<style>
+    <meta charset="utf-8">
+    <title>Purchase Request - {{ $pr->nomor_pr }}</title>
+    <style>
+        @page {
+            margin: 18px 24px;
+        }
 
-body{
-    font-family: sans-serif;
-    font-size:13px;
-}
+        body {
+            font-family: DejaVu Sans, Arial, Helvetica, sans-serif;
+            font-size: 8.8px;
+            color: #111827;
+            line-height: 1.38;
+            margin: 0;
+        }
 
-.header-box{
-    border:2px solid black;
-    padding:12px;
-}
+        .header-box {
+            border: 1px solid #334155;
+            padding: 8px 10px;
+            margin-bottom: 10px;
+        }
 
-.title{
-    background:#dce7f8;
-    border-radius:10px;
-    padding:12px;
-}
+        .company-name {
+            font-size: 11.5px;
+            font-weight: bold;
+            color: #0f172a;
+            margin: 0 0 2px 0;
+        }
 
-.blue{
-    background:#2352e5;
-    color:white;
-}
+        .company-info {
+            font-size: 8px;
+            color: #475569;
+            line-height: 1.4;
+        }
 
-th{
-    background:#2352e5;
-    color:white;
-}
+        .title {
+            background: #eef4fc;
+            border: 1px solid #bfdbfe;
+            border-radius: 5px;
+            padding: 6px 8px;
+            text-align: center;
+        }
 
-table{
-    width:100%;
-    border-collapse:collapse;
-}
+        .title-label {
+            font-size: 10.5px;
+            font-weight: bold;
+            color: #1e3a8a;
+            letter-spacing: 0.4px;
+        }
 
-th,td{
-    border:1px solid black;
-    padding:8px;
-}
-</style>
+        .title-number {
+            margin-top: 3px;
+            font-size: 10px;
+            font-weight: bold;
+            color: #0f172a;
+        }
+
+        .title-sub {
+            margin-top: 2px;
+            font-size: 7.8px;
+            color: #475569;
+        }
+
+        .section-heading {
+            text-align: center;
+            font-size: 9px;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+            color: #1e293b;
+            margin: 0 0 7px 0;
+            text-transform: uppercase;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th,
+        td {
+            border: 1px solid #334155;
+            padding: 4.5px 6px;
+            font-size: 8.5px;
+            vertical-align: top;
+        }
+
+        th {
+            background: #1f4e78;
+            color: #ffffff;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .no-border td {
+            border: none;
+            padding: 2.5px 4px;
+        }
+
+        .note-box {
+            margin-top: 10px;
+            font-size: 8.3px;
+            color: #334155;
+        }
+
+        .note-box p {
+            margin: 2px 0;
+        }
+
+        .signature {
+            margin-top: 28px;
+        }
+
+        .signature td {
+            border: none;
+            text-align: center;
+            font-size: 8.5px;
+            padding: 3px 6px;
+        }
+    </style>
 </head>
 <body>
 
 <div class="header-box">
-
-<table style="border:none;">
-<tr>
-
-<!-- Logo -->
-<td width="12%" style="border:none; text-align:center; vertical-align:middle;">
-
-    <img
-        src="{{ public_path('images/logo.png') }}"
-        width="55">
-
-</td>
-
-<!-- Informasi perusahaan -->
-<td width="58%" style="border:none;">
-
-    <h2 style="margin:0; font-size:22px;">
-        PT. TEKNOGRAFI TRI CAWANASKA
-    </h2>
-
-    Pergudangan Sentra Singosari<br>
-    Ardimulyo, Singosari, Malang<br>
-
-    Email : teknografitricawanaska@gmail.com<br>
-
-    Telp : +62895 3391 07709
-
-</td>
-
-<!-- Judul -->
-<td width="30%" style="border:none;">
-
-    <div class="title">
-
-        <div style="font-size:18px;font-weight:bold;">
-            PURCHASE REQUEST
-        </div>
-
-        <div style="
-            margin-top:8px;
-            font-size:20px;
-            font-weight:bold;
-        ">
-            {{ $pr->nomor_pr }}
-        </div>
-
-    </div>
-
-</td>
-
-</tr>
-</table>
-
+    <table class="no-border">
+        <tr>
+            <td width="11%" style="text-align:center; vertical-align:middle;">
+                <img src="{{ public_path('images/logo.png') }}" width="46" alt="Logo TTC">
+            </td>
+            <td width="57%" style="vertical-align:middle;">
+                <div class="company-name">PT. TEKNOGRAFI TRI CAWANASKA</div>
+                <div class="company-info">
+                    Pergudangan Sentra Singosari, Ardimulyo, Singosari, Malang<br>
+                    Email: teknografitricawanaska@gmail.com | Telp: +62895 3391 07709
+                </div>
+            </td>
+            <td width="32%" style="vertical-align:middle;">
+                <div class="title">
+                    <div class="title-label">PURCHASE REQUEST</div>
+                    <div class="title-number">{{ $pr->nomor_pr }}</div>
+                    <div class="title-sub">
+                        {{ $pr->tanggal_pr ? \Carbon\Carbon::parse($pr->tanggal_pr)->format('d-m-Y') : '-' }}
+                        · {{ \App\Support\TaxType::label($pr->resolved_tax_type) }}
+                    </div>
+                </div>
+            </td>
+        </tr>
+    </table>
 </div>
 
-<br>
-
-<br>
-
 <div class="header-box">
+    <div class="section-heading">DATA ITEM PENGAJUAN</div>
 
-<h3 align="center">
-DATA ITEM
-</h3>
+    <table>
+        <thead>
+            <tr>
+                <th width="6%">No</th>
+                <th>Item</th>
+                <th width="14%">Qty</th>
+                <th width="14%">Satuan</th>
+                <th width="16%">ETA</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach($pr->items as $item)
+                <tr>
+                    <td align="center">{{ $loop->iteration }}</td>
+                    <td>{{ $item->item?->nama_master_item ?? '-' }}</td>
+                    <td align="right">{{ number_format((float) $item->qty, 0, ',', '.') }}</td>
+                    <td align="center">{{ $item->satuan ?: ($item->item?->satuan?->nama_satuan ?? '-') }}</td>
+                    <td align="center">{{ $item->eta ? \Carbon\Carbon::parse($item->eta)->format('d-m-Y') : '-' }}</td>
+                </tr>
+            @endforeach
+        </tbody>
+    </table>
 
-<table>
+    @php $hasNotes = $pr->items->contains(fn ($it) => filled($it->catatan)); @endphp
+    @if($hasNotes)
+        <div class="note-box">
+            <b>NOTE :</b>
+            @foreach($pr->items as $item)
+                @if(filled($item->catatan))
+                    <p>{{ $loop->iteration }}. {{ $item->catatan }}</p>
+                @endif
+            @endforeach
+        </div>
+    @endif
 
-<thead>
-
-<tr class="blue">
-
-<th>No</th>
-<th>Item</th>
-<th>Qty</th>
-<th>Satuan</th>
-<th>ETA</th>
-
-</tr>
-
-</thead>
-
-<tbody>
-
-@foreach($pr->items as $item)
-
-<tr>
-
-<td>
-{{ $loop->iteration }}
-</td>
-
-<td>
-{{ $item->item->nama_master_item }}
-</td>
-
-<td align="center">
-{{ number_format($item->qty) }}
-</td>
-
-<td align="center">
-{{ $item->satuan }}
-</td>
-
-<td align="center">
-{{ \Carbon\Carbon::parse($item->eta)->format('d-m-Y') }}
-</td>
-
-</tr>
-
-@endforeach
-
-</tbody>
-
-</table>
-
-<br>
-
-<b>NOTE :</b>
-
-@foreach($pr->items as $item)
-
-<p>
-{{ $loop->iteration }}.
-{{ $item->catatan }}
-</p>
-
-@endforeach
-
-<br><br><br>
-
-<table border="0">
-
-<tr>
-
-<td align="center">
-Dibuat Oleh,
-</td>
-
-<td align="center">
-Disetujui Oleh,
-</td>
-
-</tr>
-
-</table>
-
+    <table class="signature">
+        <tr>
+            <td width="50%">Dibuat Oleh,</td>
+            <td width="50%">Disetujui Oleh,</td>
+        </tr>
+        <tr>
+            <td style="height:48px;"></td>
+            <td style="height:48px;"></td>
+        </tr>
+        <tr>
+            <td>(........................................)</td>
+            <td>(........................................)</td>
+        </tr>
+    </table>
 </div>
 
 </body>

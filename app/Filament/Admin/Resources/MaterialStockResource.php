@@ -97,14 +97,14 @@ class MaterialStockResource extends Resource
 
                 Tables\Actions\ActionGroup::make([
                     Tables\Actions\Action::make('reclassify')
-                        ->label('Reklasifikasi (PPN → Non-PPN)')
+                        ->label('Reklasifikasi (PPN → NPN)')
                         ->icon('heroicon-o-arrows-right-left')
                         ->color('warning')
                         ->visible(fn (MaterialStock $record): bool => $record->tax_type === TaxType::PPN
                             && (float) $record->available > 0
                             && (bool) auth()->user()?->hasAnyRole(['super_admin', 'direktur', 'finance']))
-                        ->modalHeading(fn (MaterialStock $record) => 'Reklasifikasi 1 Arah (PPN → Non-PPN): ' . ($record->item?->nama_master_item ?? '-'))
-                        ->modalDescription('Memindahkan stok bebas dari keranjang PPN ke Non-PPN secara tercatat. Aksi ini bersifat satu arah (Non-PPN tidak dapat dikembalikan ke PPN).')
+                        ->modalHeading(fn (MaterialStock $record) => 'Reklasifikasi 1 Arah (PPN → NPN): ' . ($record->item?->nama_master_item ?? '-'))
+                        ->modalDescription('Memindahkan stok bebas dari keranjang PPN ke NPN secara tercatat. Aksi ini bersifat satu arah (NPN tidak dapat dikembalikan ke PPN).')
                         ->modalSubmitActionLabel('Proses Reklasifikasi')
                         ->form(fn (MaterialStock $record): array => [
                             Forms\Components\Placeholder::make('info_saldo')
@@ -112,7 +112,7 @@ class MaterialStockResource extends Resource
                                 ->content(number_format((float) $record->available, 2, ',', '.') . ' ' . ($record->item?->satuan?->nama_satuan ?? '')),
 
                             Forms\Components\TextInput::make('qty')
-                                ->label('Qty Dipindahkan ke Non-PPN')
+                                ->label('Qty Dipindahkan ke NPN')
                                 ->numeric()
                                 ->required()
                                 ->minValue(0.01)
@@ -122,7 +122,7 @@ class MaterialStockResource extends Resource
 
                             Forms\Components\Textarea::make('reason')
                                 ->label('Alasan Reklasifikasi (Wajib)')
-                                ->placeholder('Contoh: Kebutuhan darurat SPK Non-PPN #SPK-2026-014 — disetujui Finance')
+                                ->placeholder('Contoh: Kebutuhan darurat SPK NPN #SPK-2026-014 — disetujui Finance')
                                 ->required()
                                 ->minLength(5)
                                 ->rows(3),
@@ -139,7 +139,7 @@ class MaterialStockResource extends Resource
 
                                 Notification::make()
                                     ->title('Reklasifikasi Berhasil')
-                                    ->body(number_format((float) $data['qty'], 2, ',', '.') . ' ' . ($record->item?->satuan?->nama_satuan ?? '') . " '{$record->item?->nama_master_item}' dipindahkan dari PPN ke Non-PPN.")
+                                    ->body(number_format((float) $data['qty'], 2, ',', '.') . ' ' . ($record->item?->satuan?->nama_satuan ?? '') . " '{$record->item?->nama_master_item}' dipindahkan dari PPN ke NPN.")
                                     ->success()
                                     ->send();
                             } catch (\Throwable $e) {
@@ -159,8 +159,8 @@ class MaterialStockResource extends Resource
                         ->visible(fn (MaterialStock $record): bool => $record->tax_type === TaxType::PPN
                             && (float) $record->available > 0
                             && (bool) auth()->user()?->hasAnyRole(['super_admin', 'direktur', 'finance', 'warehouse']))
-                        ->modalHeading(fn (MaterialStock $record) => 'Pecah Saldo Awal (PPN / Non-PPN): ' . ($record->item?->nama_master_item ?? '-'))
-                        ->modalDescription('Membagi sebagian saldo awal eksisting dari PPN ke keranjang Non-PPN tanpa mengubah total fisik gudang.')
+                        ->modalHeading(fn (MaterialStock $record) => 'Pecah Saldo Awal (PPN / NPN): ' . ($record->item?->nama_master_item ?? '-'))
+                        ->modalDescription('Membagi sebagian saldo awal eksisting dari PPN ke keranjang NPN tanpa mengubah total fisik gudang.')
                         ->modalSubmitActionLabel('Pecah Saldo')
                         ->form(fn (MaterialStock $record): array => [
                             Forms\Components\Placeholder::make('info_saldo_split')
@@ -168,7 +168,7 @@ class MaterialStockResource extends Resource
                                 ->content(number_format((float) $record->available, 2, ',', '.') . ' ' . ($record->item?->satuan?->nama_satuan ?? '')),
 
                             Forms\Components\TextInput::make('qty_to_non_ppn')
-                                ->label('Qty Dialokasikan ke Saldo Non-PPN')
+                                ->label('Qty Dialokasikan ke Saldo NPN')
                                 ->numeric()
                                 ->required()
                                 ->minValue(0.01)
@@ -178,7 +178,7 @@ class MaterialStockResource extends Resource
 
                             Forms\Components\Textarea::make('reason')
                                 ->label('Catatan Pecah Saldo Awal')
-                                ->default('Pecah saldo awal migrasi PPN / Non-PPN')
+                                ->default('Pecah saldo awal migrasi PPN / NPN')
                                 ->required()
                                 ->rows(2),
                         ])
@@ -187,12 +187,12 @@ class MaterialStockResource extends Resource
                                 app(StockService::class)->splitOpeningBalance(
                                     itemId: (int) $record->item_id,
                                     qtyToNonPpn: (float) $data['qty_to_non_ppn'],
-                                    reason: (string) ($data['reason'] ?: 'Pecah saldo awal migrasi PPN / Non-PPN')
+                                    reason: (string) ($data['reason'] ?: 'Pecah saldo awal migrasi PPN / NPN')
                                 );
 
                                 Notification::make()
                                     ->title('Saldo Awal Berhasil Dipecah')
-                                    ->body(number_format((float) $data['qty_to_non_ppn'], 2, ',', '.') . " dipindahkan ke keranjang Non-PPN tanpa mengubah total stok fisik.")
+                                    ->body(number_format((float) $data['qty_to_non_ppn'], 2, ',', '.') . " dipindahkan ke keranjang NPN tanpa mengubah total stok fisik.")
                                     ->success()
                                     ->send();
                             } catch (\Throwable $e) {

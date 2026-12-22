@@ -59,6 +59,37 @@ class NpbService
     }
 
     /**
+     * Ambil saldo 1 akun COA dari Buku Besar (saldo awal + mutasi CoaMovement) per tanggal cut-off.
+     *
+     * @return array{coa_id: int, kode_akun: string, nama_akun: string, saldo: float}|null
+     */
+    public function getCoaBalanceAsOf(int $coaId, ?string $asOfDate = null): ?array
+    {
+        $coa = MasterCOA::find($coaId);
+        if (! $coa) {
+            return null;
+        }
+
+        $end = $asOfDate ? Carbon::parse($asOfDate)->toDateString() : now()->toDateString();
+
+        $mov = CoaMovement::where('coa_id', $coa->id)
+            ->whereDate('tanggal', '<=', $end)
+            ->selectRaw('COALESCE(SUM(debit),0) as d, COALESCE(SUM(kredit),0) as k')
+            ->first();
+
+        $open = (float) ($coa->saldo_debit ?? 0) - (float) ($coa->saldo_kredit ?? 0);
+        $mut = (float) ($mov->d ?? 0) - (float) ($mov->k ?? 0);
+        $saldo = round($open + $mut, 2);
+
+        return [
+            'coa_id'    => (int) $coa->id,
+            'kode_akun' => trim((string) $coa->kode_akun),
+            'nama_akun' => (string) $coa->nama_akun,
+            'saldo'     => $saldo,
+        ];
+    }
+
+    /**
      * Ambil saldo posisi kas & bank aktif dari Buku Besar per tanggal cut-off.
      */
     public function getDefaultFundPositionsFromLedger(?string $asOfDate = null): array
@@ -69,7 +100,7 @@ class NpbService
             ['code' => '101.103', 'label' => 'Rekening PT (Bank BRI GIRO PT)'],
             ['code' => '101.102', 'label' => 'Rekening PT (Bank BRI TABUNGAN PT)'],
             ['code' => '101.101', 'label' => 'Rekening PT (Bank BCA PT)'],
-            ['code' => '101.003', 'label' => 'Kas Besar Non-PPN (Bank BRI Yaul)'],
+            ['code' => '101.003', 'label' => 'Kas Besar NPN (Bank BRI Yaul)'],
             ['code' => '101.001', 'label' => 'Kas Kecil'],
             ['code' => null,      'label' => 'Petty Cash Cadangan'],
         ];

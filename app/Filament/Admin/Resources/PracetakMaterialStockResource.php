@@ -146,14 +146,14 @@ class PracetakMaterialStockResource extends Resource
 
                 Tables\Actions\ActionGroup::make([
                     Tables\Actions\Action::make('reclassify')
-                        ->label('Reklasifikasi (PPN → Non-PPN)')
+                        ->label('Reklasifikasi (PPN → NPN)')
                         ->icon('heroicon-o-arrows-right-left')
                         ->color('warning')
                         ->visible(fn (PracetakMaterialStock $record): bool => $record->tax_type === TaxType::PPN
                             && (float) $record->stok_sheet_utuh > 0
                             && (bool) auth()->user()?->hasAnyRole(['super_admin', 'direktur', 'finance']))
-                        ->modalHeading(fn (PracetakMaterialStock $record) => 'Reklasifikasi 1 Arah Plate (PPN → Non-PPN): ' . ($record->plate?->nama_material ?? '-'))
-                        ->modalDescription('Memindahkan saldo plate dari keranjang PPN ke Non-PPN secara tercatat. Non-PPN tidak dapat dikembalikan ke PPN.')
+                        ->modalHeading(fn (PracetakMaterialStock $record) => 'Reklasifikasi 1 Arah Plate (PPN → NPN): ' . ($record->plate?->nama_material ?? '-'))
+                        ->modalDescription('Memindahkan saldo plate dari keranjang PPN ke NPN secara tercatat. NPN tidak dapat dikembalikan ke PPN.')
                         ->modalSubmitActionLabel('Proses Reklasifikasi')
                         ->form(fn (PracetakMaterialStock $record): array => [
                             Forms\Components\Placeholder::make('plate_avail')
@@ -161,7 +161,7 @@ class PracetakMaterialStockResource extends Resource
                                 ->content(rtrim(rtrim(number_format((float) $record->stok_sheet_utuh, 4, ',', '.'), '0'), ',') . ' Sheet'),
 
                             Forms\Components\TextInput::make('qty_sheet')
-                                ->label('Qty Sheet Dipindahkan ke Non-PPN')
+                                ->label('Qty Sheet Dipindahkan ke NPN')
                                 ->numeric()
                                 ->required()
                                 ->minValue(0.01)
@@ -171,7 +171,7 @@ class PracetakMaterialStockResource extends Resource
 
                             Forms\Components\Textarea::make('reason')
                                 ->label('Alasan Reklasifikasi (Wajib)')
-                                ->placeholder('Contoh: Kebutuhan darurat plate SPK Non-PPN disetujui Finance')
+                                ->placeholder('Contoh: Kebutuhan darurat plate SPK NPN disetujui Finance')
                                 ->required()
                                 ->minLength(5)
                                 ->rows(3),
@@ -189,7 +189,7 @@ class PracetakMaterialStockResource extends Resource
 
                                 Notification::make()
                                     ->title('Reklasifikasi Plate Berhasil')
-                                    ->body("{$data['qty_sheet']} Sheet dipindahkan dari PPN ke Non-PPN.")
+                                    ->body("{$data['qty_sheet']} Sheet dipindahkan dari PPN ke NPN.")
                                     ->success()
                                     ->send();
                             } catch (\Throwable $e) {
@@ -210,7 +210,7 @@ class PracetakMaterialStockResource extends Resource
                             && (float) $record->stok_sheet_utuh > 0
                             && (bool) auth()->user()?->hasAnyRole(['super_admin', 'direktur', 'finance', 'warehouse']))
                         ->modalHeading(fn (PracetakMaterialStock $record) => 'Pecah Saldo Awal Plate: ' . ($record->plate?->nama_material ?? '-'))
-                        ->modalDescription('Membagi saldo awal plate eksisting dari PPN ke Non-PPN tanpa mengubah total fisik sheet.')
+                        ->modalDescription('Membagi saldo awal plate eksisting dari PPN ke NPN tanpa mengubah total fisik sheet.')
                         ->modalSubmitActionLabel('Pecah Saldo')
                         ->form(fn (PracetakMaterialStock $record): array => [
                             Forms\Components\Placeholder::make('plate_split_avail')
@@ -218,7 +218,7 @@ class PracetakMaterialStockResource extends Resource
                                 ->content(rtrim(rtrim(number_format((float) $record->stok_sheet_utuh, 4, ',', '.'), '0'), ',') . ' Sheet'),
 
                             Forms\Components\TextInput::make('qty_sheet')
-                                ->label('Qty Sheet Dialokasikan ke Non-PPN')
+                                ->label('Qty Sheet Dialokasikan ke NPN')
                                 ->numeric()
                                 ->required()
                                 ->minValue(0.01)
@@ -228,7 +228,7 @@ class PracetakMaterialStockResource extends Resource
 
                             Forms\Components\Textarea::make('reason')
                                 ->label('Catatan Pecah Saldo Awal')
-                                ->default('Pecah saldo awal plate PPN / Non-PPN')
+                                ->default('Pecah saldo awal plate PPN / NPN')
                                 ->required()
                                 ->rows(2),
                         ])
@@ -239,13 +239,13 @@ class PracetakMaterialStockResource extends Resource
                                     fromTaxType: TaxType::PPN,
                                     toTaxType: TaxType::NON_PPN,
                                     qtySheet: (float) $data['qty_sheet'],
-                                    reason: (string) ($data['reason'] ?: 'Pecah saldo awal plate PPN / Non-PPN'),
+                                    reason: (string) ($data['reason'] ?: 'Pecah saldo awal plate PPN / NPN'),
                                     isOpeningSplit: true
                                 );
 
                                 Notification::make()
                                     ->title('Saldo Awal Plate Berhasil Dipecah')
-                                    ->body("{$data['qty_sheet']} Sheet dipindahkan ke keranjang Non-PPN.")
+                                    ->body("{$data['qty_sheet']} Sheet dipindahkan ke keranjang NPN.")
                                     ->success()
                                     ->send();
                             } catch (\Throwable $e) {

@@ -390,7 +390,7 @@ class StockService
         }
 
         if ($fromTax === TaxType::NON_PPN && $toTax === TaxType::PPN) {
-            throw new InvalidArgumentException('Reklasifikasi dari Non-PPN ke PPN dilarang oleh sistem karena material Non-PPN tidak memiliki Faktur Pajak Masukan.');
+            throw new InvalidArgumentException('Reklasifikasi dari NPN ke PPN dilarang oleh sistem karena material NPN tidak memiliki Faktur Pajak Masukan.');
         }
 
         $reason = trim($reason);
@@ -432,8 +432,8 @@ class StockService
             $target->update(['on_hand' => $tgtAfter]);
 
             $prefix = $referenceType === 'OPENING_BALANCE_SPLIT'
-                ? 'Pecah Saldo Awal (PPN -> Non-PPN)'
-                : 'Reklasifikasi 1 Arah (PPN -> Non-PPN)';
+                ? 'Pecah Saldo Awal (PPN -> NPN)'
+                : 'Reklasifikasi 1 Arah (PPN -> NPN)';
 
             RecordMaterialMovement::record(
                 itemId: $itemId,
@@ -475,7 +475,7 @@ class StockService
     public function splitOpeningBalance(
         int $itemId,
         float $qtyToNonPpn,
-        string $reason = 'Pecah saldo awal migrasi PPN / Non-PPN'
+        string $reason = 'Pecah saldo awal migrasi PPN / NPN'
     ): array {
         return $this->reclassifyStock(
             itemId: $itemId,

@@ -201,7 +201,7 @@ public static function form(Form $form): Form
                                                 $tax = $so->resolved_tax_type;
                                                 $label = TaxType::label($tax);
                                                 $note = $tax === TaxType::NON_PPN
-                                                    ? 'Hanya boleh menggunakan material stok Non-PPN'
+                                                    ? 'Hanya boleh menggunakan material stok NPN'
                                                     : 'Hanya boleh menggunakan material stok PPN';
 
                                                 return "{$label} — {$note}";

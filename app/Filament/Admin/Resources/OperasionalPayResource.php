@@ -438,7 +438,7 @@ class OperasionalPayResource extends Resource
                                         }
                                     })
                                     ->createOptionAction(fn (FormAction $action) => $action
-                                        ->modalHeading('Tambah Vendor Jasa Baru')
+                                        ->modalHeading('Tambah Vendor Barang & Jasa Baru')
                                         ->modalSubmitActionLabel('Simpan Vendor')
                                         ->modalWidth('lg'))
                                     ->createOptionForm(MasterSupplierResource::quickCreateOptionForm(MasterSupplier::KATEGORI_JASA))
@@ -637,7 +637,7 @@ class OperasionalPayResource extends Resource
                     ->options(fn () => static::cashBankCoaOptions()),
 
                 Tables\Filters\SelectFilter::make('supplier_id')
-                    ->label('Vendor Jasa')
+                    ->label('Vendor Barang & Jasa')
                     ->options(fn () => AppCache::financeVendorOptions())
                     ->searchable(),
 

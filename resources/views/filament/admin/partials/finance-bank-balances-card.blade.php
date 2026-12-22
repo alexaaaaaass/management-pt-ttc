@@ -192,7 +192,7 @@
             </div>
             <div class="cbw-chips">
                 <span class="cbw-chip cbw-chip-blue">Rekening PT (PPN): {{ $fmtCb($bankSummary['total_ppn_bank']) }}</span>
-                <span class="cbw-chip cbw-chip-amber">Non-PPN: {{ $fmtCb($bankSummary['total_non_ppn_bank']) }}</span>
+                <span class="cbw-chip cbw-chip-amber">NPN: {{ $fmtCb($bankSummary['total_non_ppn_bank']) }}</span>
                 <span class="cbw-chip cbw-chip-emerald">Kas Kecil: {{ $fmtCb($bankSummary['total_petty_cash']) }}</span>
             </div>
         </div>
@@ -215,7 +215,7 @@
                     @foreach($bankSummary['accounts'] as $acc)
                         @php
                             $catClass = match ($acc['kategori']) {
-                                'Bank Non-PPN' => 'cbw-chip-amber',
+                                'Bank NPN'  => 'cbw-chip-amber',
                                 'Kas Kecil'    => 'cbw-chip-emerald',
                                 default        => 'cbw-chip-blue',
                             };

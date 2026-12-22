@@ -5,12 +5,12 @@
     <title>Commission Request - {{ $comm_no ?? $commission_no ?? '-' }}</title>
     <style>
         @page {
-            margin: 28px 36px 28px 36px;
+            margin: 22px 28px 22px 28px;
         }
 
         body {
             font-family: Arial, Helvetica, sans-serif;
-            font-size: 10.5pt;
+            font-size: 9px;
             color: #000000;
             line-height: 1.35;
         }
@@ -19,7 +19,7 @@
         .header-table {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 18px;
+            margin-bottom: 14px;
         }
 
         .header-table td {
@@ -28,14 +28,14 @@
         }
 
         .company-name {
-            font-size: 11pt;
+            font-size: 11px;
             font-weight: bold;
             color: #000000;
             margin-bottom: 2px;
         }
 
         .company-address {
-            font-size: 9.5pt;
+            font-size: 8.5px;
             color: #111111;
             line-height: 1.4;
         }
@@ -45,7 +45,7 @@
             width: 100%;
             border-collapse: collapse;
             margin-bottom: 6px;
-            font-size: 10.5pt;
+            font-size: 9px;
         }
 
         .meta-table td {
@@ -80,20 +80,20 @@
             width: 100%;
             border: 1.5px solid #000000;
             text-align: center;
-            font-size: 14pt;
+            font-size: 12px;
             font-weight: bold;
-            letter-spacing: 0.3px;
-            padding: 6px 0;
-            margin-bottom: 22px;
+            letter-spacing: 0.4px;
+            padding: 5px 0;
+            margin-bottom: 16px;
         }
 
         /* CALCULATION TABLE (Courier New matching Excel DOC_Comm) */
         .calc-wrapper {
             width: 66%;
-            margin: 0 auto 24px auto;
+            margin: 0 auto 20px auto;
             border-collapse: collapse;
             font-family: "Courier New", Courier, monospace;
-            font-size: 11pt;
+            font-size: 9.5px;
         }
 
         .calc-wrapper td {
@@ -118,15 +118,15 @@
         .sig-top-line {
             width: 100%;
             border-top: 1.5px solid #000000;
-            margin-top: 18px;
+            margin-top: 14px;
         }
 
         .sig-table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 10.5pt;
+            font-size: 9px;
             margin-top: 3px;
-            margin-bottom: 58px;
+            margin-bottom: 50px;
         }
 
         .sig-table td {
@@ -148,11 +148,11 @@
     <!-- TOP HEADER -->
     <table class="header-table">
         <tr>
-            <td style="width: 78px; vertical-align: middle; padding-right: 12px;">
+            <td style="width: 64px; vertical-align: middle; padding-right: 10px;">
                 @if(!empty($logoBase64))
-                    <img src="{{ $logoBase64 }}" style="max-height: 64px; width: auto;" alt="TTC Logo">
+                    <img src="{{ $logoBase64 }}" style="max-height: 48px; width: auto;" alt="TTC Logo">
                 @elseif(file_exists(public_path('images/logo.png')))
-                    <img src="{{ public_path('images/logo.png') }}" style="max-height: 64px; width: auto;" alt="TTC Logo">
+                    <img src="{{ public_path('images/logo.png') }}" style="max-height: 48px; width: auto;" alt="TTC Logo">
                 @endif
             </td>
             <td style="vertical-align: middle;">

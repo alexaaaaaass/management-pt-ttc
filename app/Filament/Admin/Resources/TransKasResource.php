@@ -222,7 +222,7 @@ class TransKasResource extends Resource
                             ),
 
                         Select::make('supplier_id')
-                            ->label('Vendor Jasa / Supplier (Opsional)')
+                            ->label('Vendor Barang & Jasa / Supplier (Opsional)')
                             ->options(function (?TransKas $record): array {
                                 $opts = AppCache::financeVendorOptions();
                                 if ($record?->supplier_id && ! array_key_exists($record->supplier_id, $opts)) {
@@ -237,7 +237,7 @@ class TransKasResource extends Resource
                             ->searchable()
                             ->preload()
                             ->live()
-                            ->placeholder('Pilih Vendor Jasa / Supplier (opsional)...')
+                            ->placeholder('Pilih Vendor Barang & Jasa / Supplier (opsional)...')
                             ->helperText('Opsional — default COA beban otomatis terisi jika vendor memiliki pengaturan COA.')
                             ->visible(fn (Get $get) => $get('tipe_transaksi') === 'KAS_KELUAR')
                             ->afterStateUpdated(function ($state, Get $get, Set $set): void {
@@ -250,7 +250,7 @@ class TransKasResource extends Resource
                                 }
                             })
                             ->createOptionAction(fn (FormAction $action) => $action
-                                ->modalHeading('Tambah Vendor Jasa / Supplier Baru')
+                                ->modalHeading('Tambah Vendor Barang & Jasa / Supplier Baru')
                                 ->modalSubmitActionLabel('Simpan Vendor')
                                 ->modalWidth('lg'))
                             ->createOptionForm(MasterSupplierResource::quickCreateOptionForm(MasterSupplier::KATEGORI_JASA))

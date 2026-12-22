@@ -100,7 +100,7 @@ class DivisionWorkflowService
                     ],
                 ],
                 'rules'       => [
-                    'Pastikan customer baru dilengkapi informasi pajak (PPN / Non-PPN) sebelum SO dibuat.',
+                    'Pastikan customer baru dilengkapi informasi pajak (PPN / NPN) sebelum SO dibuat.',
                     'Perubahan spesifikasi setelah SO diterbitkan harus segera dikoordinasikan ke PPIC agar Master SPK tidak salah cetak.',
                 ],
             ],
@@ -135,7 +135,7 @@ class DivisionWorkflowService
                         'title'  => 'Terbitkan Purchase Order (PO)',
                         'menu'   => 'Purchase → Purchase Order',
                         'slug'   => 'purchase-orders',
-                        'detail' => 'Buat PO ke supplier yang dipilih lengkap dengan harga beli, PPN/Non-PPN, syarat bayar, dan cetak/download PDF PO untuk dikirim ke vendor.',
+                        'detail' => 'Buat PO ke supplier yang dipilih lengkap dengan harga beli, PPN/NPN, syarat bayar, dan cetak/download PDF PO untuk dikirim ke vendor.',
                         'output' => 'PO resmi untuk supplier & referensi Warehouse.',
                     ],
                     [

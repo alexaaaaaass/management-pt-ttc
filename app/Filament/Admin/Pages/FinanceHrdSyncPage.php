@@ -35,7 +35,7 @@ class FinanceHrdSyncPage extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Rekonsiliasi payroll, borongan, NPB, BPJS, kasbon karyawan, dan alokasi COA Cost Center secara real-time';
+        return 'Rekonsiliasi payroll, NPB, BPJS, dan kasbon karyawan.';
     }
 
     public static function getNavigationBadge(): ?string

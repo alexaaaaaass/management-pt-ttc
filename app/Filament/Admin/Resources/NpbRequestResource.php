@@ -237,7 +237,43 @@ class NpbRequestResource extends Resource
                                                         ->options($cashBankOptions)
                                                         ->searchable()
                                                         ->optionsLimit(40)
-                                                        ->nullable(),
+                                                        ->nullable()
+                                                        ->live()
+                                                        ->afterStateUpdated(function ($state, Set $set, Get $get): void {
+                                                            if (! $state) {
+                                                                return;
+                                                            }
+
+                                                            $info = app(NpbService::class)->getCoaBalanceAsOf(
+                                                                (int) $state,
+                                                                $get('../../tanggal_pengajuan')
+                                                            );
+
+                                                            if (! $info) {
+                                                                return;
+                                                            }
+
+                                                            $rawSaldo = (float) $info['saldo'];
+                                                            $set('saldo', MoneyHelper::format(max(0.0, $rawSaldo), 2));
+
+                                                            if (blank($get('nama_rekening'))) {
+                                                                $set('nama_rekening', $info['nama_akun']);
+                                                            }
+
+                                                            $currentNote = (string) ($get('keterangan') ?? '');
+                                                            if (
+                                                                $currentNote === ''
+                                                                || str_starts_with($currentNote, 'Auto saldo COA')
+                                                                || str_starts_with($currentNote, 'Saldo GL')
+                                                            ) {
+                                                                $set(
+                                                                    'keterangan',
+                                                                    $rawSaldo < 0
+                                                                        ? "Saldo GL {$info['kode_akun']} minus Rp " . number_format(abs($rawSaldo), 0, ',', '.')
+                                                                        : "Auto saldo COA {$info['kode_akun']}"
+                                                                );
+                                                            }
+                                                        }),
 
                                                     TextInput::make('saldo')
                                                         ->label('Saldo Saat Ini (Rp)')
@@ -710,7 +746,8 @@ class NpbRequestResource extends Resource
                     Tables\Actions\EditAction::make(),
                     Tables\Actions\DeleteAction::make()
                         ->using(fn (NpbRequest $record) => app(NpbService::class)->deleteRequestWithLedgerCleanup($record)),
-                ]),
+                ])
+                    ->dropdownWidth(\Filament\Support\Enums\MaxWidth::Small),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([

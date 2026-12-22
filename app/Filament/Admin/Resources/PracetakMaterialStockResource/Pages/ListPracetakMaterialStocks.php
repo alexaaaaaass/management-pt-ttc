@@ -22,7 +22,7 @@ class ListPracetakMaterialStocks extends ListRecords
                 ->badge(fn () => PracetakMaterialStock::where('tax_type', TaxType::PPN)->count())
                 ->badgeColor('info')
                 ->modifyQueryUsing(fn (Builder $query) => $query->where('tax_type', TaxType::PPN)),
-            'non_ppn' => Tab::make('Plate Non-PPN')
+            'non_ppn' => Tab::make('Plate NPN')
                 ->badge(fn () => PracetakMaterialStock::where('tax_type', TaxType::NON_PPN)->count())
                 ->badgeColor('warning')
                 ->modifyQueryUsing(fn (Builder $query) => $query->where('tax_type', TaxType::NON_PPN)),

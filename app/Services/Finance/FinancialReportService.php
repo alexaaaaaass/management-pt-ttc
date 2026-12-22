@@ -73,6 +73,7 @@ class FinancialReportService
 
             $namaUpper = mb_strtoupper((string) $coa->nama_akun);
             $isNonPpn = str_contains($namaUpper, 'NON-PPN') || str_contains($namaUpper, 'NON PPN')
+                || str_contains($namaUpper, 'NPN')
                 || in_array($code, ['101.002', '101.003', '101.004', '1117', '1118', '1119'], true);
             $isPetty = in_array($code, ['101.001', '1116'], true)
                 || str_contains($namaUpper, 'PETTY')
@@ -80,7 +81,7 @@ class FinancialReportService
                 || str_contains(mb_strtoupper((string) $coa->account_class), 'CASH');
 
             if ($isNonPpn) {
-                $kategori = 'Bank Non-PPN';
+                $kategori = 'Bank NPN';
                 $totalNonPpnBank += $saldo;
             } elseif ($isPetty) {
                 $kategori = 'Kas Kecil';

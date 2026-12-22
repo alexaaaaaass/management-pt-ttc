@@ -11,7 +11,7 @@
 
 body {
     font-family: Arial, Helvetica, sans-serif;
-    font-size: 11px;
+    font-size: 9.5px;
     color: #111;
     line-height: 1.3;
 }
@@ -19,7 +19,7 @@ body {
 .header-table {
     width: 100%;
     border-collapse: collapse;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
 }
 
 .header-table td {
@@ -29,13 +29,13 @@ body {
 }
 
 .company-title {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: bold;
     color: #000;
 }
 
 .company-info {
-    font-size: 10px;
+    font-size: 8.5px;
     color: #222;
     line-height: 1.35;
 }
@@ -44,7 +44,7 @@ body {
     width: 100%;
     border-collapse: collapse;
     margin-bottom: 8px;
-    font-size: 11px;
+    font-size: 9.5px;
 }
 
 .meta-table td {
@@ -61,18 +61,18 @@ body {
 /* ORDER CONFIRMATION TABLE */
 .order-table-container {
     width: 100%;
-    border: 2px solid #000;
+    border: 1.5px solid #000;
     border-collapse: collapse;
     margin-bottom: 8px;
 }
 
 .order-title-bar {
     text-align: center;
-    font-size: 14px;
+    font-size: 12px;
     font-weight: bold;
-    padding: 5px;
+    padding: 4.5px;
     letter-spacing: 0.5px;
-    border-bottom: 2px solid #000;
+    border-bottom: 1.5px solid #000;
     background: #ffffff;
 }
 

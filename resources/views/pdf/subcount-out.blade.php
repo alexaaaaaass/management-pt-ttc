@@ -3,10 +3,15 @@
 <head>
 <meta charset="utf-8">
 <style>
+@page {
+    margin: 18px 24px;
+}
 body {
-    font-family: sans-serif;
-    font-size: 12.5px;
+    font-family: DejaVu Sans, Arial, Helvetica, sans-serif;
+    font-size: 8.8px;
     color: #111827;
+    line-height: 1.38;
+    margin: 0;
 }
 table {
     width: 100%;
@@ -14,26 +19,29 @@ table {
 }
 th, td {
     border: 1px solid #334155;
-    padding: 7px 8px;
+    padding: 4.5px 6px;
+    font-size: 8.5px;
     vertical-align: top;
 }
 .header-box {
-    border: 1.5px solid #1e293b;
-    padding: 14px;
-    margin-bottom: 16px;
+    border: 1px solid #334155;
+    padding: 8px 10px;
+    margin-bottom: 10px;
 }
 .no-border td {
     border: none;
-    padding: 3px 4px;
+    padding: 2.5px 4px;
+    font-size: 8.5px;
 }
 .title {
-    font-size: 19px;
+    font-size: 12px;
     font-weight: bold;
     text-align: right;
     color: #1e3a8a;
+    letter-spacing: 0.3px;
 }
 .subtitle {
-    font-size: 11px;
+    font-size: 8px;
     text-align: right;
     color: #64748b;
     margin-top: 2px;
@@ -41,7 +49,8 @@ th, td {
 .signature td {
     border: none;
     text-align: center;
-    padding: 4px 8px;
+    padding: 3px 6px;
+    font-size: 8.5px;
 }
 thead {
     display: table-header-group;
@@ -50,9 +59,10 @@ tr {
     page-break-inside: avoid;
 }
 th {
-    background: #1e3a8a;
+    background: #1f4e78;
     color: #ffffff;
-    font-size: 11.5px;
+    font-size: 8.5px;
+    font-weight: bold;
 }
 </style>
 </head>
@@ -62,15 +72,17 @@ th {
 <div class="header-box">
     <table class="no-border">
         <tr>
-            <td width="12%" align="center">
-                <img src="{{ public_path('images/logo.png') }}" width="66">
+            <td width="11%" align="center" style="vertical-align:middle;">
+                <img src="{{ public_path('images/logo.png') }}" width="46">
             </td>
-            <td width="56%">
-                <h2 style="margin:0; font-size: 16px;">PT. TEKNOGRAFI TRI CAWANASKA</h2>
-                Pergudangan Sentra Singosari, Ardimulyo, Singosari, Malang<br>
-                Email: teknografitricawanaska@gmail.com | Telp: +62895 3391 07709
+            <td width="57%" style="vertical-align:middle;">
+                <h2 style="margin:0 0 2px 0; font-size: 11.5px; color:#0f172a;">PT. TEKNOGRAFI TRI CAWANASKA</h2>
+                <span style="font-size:8px; color:#475569;">
+                    Pergudangan Sentra Singosari, Ardimulyo, Singosari, Malang<br>
+                    Email: teknografitricawanaska@gmail.com | Telp: +62895 3391 07709
+                </span>
             </td>
-            <td width="32%" style="vertical-align:top">
+            <td width="32%" style="vertical-align:middle;">
                 <div class="title">SUBCOUNT OUT</div>
                 <div class="subtitle">Surat Jalan Pengiriman Maklon / Subcount</div>
             </td>
@@ -117,7 +129,7 @@ th {
 
 <!-- DATA ITEM -->
 <div class="header-box">
-    <h3 align="center" style="margin-top: 0; margin-bottom: 12px;">DAFTAR ITEM DIKIRIM</h3>
+    <h3 align="center" style="margin-top: 0; margin-bottom: 8px; font-size: 9px; letter-spacing: 0.5px;">DAFTAR ITEM DIKIRIM</h3>
     <table>
         <thead>
             <tr>
@@ -160,13 +172,13 @@ th {
             <td width="34%">Admin Mainstore / Vendor,</td>
         </tr>
         <tr>
-            <td height="75" style="vertical-align: bottom;">
+            <td height="52" style="vertical-align: bottom;">
                 ( {{ $subcountOut->admin_produksi ?: '................................' }} )
             </td>
-            <td height="75" style="vertical-align: bottom;">
+            <td height="52" style="vertical-align: bottom;">
                 ( {{ $subcountOut->supervisor ?: '................................' }} )
             </td>
-            <td height="75" style="vertical-align: bottom;">
+            <td height="52" style="vertical-align: bottom;">
                 ( {{ $subcountOut->admin_mainstore ?: '................................' }} )
             </td>
         </tr>

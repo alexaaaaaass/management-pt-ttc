@@ -16,14 +16,14 @@ class MasterSupplier extends Model
 
     public const KATEGORI_OPTIONS = [
         self::KATEGORI_MATERIAL => 'Supplier Material',
-        self::KATEGORI_JASA     => 'Vendor Jasa & Operasional',
+        self::KATEGORI_JASA     => 'Vendor Barang & Jasa',
         self::KATEGORI_SUBCOUNT => 'Vendor Subcount / Makloon',
         self::KATEGORI_HYBRID   => 'Material & Jasa (Hybrid)',
     ];
 
     public const KATEGORI_SHORT_LABELS = [
         self::KATEGORI_MATERIAL => 'Material',
-        self::KATEGORI_JASA     => 'Vendor Jasa',
+        self::KATEGORI_JASA     => 'Vendor Barang & Jasa',
         self::KATEGORI_SUBCOUNT => 'Subcount',
         self::KATEGORI_HYBRID   => 'Hybrid',
     ];

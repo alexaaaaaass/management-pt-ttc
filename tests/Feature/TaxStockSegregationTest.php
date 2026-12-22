@@ -406,7 +406,7 @@ class TaxStockSegregationTest extends TestCase
         } catch (\Throwable $e) {
             $blocked = true;
             $this->assertStringContainsString('PPN', $e->getMessage());
-            $this->assertStringContainsString('Non-PPN', $e->getMessage());
+            $this->assertStringContainsString('NPN', $e->getMessage());
         }
         $this->assertTrue($blocked, 'IMR SPK PPN harus terblokir keras saat stok PPN kosong meski stok Non-PPN tersedia.');
         $this->assertEquals(500.0, $stockService->getAvailableStock($this->rawMaterial->id, TaxType::NON_PPN));
@@ -916,6 +916,14 @@ class TaxStockSegregationTest extends TestCase
         $this->actingAs($this->admin);
         Livewire::test(ListFinishGoodStocks::class)->assertSuccessful();
         Livewire::test(ListPracetakMaterialStocks::class)->assertSuccessful();
+
+        // Verifikasi istilah disamarkan menjadi 'NPN' di seluruh helper TaxType (tanpa mengubah kode DB 'NON_PPN')
+        $this->assertSame('NPN', TaxType::label(TaxType::NON_PPN));
+        $this->assertSame('PPN', TaxType::label(TaxType::PPN));
+        $this->assertSame(TaxType::NON_PPN, TaxType::normalize('NPN'));
+        $this->assertSame('NPN', TaxType::shortOptions()[TaxType::NON_PPN]);
+        $this->assertStringContainsString('NPN', TaxType::options()[TaxType::NON_PPN]);
+        $this->assertStringNotContainsString('Non-PPN', TaxType::options()[TaxType::NON_PPN]);
     }
 
     protected function expectExceptionOnce(string $exceptionClass, callable $callback): void

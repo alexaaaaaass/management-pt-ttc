@@ -17,7 +17,7 @@ class PoBilling extends Model
     public const SOURCE_OPTIONS = [
         self::SOURCE_PO_LPB      => 'Penerimaan Barang (PO / LPB)',
         self::SOURCE_SUBCOUNT_IN => 'Penerimaan Subcount (Subcount In)',
-        self::SOURCE_VENDOR_JASA => 'Tagihan Vendor Jasa (Non-PO)',
+        self::SOURCE_VENDOR_JASA => 'Tagihan Vendor Barang & Jasa (Non-PO)',
     ];
 
     protected $fillable = [
@@ -167,7 +167,7 @@ class PoBilling extends Model
     public function getSourceLabelAttribute(): string
     {
         if ($this->isVendorJasa()) {
-            return 'Vendor Jasa';
+            return 'Vendor Barang & Jasa';
         }
 
         return $this->isSubcount() ? 'Subcount' : 'PO / LPB';

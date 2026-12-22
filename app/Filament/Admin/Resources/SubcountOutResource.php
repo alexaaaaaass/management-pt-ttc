@@ -75,7 +75,7 @@ class SubcountOutResource extends Resource
                             ->required(),
 
                         Forms\Components\Select::make('tax_type')
-                            ->label('Status Pajak (PPN / Non-PPN)')
+                            ->label('Status Pajak (PPN / NPN)')
                             ->options(TaxType::options())
                             ->default(TaxType::PPN)
                             ->native(false)

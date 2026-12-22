@@ -55,7 +55,7 @@ class PracetakPenerimaanResource extends Resource
                         ->disabled(fn (?PracetakPenerimaan $record) => $record && $record->isPosted()),
 
                     Forms\Components\Select::make('tax_type')
-                        ->label('Jalur Pajak (PPN / Non-PPN)')
+                        ->label('Jalur Pajak (PPN / NPN)')
                         ->options(\App\Support\TaxType::options())
                         ->default(\App\Support\TaxType::PPN)
                         ->required()

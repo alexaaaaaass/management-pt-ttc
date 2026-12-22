@@ -63,7 +63,16 @@ class UniversalSupplierVendorTest extends TestCase
         $this->assertSame('Finance', MasterSupplierResource::getNavigationGroup());
         $this->assertTrue(MasterSupplierResource::canViewAny());
         $this->assertTrue(MasterSupplierResource::canCreate());
-        Livewire::test(ListMasterSuppliers::class)->assertOk();
+        Livewire::test(ListMasterSuppliers::class)
+            ->assertOk()
+            ->set('activeTab', 'material')->assertOk()
+            ->set('activeTab', 'jasa')->assertOk()
+            ->set('activeTab', 'subcount')->assertOk()
+            ->set('activeTab', 'hybrid')->assertOk()
+            ->set('activeTab', 'all')->assertOk()
+            ->filterTable('kategori_vendor', MasterSupplier::KATEGORI_JASA)->assertOk()
+            ->filterTable('is_active', true)->assertOk()
+            ->filterTable('is_pkp', true)->assertOk();
 
         // Purchasing: can access + create, nav group stays 'Purchase'
         $this->actingAs($purchasing);
@@ -250,7 +259,7 @@ class UniversalSupplierVendorTest extends TestCase
         ]);
 
         $this->assertTrue($billing->isVendorJasa());
-        $this->assertSame('Vendor Jasa', $billing->source_label);
+        $this->assertSame('Vendor Barang & Jasa', $billing->source_label);
         $this->assertEquals(10000000.0, (float) $billing->total_barang);
         $this->assertEquals(1100000.0, (float) $billing->ppn);
         $this->assertEquals(200000.0, (float) $billing->pph23);

@@ -2,296 +2,280 @@
 @php
     $s = $this->summary;
     $fmt = fn ($v) => 'Rp ' . number_format((float) $v, 0, ',', '.');
+    $loanCount = count($s['active_loans'] ?? []);
+    $hasCostCenters = ! empty($s['cost_centers']) || (float) ($s['total_bpjs_perusahaan'] ?? 0) > 0;
+    $vg = ($s['npb']['budget_gaji'] ?? 0) - $s['total_thp'];
+    $vb = ($s['npb']['budget_bpjs'] ?? 0) - $s['total_bpjs_setor'];
+    $vbor = ($s['npb']['budget_borongan'] ?? 0) - $s['total_borongan'];
 @endphp
 
 <style>
-    .fhs-page {
-        --fhs-surface: #ffffff;
-        --fhs-surface-subtle: #f8fafc;
+    .fhs-wrap {
+        --fhs-bg: #ffffff;
+        --fhs-bg-subtle: #fafafa;
         --fhs-border: #e5e7eb;
-        --fhs-border-subtle: #f1f5f9;
-        --fhs-text: #0f172a;
-        --fhs-text-secondary: #475569;
-        --fhs-text-muted: #64748b;
-        --fhs-hover: #f8fafc;
-        --fhs-chip-bg: #f8fafc;
-        --fhs-chip-border: #e2e8f0;
-        --fhs-blue: #2563eb;
-        --fhs-emerald: #059669;
-        --fhs-amber: #d97706;
-        --fhs-rose: #e11d48;
-        --fhs-violet: #7c3aed;
-        --fhs-b-green-bg: #ecfdf5;
-        --fhs-b-green-fg: #047857;
-        --fhs-b-blue-bg: #eff6ff;
-        --fhs-b-blue-fg: #1d4ed8;
-        --fhs-b-amber-bg: #fffbeb;
-        --fhs-b-amber-fg: #b45309;
-        --fhs-b-red-bg: #fef2f2;
-        --fhs-b-red-fg: #b91c1c;
-        --fhs-b-gray-bg: #f1f5f9;
-        --fhs-b-gray-fg: #475569;
+        --fhs-border-soft: #f1f5f9;
+        --fhs-text: #111827;
+        --fhs-text-2: #4b5563;
+        --fhs-muted: #6b7280;
+        --fhs-hover: #f9fafb;
+        --fhs-accent: #2563eb;
+        --fhs-ok: #059669;
+        --fhs-warn: #d97706;
+        --fhs-err: #dc2626;
+        --fhs-pill-ok-bg: #ecfdf5;
+        --fhs-pill-ok-fg: #047857;
+        --fhs-pill-warn-bg: #fffbeb;
+        --fhs-pill-warn-fg: #b45309;
+        --fhs-pill-blue-bg: #eff6ff;
+        --fhs-pill-blue-fg: #1d4ed8;
+        --fhs-pill-gray-bg: #f3f4f6;
+        --fhs-pill-gray-fg: #4b5563;
 
         display: flex;
         flex-direction: column;
-        gap: 20px;
+        gap: 18px;
         color: var(--fhs-text);
     }
 
-    .dark .fhs-page {
-        --fhs-surface: #18181b;
-        --fhs-surface-subtle: rgba(255, 255, 255, 0.03);
-        --fhs-border: rgba(255, 255, 255, 0.09);
-        --fhs-border-subtle: rgba(255, 255, 255, 0.06);
-        --fhs-text: #f8fafc;
-        --fhs-text-secondary: #cbd5e1;
-        --fhs-text-muted: #94a3b8;
-        --fhs-hover: rgba(255, 255, 255, 0.03);
-        --fhs-chip-bg: rgba(255, 255, 255, 0.04);
-        --fhs-chip-border: rgba(255, 255, 255, 0.08);
-        --fhs-blue: #60a5fa;
-        --fhs-emerald: #34d399;
-        --fhs-amber: #fbbf24;
-        --fhs-rose: #fb7185;
-        --fhs-violet: #a78bfa;
-        --fhs-b-green-bg: rgba(16, 185, 129, 0.14);
-        --fhs-b-green-fg: #6ee7b7;
-        --fhs-b-blue-bg: rgba(59, 130, 246, 0.14);
-        --fhs-b-blue-fg: #93c5fd;
-        --fhs-b-amber-bg: rgba(245, 158, 11, 0.14);
-        --fhs-b-amber-fg: #fcd34d;
-        --fhs-b-red-bg: rgba(244, 63, 94, 0.14);
-        --fhs-b-red-fg: #fda4af;
-        --fhs-b-gray-bg: rgba(255, 255, 255, 0.07);
-        --fhs-b-gray-fg: #cbd5e1;
+    .dark .fhs-wrap {
+        --fhs-bg: #18181b;
+        --fhs-bg-subtle: rgba(255, 255, 255, 0.02);
+        --fhs-border: rgba(255, 255, 255, 0.08);
+        --fhs-border-soft: rgba(255, 255, 255, 0.05);
+        --fhs-text: #f4f4f5;
+        --fhs-text-2: #a1a1aa;
+        --fhs-muted: #71717a;
+        --fhs-hover: rgba(255, 255, 255, 0.025);
+        --fhs-accent: #60a5fa;
+        --fhs-ok: #34d399;
+        --fhs-warn: #fbbf24;
+        --fhs-err: #f87171;
+        --fhs-pill-ok-bg: rgba(16, 185, 129, 0.12);
+        --fhs-pill-ok-fg: #6ee7b7;
+        --fhs-pill-warn-bg: rgba(245, 158, 11, 0.12);
+        --fhs-pill-warn-fg: #fcd34d;
+        --fhs-pill-blue-bg: rgba(59, 130, 246, 0.12);
+        --fhs-pill-blue-fg: #93c5fd;
+        --fhs-pill-gray-bg: rgba(255, 255, 255, 0.06);
+        --fhs-pill-gray-fg: #a1a1aa;
     }
 
-    /* Top Control Bar */
-    .fhs-bar {
-        background: var(--fhs-surface);
-        border: 1px solid var(--fhs-border);
-        border-radius: 12px;
-        padding: 12px 16px;
+    /* Flat minimalist toolbar */
+    .fhs-toolbar {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid var(--fhs-border);
     }
 
-    .fhs-bar-left {
+    .fhs-toolbar-left {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 10px;
     }
 
-    .fhs-bar-label {
-        font-size: 12px;
-        font-weight: 500;
-        color: var(--fhs-text-muted);
-    }
-
     .fhs-select {
         appearance: none !important;
         -webkit-appearance: none !important;
-        -moz-appearance: none !important;
-        background-color: var(--fhs-surface-subtle) !important;
-        background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%2394a3b8' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.75' d='M6 8l4 4 4-4'/%3e%3c/svg%3e") !important;
-        background-position: right 0.6rem center !important;
+        background-color: var(--fhs-bg) !important;
+        background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%2371717a' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e") !important;
+        background-position: right 0.55rem center !important;
         background-repeat: no-repeat !important;
-        background-size: 1.05em 1.05em !important;
+        background-size: 1rem 1rem !important;
         border: 1px solid var(--fhs-border);
         color: var(--fhs-text);
         border-radius: 8px;
-        padding: 6px 32px 6px 11px !important;
-        font-size: 12.5px;
+        padding: 6px 30px 6px 11px !important;
+        font-size: 13px;
         font-weight: 500;
-        line-height: 1.3;
-        min-width: 190px;
+        line-height: 1.35;
+        min-width: 195px;
         cursor: pointer;
         transition: border-color 0.15s ease;
     }
 
     .fhs-select:hover,
     .fhs-select:focus {
-        border-color: var(--fhs-blue);
+        border-color: var(--fhs-accent);
         outline: none;
     }
 
-    .fhs-period-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 5px 10px;
-        border-radius: 8px;
-        background: var(--fhs-chip-bg);
-        border: 1px solid var(--fhs-chip-border);
-        font-size: 12px;
-        color: var(--fhs-text-secondary);
+    .fhs-meta {
+        font-size: 12.5px;
+        color: var(--fhs-muted);
         font-variant-numeric: tabular-nums;
     }
 
-    .fhs-nav {
+    .fhs-links {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 4px;
+        gap: 2px;
     }
 
-    .fhs-nav-link {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        padding: 6px 10px;
-        border-radius: 8px;
-        font-size: 12px;
-        font-weight: 500;
-        color: var(--fhs-text-secondary);
+    .fhs-link {
+        padding: 5px 9px;
+        border-radius: 6px;
+        font-size: 12.5px;
+        font-weight: 400;
+        color: var(--fhs-text-2);
         text-decoration: none;
-        transition: background-color 0.15s ease, color 0.15s ease;
+        transition: color 0.15s ease, background-color 0.15s ease;
     }
 
-    .fhs-nav-link:hover {
-        background: var(--fhs-hover);
+    .fhs-link:hover {
         color: var(--fhs-text);
+        background: var(--fhs-hover);
     }
 
-    .fhs-nav-link.is-accent {
-        color: var(--fhs-blue);
+    .fhs-link-accent {
+        color: var(--fhs-accent);
+        font-weight: 500;
     }
 
-    /* 4 Executive KPI Cards */
-    .fhs-kpi-grid {
+    /* 4 Clean KPI Cards */
+    .fhs-kpis {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 16px;
+        gap: 14px;
     }
 
-    @media (max-width: 1180px) {
-        .fhs-kpi-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
+    @media (max-width: 1100px) {
+        .fhs-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
     @media (max-width: 640px) {
-        .fhs-kpi-grid {
-            grid-template-columns: 1fr;
-        }
+        .fhs-kpis { grid-template-columns: 1fr; }
     }
 
     .fhs-kpi {
-        background: var(--fhs-surface);
+        background: var(--fhs-bg);
         border: 1px solid var(--fhs-border);
-        border-radius: 12px;
-        padding: 18px 20px;
+        border-radius: 10px;
+        padding: 16px 18px;
         display: flex;
         flex-direction: column;
-        justify-content: space-between;
-        transition: border-color 0.18s ease, box-shadow 0.18s ease;
-    }
-
-    .fhs-kpi:hover {
-        border-color: rgba(148, 163, 184, 0.35);
-        box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.06);
-    }
-
-    .fhs-kpi-head {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-
-    .fhs-dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 999px;
-        flex-shrink: 0;
+        gap: 6px;
     }
 
     .fhs-kpi-label {
         font-size: 12px;
         font-weight: 500;
-        color: var(--fhs-text-muted);
+        color: var(--fhs-muted);
     }
 
-    .fhs-kpi-val {
-        margin-top: 10px;
-        font-size: 22px;
-        font-weight: 700;
-        letter-spacing: -0.025em;
-        line-height: 1.2;
-        font-variant-numeric: tabular-nums;
+    .fhs-kpi-value {
+        font-size: 21px;
+        font-weight: 500;
+        letter-spacing: -0.02em;
+        line-height: 1.25;
         color: var(--fhs-text);
-        white-space: nowrap;
-    }
-
-    .fhs-kpi-rows {
-        margin-top: 12px;
-        padding-top: 10px;
-        border-top: 1px solid var(--fhs-border-subtle);
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
-        font-size: 12px;
-        color: var(--fhs-text-muted);
         font-variant-numeric: tabular-nums;
     }
 
-    .fhs-kpi-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px;
+    .fhs-kpi-sub {
+        margin-top: 2px;
+        font-size: 11.5px;
+        color: var(--fhs-muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
-    .fhs-kpi-row strong {
-        color: var(--fhs-text-secondary);
-        font-weight: 600;
-    }
-
-    /* Two-column grid & Cards */
-    .fhs-two-col {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 16px;
-    }
-
-    @media (max-width: 1024px) {
-        .fhs-two-col {
-            grid-template-columns: 1fr;
-        }
-    }
-
-    .fhs-card {
-        background: var(--fhs-surface);
+    /* Unified Workspace Card + Underline Tabs */
+    .fhs-panel {
+        background: var(--fhs-bg);
         border: 1px solid var(--fhs-border);
-        border-radius: 12px;
+        border-radius: 10px;
         overflow: hidden;
     }
 
-    .fhs-card-head {
-        padding: 15px 20px;
-        border-bottom: 1px solid var(--fhs-border-subtle);
+    .fhs-tabbar {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
+        gap: 12px;
+        padding: 0 18px;
+        border-bottom: 1px solid var(--fhs-border);
     }
 
-    .fhs-card-title {
-        font-size: 14px;
-        font-weight: 600;
+    .fhs-tabs {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin-bottom: -1px;
+        overflow-x: auto;
+    }
+
+    .fhs-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 12px 10px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--fhs-muted);
+        background: transparent;
+        border: none;
+        border-bottom: 2px solid transparent;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .fhs-tab:hover {
         color: var(--fhs-text);
     }
 
-    .fhs-card-sub {
-        margin-top: 2px;
-        font-size: 12px;
-        color: var(--fhs-text-muted);
+    .fhs-tab.is-active {
+        color: var(--fhs-text);
+        border-bottom-color: var(--fhs-accent);
     }
 
+    .fhs-count {
+        font-size: 11px;
+        font-weight: 500;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: var(--fhs-pill-gray-bg);
+        color: var(--fhs-pill-gray-fg);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .fhs-section-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 14px 18px 10px;
+    }
+
+    .fhs-section-title {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--fhs-text);
+    }
+
+    .fhs-section-note {
+        font-size: 12px;
+        color: var(--fhs-muted);
+    }
+
+    .fhs-divider {
+        border: none;
+        border-top: 1px solid var(--fhs-border-soft);
+        margin: 0;
+    }
+
+    /* Clean Tables */
     .fhs-table-wrap {
         width: 100%;
         overflow-x: auto;
@@ -300,26 +284,26 @@
     table.fhs-table {
         width: 100%;
         border-collapse: collapse;
-        font-size: 12.5px;
+        font-size: 13px;
         font-variant-numeric: tabular-nums;
     }
 
     table.fhs-table thead th {
-        background: var(--fhs-surface-subtle);
-        color: var(--fhs-text-muted);
+        background: var(--fhs-bg-subtle);
+        color: var(--fhs-muted);
         font-size: 11px;
-        font-weight: 600;
+        font-weight: 500;
         text-transform: uppercase;
         letter-spacing: 0.04em;
-        padding: 10px 16px;
-        border-bottom: 1px solid var(--fhs-border-subtle);
+        padding: 9px 18px;
+        border-bottom: 1px solid var(--fhs-border-soft);
         text-align: left;
         white-space: nowrap;
     }
 
     table.fhs-table tbody td {
-        padding: 12px 16px;
-        border-bottom: 1px solid var(--fhs-border-subtle);
+        padding: 11px 18px;
+        border-bottom: 1px solid var(--fhs-border-soft);
         vertical-align: middle;
         color: var(--fhs-text);
     }
@@ -332,392 +316,396 @@
         background: var(--fhs-hover);
     }
 
-    .fhs-right { text-align: right !important; }
-    .fhs-center { text-align: center !important; }
+    .fhs-r { text-align: right !important; }
+    .fhs-c { text-align: center !important; }
+    .fhs-num { color: var(--fhs-text); font-weight: 500; }
+    .fhs-num-muted { color: var(--fhs-muted); }
+    .fhs-num-ok { color: var(--fhs-ok); font-weight: 500; }
+    .fhs-num-err { color: var(--fhs-err); font-weight: 500; }
+    .fhs-sub { margin-top: 2px; font-size: 11.5px; color: var(--fhs-muted); }
 
-    .fhs-sub {
-        margin-top: 2px;
-        font-size: 11px;
-        color: var(--fhs-text-muted);
-    }
-
-    .fhs-badge {
+    .fhs-pill {
         display: inline-flex;
         align-items: center;
-        padding: 2px 9px;
+        padding: 2px 8px;
         border-radius: 999px;
         font-size: 11px;
-        font-weight: 600;
-        white-space: nowrap;
+        font-weight: 500;
         text-decoration: none;
+        white-space: nowrap;
     }
 
-    .fhs-b-green { background: var(--fhs-b-green-bg); color: var(--fhs-b-green-fg); }
-    .fhs-b-blue { background: var(--fhs-b-blue-bg); color: var(--fhs-b-blue-fg); }
-    .fhs-b-amber { background: var(--fhs-b-amber-bg); color: var(--fhs-b-amber-fg); }
-    .fhs-b-red { background: var(--fhs-b-red-bg); color: var(--fhs-b-red-fg); }
-    .fhs-b-gray { background: var(--fhs-b-gray-bg); color: var(--fhs-b-gray-fg); }
-
-    .fhs-t-green { color: var(--fhs-emerald); font-weight: 600; }
-    .fhs-t-amber { color: var(--fhs-amber); font-weight: 600; }
-    .fhs-t-rose { color: var(--fhs-rose); font-weight: 600; }
-    .fhs-t-blue { color: var(--fhs-blue); font-weight: 600; }
-    .fhs-t-violet { color: var(--fhs-violet); font-weight: 600; }
-    .fhs-t-muted { color: var(--fhs-text-muted); }
+    .fhs-pill-ok { background: var(--fhs-pill-ok-bg); color: var(--fhs-pill-ok-fg); }
+    .fhs-pill-warn { background: var(--fhs-pill-warn-bg); color: var(--fhs-pill-warn-fg); }
+    .fhs-pill-blue { background: var(--fhs-pill-blue-bg); color: var(--fhs-pill-blue-fg); }
+    .fhs-pill-gray { background: var(--fhs-pill-gray-bg); color: var(--fhs-pill-gray-fg); }
 
     .fhs-empty {
         padding: 28px 18px;
         text-align: center;
-        font-size: 12.5px;
-        color: var(--fhs-text-muted);
+        font-size: 13px;
+        color: var(--fhs-muted);
     }
 
-    .fhs-table-wrap {
-        max-width: 100%;
-        -webkit-overflow-scrolling: touch;
+    /* Optional collapsible audit detail */
+    .fhs-details {
+        border-top: 1px solid var(--fhs-border-soft);
+        padding: 10px 18px;
     }
 
-    @media (max-width: 1024px) {
-        .fhs-kpi-val { font-size: 19px; }
+    .fhs-details summary {
+        list-style: none;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--fhs-muted);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        user-select: none;
+    }
+
+    .fhs-details summary::-webkit-details-marker { display: none; }
+    .fhs-details summary:hover { color: var(--fhs-text); }
+
+    .fhs-detail-grid {
+        margin-top: 12px;
+        padding-bottom: 4px;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px 20px;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 900px) {
+        .fhs-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .fhs-detail-item {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        color: var(--fhs-muted);
+    }
+
+    .fhs-detail-item span:last-child {
+        color: var(--fhs-text);
+        font-weight: 500;
     }
 
     @media (max-width: 640px) {
-        .fhs-bar { padding: 10px 12px; }
-        .fhs-bar-left { width: 100%; }
-        .fhs-select { min-width: 0; width: 100%; flex: 1 1 160px; font-size: 12px; }
-        .fhs-nav { width: 100%; }
-        .fhs-kpi { padding: 14px; }
-        .fhs-kpi-val { font-size: 16.5px; white-space: normal; overflow-wrap: anywhere; }
-        .fhs-card-head { padding: 12px 14px; }
-        .fhs-card-title { font-size: 13px; }
-        table.fhs-table { font-size: 11.5px; }
+        .fhs-select { min-width: 0; width: 100%; }
+        .fhs-kpi-value { font-size: 18px; }
         table.fhs-table thead th,
-        table.fhs-table tbody td { padding: 10px 12px; }
+        table.fhs-table tbody td { padding: 9px 12px; font-size: 12px; }
     }
 </style>
 
-<div class="fhs-page">
-    {{-- Compact Period & Quick-Links Control Bar --}}
-    <div class="fhs-bar">
-        <div class="fhs-bar-left">
-            <span class="fhs-bar-label">Periode</span>
-            <select wire:model.live="selectedPeriode" class="fhs-select">
+<div class="fhs-wrap" x-data="{ tab: 'rekon' }">
+    {{-- Slim Period & Navigation Bar --}}
+    <div class="fhs-toolbar">
+        <div class="fhs-toolbar-left">
+            <select wire:model.live="selectedPeriode" class="fhs-select" aria-label="Pilih Periode">
                 @foreach($this->availablePeriods as $val => $label)
                     <option value="{{ $val }}">{{ $label }}</option>
                 @endforeach
             </select>
-            <span class="fhs-period-pill">
-                {{ $s['slip_count'] }} karyawan · {{ $s['borongan_count'] }} batch borongan
+            <span class="fhs-meta">
+                {{ $s['slip_count'] }} karyawan · {{ $s['borongan_count'] }} borongan
             </span>
         </div>
 
-        <nav class="fhs-nav" aria-label="Navigasi Finance & HRD">
-            <a href="{{ url('/admin/gajis') }}" class="fhs-nav-link">Penggajian</a>
-            <a href="{{ url('/admin/payroll-borongans') }}" class="fhs-nav-link">Borongan</a>
-            <a href="{{ url('/admin/peng-pinjamen') }}" class="fhs-nav-link">Kasbon</a>
-            <a href="{{ url('/admin/npb-requests') }}" class="fhs-nav-link">NPB</a>
-            <a href="{{ url('/admin/npb-settlements') }}" class="fhs-nav-link">LPJ NPB</a>
-            <a href="{{ url('/admin/hr-payroll-setting-page?tab=-integrasi-coa-tab') }}" class="fhs-nav-link is-accent">Mapping COA &rarr;</a>
+        <nav class="fhs-links" aria-label="Tautan Modul">
+            <a href="{{ url('/admin/gajis') }}" class="fhs-link">Penggajian</a>
+            <a href="{{ url('/admin/payroll-borongans') }}" class="fhs-link">Borongan</a>
+            <a href="{{ url('/admin/peng-pinjamen') }}" class="fhs-link">Kasbon</a>
+            <a href="{{ url('/admin/npb-requests') }}" class="fhs-link">NPB</a>
+            <a href="{{ url('/admin/npb-settlements') }}" class="fhs-link">LPJ NPB</a>
+            <a href="{{ url('/admin/hr-payroll-setting-page?tab=-integrasi-coa-tab') }}" class="fhs-link fhs-link-accent">Mapping COA &rarr;</a>
         </nav>
     </div>
 
-    {{-- 4 Executive KPI Cards --}}
-    <div class="fhs-kpi-grid">
+    {{-- 4 Minimalist KPI Cards --}}
+    <div class="fhs-kpis">
         <div class="fhs-kpi">
-            <div>
-                <div class="fhs-kpi-head">
-                    <span class="fhs-dot" style="background: var(--fhs-blue);"></span>
-                    <span class="fhs-kpi-label">Beban Tenaga Kerja (PSAK)</span>
-                </div>
-                <div class="fhs-kpi-val">{{ $fmt($s['total_beban_tenaga_kerja']) }}</div>
-            </div>
-            <div class="fhs-kpi-rows">
-                <div class="fhs-kpi-row"><span>Beban Gaji Net</span><strong>{{ $fmt($s['total_beban_gaji_net']) }}</strong></div>
-                <div class="fhs-kpi-row"><span>BPJS Perusahaan (3,7%)</span><strong>{{ $fmt($s['total_bpjs_perusahaan']) }}</strong></div>
-                <div class="fhs-kpi-row"><span>Borongan Produksi</span><strong>{{ $fmt($s['total_borongan']) }}</strong></div>
-                <div class="fhs-kpi-row"><span class="fhs-t-green">Terposting di GL</span><span class="fhs-t-green">{{ $fmt($s['gl_total_posted']) }}</span></div>
-            </div>
+            <div class="fhs-kpi-label">Beban Tenaga Kerja</div>
+            <div class="fhs-kpi-value">{{ $fmt($s['total_beban_tenaga_kerja']) }}</div>
+            <div class="fhs-kpi-sub">Terposting GL {{ $fmt($s['gl_total_posted']) }}</div>
         </div>
 
         <div class="fhs-kpi">
-            <div>
-                <div class="fhs-kpi-head">
-                    <span class="fhs-dot" style="background: var(--fhs-emerald);"></span>
-                    <span class="fhs-kpi-label">Kas Keluar (THP + Borongan)</span>
-                </div>
-                <div class="fhs-kpi-val" style="color: var(--fhs-emerald);">{{ $fmt($s['total_kas_keluar']) }}</div>
-            </div>
-            <div class="fhs-kpi-rows">
-                <div class="fhs-kpi-row"><span>THP Gaji Reguler</span><strong>{{ $fmt($s['total_thp']) }}</strong></div>
-                <div class="fhs-kpi-row"><span>Status Slip</span><strong>{{ $s['paid_count'] }} Paid · {{ $s['approved_count'] }} Appr · {{ $s['draft_count'] }} Draft</strong></div>
-                <div class="fhs-kpi-row">
-                    <span>Posting Buku Besar</span>
-                    <span class="{{ $s['posted_count'] === $s['slip_count'] && $s['slip_count'] > 0 ? 'fhs-t-green' : 'fhs-t-amber' }}">{{ $s['posted_count'] }} / {{ $s['slip_count'] }} slip</span>
-                </div>
-                <div class="fhs-kpi-row"><span>Kas Keluar di GL</span><strong>{{ $fmt($s['gl_payroll_cash']) }}</strong></div>
-            </div>
+            <div class="fhs-kpi-label">Kas Keluar Payroll</div>
+            <div class="fhs-kpi-value">{{ $fmt($s['total_kas_keluar']) }}</div>
+            <div class="fhs-kpi-sub">{{ $s['posted_count'] }}/{{ $s['slip_count'] }} slip posted · {{ $s['paid_count'] }} paid</div>
         </div>
 
         <div class="fhs-kpi">
-            <div>
-                <div class="fhs-kpi-head">
-                    <span class="fhs-dot" style="background: var(--fhs-amber);"></span>
-                    <span class="fhs-kpi-label">Kewajiban Setor BPJS</span>
-                </div>
-                <div class="fhs-kpi-val" style="color: var(--fhs-amber);">{{ $fmt($s['total_bpjs_setor']) }}</div>
-            </div>
-            <div class="fhs-kpi-rows">
-                <div class="fhs-kpi-row"><span>Potongan Karyawan (2%)</span><strong>{{ $fmt($s['total_bpjs_karyawan']) }}</strong></div>
-                <div class="fhs-kpi-row"><span>Kontribusi PT (3,7%)</span><strong>{{ $fmt($s['total_bpjs_perusahaan']) }}</strong></div>
-                <div class="fhs-kpi-row">
-                    <span>Sudah Disetor (GL)</span>
-                    <span class="{{ $s['gl_bpjs_remitted'] >= $s['total_bpjs_setor'] && $s['total_bpjs_setor'] > 0 ? 'fhs-t-green' : 'fhs-t-rose' }}">{{ $fmt($s['gl_bpjs_remitted']) }}</span>
-                </div>
-                <div class="fhs-kpi-row"><span>Saldo BPJS Terutang</span><strong>{{ $fmt($s['gl_saldo_hutang_bpjs']) }}</strong></div>
-            </div>
+            <div class="fhs-kpi-label">Kewajiban BPJS</div>
+            <div class="fhs-kpi-value">{{ $fmt($s['total_bpjs_setor']) }}</div>
+            <div class="fhs-kpi-sub">Disetor {{ $fmt($s['gl_bpjs_remitted']) }} · Saldo {{ $fmt($s['gl_saldo_hutang_bpjs']) }}</div>
         </div>
 
         <div class="fhs-kpi">
-            <div>
-                <div class="fhs-kpi-head">
-                    <span class="fhs-dot" style="background: var(--fhs-violet);"></span>
-                    <span class="fhs-kpi-label">Piutang Karyawan / Kasbon</span>
-                </div>
-                <div class="fhs-kpi-val" style="color: var(--fhs-violet);">{{ $fmt($s['total_sisa_pinjaman_hrd']) }}</div>
-            </div>
-            <div class="fhs-kpi-rows">
-                <div class="fhs-kpi-row"><span>Potongan {{ $s['periode'] }}</span><span class="fhs-t-amber">{{ $fmt($s['total_potongan_kasbon']) }}</span></div>
-                <div class="fhs-kpi-row"><span>Sisa Pinjaman (HRD)</span><strong>{{ $fmt($s['total_sisa_pinjaman_hrd']) }}</strong></div>
-                <div class="fhs-kpi-row"><span>Saldo Piutang (GL)</span><strong>{{ $fmt($s['gl_saldo_piutang_karyawan']) }}</strong></div>
-                <div class="fhs-kpi-row">
-                    <span>Selisih HRD vs GL</span>
-                    <span class="{{ abs($s['kasbon_variance']) < 1 ? 'fhs-t-green' : 'fhs-t-rose' }}">{{ $fmt($s['kasbon_variance']) }}</span>
-                </div>
+            <div class="fhs-kpi-label">Piutang Kasbon</div>
+            <div class="fhs-kpi-value">{{ $fmt($s['total_sisa_pinjaman_hrd']) }}</div>
+            <div class="fhs-kpi-sub">
+                Potongan {{ $fmt($s['total_potongan_kasbon']) }}
+                @if(abs($s['kasbon_variance']) >= 1)
+                    · <span class="fhs-num-err">Selisih {{ $fmt($s['kasbon_variance']) }}</span>
+                @else
+                    · Sinkron GL
+                @endif
             </div>
         </div>
     </div>
 
-    {{-- Row 2: Rekonsiliasi NPB & Alokasi COA Cost Center --}}
-    <div class="fhs-two-col">
-        <div class="fhs-card">
-            <div class="fhs-card-head">
-                <div>
-                    <div class="fhs-card-title">Rekonsiliasi NPB ↔ Payroll HRD</div>
-                    <div class="fhs-card-sub">Anggaran NPB vs kebutuhan aktual {{ $s['periode_label'] }}</div>
-                </div>
-                @if($s['npb'])
-                    <a href="{{ url('/admin/npb-requests/' . $s['npb']['id'] . '/edit') }}" class="fhs-badge fhs-b-blue">
-                        {{ $s['npb']['nomor_pengajuan'] }} · {{ $s['npb']['status'] }}
-                    </a>
-                @else
-                    <span class="fhs-badge fhs-b-amber">Belum Ada NPB</span>
-                @endif
+    {{-- Single Unified Tabbed Panel --}}
+    <div class="fhs-panel">
+        <div class="fhs-tabbar">
+            <div class="fhs-tabs" role="tablist">
+                <button type="button" role="tab" class="fhs-tab" :class="{ 'is-active': tab === 'rekon' }" @click="tab = 'rekon'">
+                    Rekonsiliasi &amp; COA
+                </button>
+                <button type="button" role="tab" class="fhs-tab" :class="{ 'is-active': tab === 'slip' }" @click="tab = 'slip'">
+                    Slip Gaji
+                    <span class="fhs-count">{{ $s['slip_count'] }}</span>
+                </button>
+                <button type="button" role="tab" class="fhs-tab" :class="{ 'is-active': tab === 'kasbon' }" @click="tab = 'kasbon'">
+                    Kasbon Aktif
+                    <span class="fhs-count">{{ $loanCount }}</span>
+                </button>
             </div>
+
+            <div>
+                <template x-if="tab === 'rekon'">
+                    <div>
+                        @if($s['npb'])
+                            <a href="{{ url('/admin/npb-requests/' . $s['npb']['id'] . '/edit') }}" class="fhs-pill fhs-pill-blue">
+                                {{ $s['npb']['nomor_pengajuan'] }} · {{ $s['npb']['status'] }}
+                            </a>
+                        @else
+                            <span class="fhs-pill fhs-pill-gray">Belum ada NPB</span>
+                        @endif
+                    </div>
+                </template>
+                <template x-if="tab === 'kasbon'">
+                    <a href="{{ url('/admin/peng-pinjamen') }}" class="fhs-link fhs-link-accent">Kelola Pinjaman &rarr;</a>
+                </template>
+            </div>
+        </div>
+
+        {{-- TAB 1: Rekonsiliasi NPB + Alokasi COA --}}
+        <div x-show="tab === 'rekon'">
+            <div class="fhs-section-head">
+                <span class="fhs-section-title">Rekonsiliasi NPB &amp; Payroll HRD</span>
+                <span class="fhs-section-note">{{ $s['periode_label'] }}</span>
+            </div>
+
             <div class="fhs-table-wrap">
                 <table class="fhs-table">
                     <thead>
                         <tr>
                             <th>Pos Biaya</th>
-                            <th class="fhs-right">Anggaran NPB</th>
-                            <th class="fhs-right">Aktual HRD</th>
-                            <th class="fhs-right">Selisih</th>
+                            <th class="fhs-r">Anggaran NPB</th>
+                            <th class="fhs-r">Aktual HRD</th>
+                            <th class="fhs-r">Selisih</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @php
-                            $vg = ($s['npb']['budget_gaji'] ?? 0) - $s['total_thp'];
-                            $vb = ($s['npb']['budget_bpjs'] ?? 0) - $s['total_bpjs_setor'];
-                            $vbor = ($s['npb']['budget_borongan'] ?? 0) - $s['total_borongan'];
-                        @endphp
                         <tr>
                             <td>
-                                <div style="font-weight: 600;">Gaji Karyawan (THP)</div>
-                                <div class="fhs-sub">Gaji Pokok: {{ $fmt($s['total_gaji_pokok']) }}</div>
+                                <div>Gaji Karyawan (THP)</div>
+                                <div class="fhs-sub">Gaji pokok {{ $fmt($s['total_gaji_pokok']) }}</div>
                             </td>
-                            <td class="fhs-right">{{ $fmt($s['npb']['budget_gaji'] ?? 0) }}</td>
-                            <td class="fhs-right fhs-t-green">{{ $fmt($s['total_thp']) }}</td>
-                            <td class="fhs-right {{ $vg >= 0 ? 'fhs-t-green' : 'fhs-t-rose' }}">{{ $vg >= 0 ? '+' : '-' }}{{ $fmt(abs($vg)) }}</td>
+                            <td class="fhs-r {{ ($s['npb']['budget_gaji'] ?? 0) == 0 ? 'fhs-num-muted' : '' }}">{{ $fmt($s['npb']['budget_gaji'] ?? 0) }}</td>
+                            <td class="fhs-r fhs-num">{{ $fmt($s['total_thp']) }}</td>
+                            <td class="fhs-r {{ $vg < 0 ? 'fhs-num-err' : ($vg > 0 ? 'fhs-num-ok' : 'fhs-num-muted') }}">{{ $vg == 0 ? 'Rp 0' : (($vg > 0 ? '+' : '-') . $fmt(abs($vg))) }}</td>
                         </tr>
                         <tr>
                             <td>
-                                <div style="font-weight: 600;">BPJS Ketenagakerjaan</div>
+                                <div>BPJS Ketenagakerjaan</div>
                                 <div class="fhs-sub">Karyawan 2% + PT 3,7%</div>
                             </td>
-                            <td class="fhs-right">{{ $fmt($s['npb']['budget_bpjs'] ?? 0) }}</td>
-                            <td class="fhs-right fhs-t-amber">{{ $fmt($s['total_bpjs_setor']) }}</td>
-                            <td class="fhs-right {{ $vb >= 0 ? 'fhs-t-green' : 'fhs-t-rose' }}">{{ $vb >= 0 ? '+' : '-' }}{{ $fmt(abs($vb)) }}</td>
+                            <td class="fhs-r {{ ($s['npb']['budget_bpjs'] ?? 0) == 0 ? 'fhs-num-muted' : '' }}">{{ $fmt($s['npb']['budget_bpjs'] ?? 0) }}</td>
+                            <td class="fhs-r fhs-num">{{ $fmt($s['total_bpjs_setor']) }}</td>
+                            <td class="fhs-r {{ $vb < 0 ? 'fhs-num-err' : ($vb > 0 ? 'fhs-num-ok' : 'fhs-num-muted') }}">{{ $vb == 0 ? 'Rp 0' : (($vb > 0 ? '+' : '-') . $fmt(abs($vb))) }}</td>
                         </tr>
                         <tr>
-                            <td style="font-weight: 600;">Payroll Borongan / Part-Time</td>
-                            <td class="fhs-right">{{ $fmt($s['npb']['budget_borongan'] ?? 0) }}</td>
-                            <td class="fhs-right" style="font-weight: 600;">{{ $fmt($s['total_borongan']) }}</td>
-                            <td class="fhs-right {{ $vbor >= 0 ? 'fhs-t-green' : 'fhs-t-rose' }}">{{ $vbor >= 0 ? '+' : '-' }}{{ $fmt(abs($vbor)) }}</td>
+                            <td>Payroll Borongan / Part-Time</td>
+                            <td class="fhs-r {{ ($s['npb']['budget_borongan'] ?? 0) == 0 ? 'fhs-num-muted' : '' }}">{{ $fmt($s['npb']['budget_borongan'] ?? 0) }}</td>
+                            <td class="fhs-r fhs-num">{{ $fmt($s['total_borongan']) }}</td>
+                            <td class="fhs-r {{ $vbor < 0 ? 'fhs-num-err' : ($vbor > 0 ? 'fhs-num-ok' : 'fhs-num-muted') }}">{{ $vbor == 0 ? 'Rp 0' : (($vbor > 0 ? '+' : '-') . $fmt(abs($vbor))) }}</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
+
+            <hr class="fhs-divider">
+
+            <div class="fhs-section-head">
+                <span class="fhs-section-title">Alokasi Beban per COA Cost Center</span>
+                @if(! $hasCostCenters)
+                    <span class="fhs-section-note">Belum ada alokasi beban pada periode ini</span>
+                @endif
+            </div>
+
+            @if($hasCostCenters)
+                <div class="fhs-table-wrap">
+                    <table class="fhs-table">
+                        <thead>
+                            <tr>
+                                <th>Akun COA</th>
+                                <th>Kelompok Laba Rugi</th>
+                                <th class="fhs-c">Karyawan</th>
+                                <th class="fhs-r">Beban Diakui</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($s['cost_centers'] as $cc)
+                                <tr>
+                                    <td><span class="fhs-num-muted">{{ $cc['kode_akun'] }}</span> · {{ $cc['nama_akun'] }}</td>
+                                    <td class="fhs-num-muted">{{ $cc['kelompok'] }}</td>
+                                    <td class="fhs-c">{{ $cc['headcount'] }}</td>
+                                    <td class="fhs-r fhs-num">{{ $fmt($cc['beban_gaji']) }}</td>
+                                </tr>
+                            @endforeach
+                            @if($s['total_bpjs_perusahaan'] > 0)
+                                <tr>
+                                    <td><span class="fhs-num-muted">BPJS PT</span> · Kontribusi BPJS Ketenagakerjaan</td>
+                                    <td class="fhs-num-muted">Beban BPJS Perusahaan (3,7%)</td>
+                                    <td class="fhs-c fhs-num-muted">—</td>
+                                    <td class="fhs-r fhs-num">{{ $fmt($s['total_bpjs_perusahaan']) }}</td>
+                                </tr>
+                            @endif
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+
+            <details class="fhs-details">
+                <summary>Rincian komponen GL &amp; BPJS</summary>
+                <div class="fhs-detail-grid">
+                    <div class="fhs-detail-item"><span>Beban Gaji Net</span><span>{{ $fmt($s['total_beban_gaji_net']) }}</span></div>
+                    <div class="fhs-detail-item"><span>THP Reguler</span><span>{{ $fmt($s['total_thp']) }}</span></div>
+                    <div class="fhs-detail-item"><span>BPJS Karyawan (2%)</span><span>{{ $fmt($s['total_bpjs_karyawan']) }}</span></div>
+                    <div class="fhs-detail-item"><span>BPJS PT (3,7%)</span><span>{{ $fmt($s['total_bpjs_perusahaan']) }}</span></div>
+                    <div class="fhs-detail-item"><span>Borongan Produksi</span><span>{{ $fmt($s['total_borongan']) }}</span></div>
+                    <div class="fhs-detail-item"><span>Kas Keluar GL</span><span>{{ $fmt($s['gl_payroll_cash']) }}</span></div>
+                    <div class="fhs-detail-item"><span>Saldo Piutang GL</span><span>{{ $fmt($s['gl_saldo_piutang_karyawan']) }}</span></div>
+                    <div class="fhs-detail-item"><span>Status Slip</span><span>{{ $s['paid_count'] }} Paid · {{ $s['approved_count'] }} Appr · {{ $s['draft_count'] }} Draft</span></div>
+                </div>
+            </details>
         </div>
 
-        <div class="fhs-card">
-            <div class="fhs-card-head">
-                <div>
-                    <div class="fhs-card-title">Alokasi Beban per COA Cost Center</div>
-                    <div class="fhs-card-sub">Pemisahan otomatis HPP Produksi vs Penjualan vs Admin/Umum</div>
+        {{-- TAB 2: Slip Gaji & Posting GL --}}
+        <div x-show="tab === 'slip'" x-cloak>
+            @if(! empty($s['slip_rows']))
+                <div class="fhs-table-wrap">
+                    <table class="fhs-table">
+                        <thead>
+                            <tr>
+                                <th>Kode Slip</th>
+                                <th>Karyawan</th>
+                                <th>COA Cost Center</th>
+                                <th class="fhs-r">Gaji Pokok</th>
+                                <th class="fhs-r">Kasbon</th>
+                                <th class="fhs-r">BPJS (2% / 3,7%)</th>
+                                <th class="fhs-r">Take Home Pay</th>
+                                <th class="fhs-c">Status</th>
+                                <th class="fhs-c">GL</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($s['slip_rows'] as $row)
+                                <tr>
+                                    <td>
+                                        <a href="{{ url('/admin/gajis/' . $row['id'] . '/edit') }}" class="fhs-link fhs-link-accent" style="padding: 0;">
+                                            {{ $row['kode_slip'] }}
+                                        </a>
+                                    </td>
+                                    <td>
+                                        <div>{{ $row['nama'] }}</div>
+                                        <div class="fhs-sub">{{ $row['nip'] }} · {{ $row['departemen'] }}</div>
+                                    </td>
+                                    <td class="fhs-num-muted">{{ $row['coa_label'] }}</td>
+                                    <td class="fhs-r">{{ $fmt($row['gaji_pokok']) }}</td>
+                                    <td class="fhs-r {{ $row['potongan_kasbon'] > 0 ? '' : 'fhs-num-muted' }}">
+                                        {{ $row['potongan_kasbon'] > 0 ? $fmt($row['potongan_kasbon']) : '—' }}
+                                    </td>
+                                    <td class="fhs-r">
+                                        <div>{{ $fmt($row['potongan_bpjs']) }}</div>
+                                        <div class="fhs-sub">PT {{ $fmt($row['bpjs_perusahaan']) }}</div>
+                                    </td>
+                                    <td class="fhs-r fhs-num">{{ $fmt($row['gaji_bersih']) }}</td>
+                                    <td class="fhs-c">
+                                        <span class="fhs-pill {{ $row['status'] === 'Paid' ? 'fhs-pill-ok' : ($row['status'] === 'Approved' ? 'fhs-pill-blue' : 'fhs-pill-warn') }}">
+                                            {{ $row['status'] }}
+                                        </span>
+                                    </td>
+                                    <td class="fhs-c">
+                                        <span class="fhs-pill {{ $row['is_gl_posted'] ? 'fhs-pill-ok' : 'fhs-pill-gray' }}">
+                                            {{ $row['is_gl_posted'] ? 'Posted' : 'Belum' }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
                 </div>
-            </div>
-            <div class="fhs-table-wrap">
-                <table class="fhs-table">
-                    <thead>
-                        <tr>
-                            <th>Akun COA</th>
-                            <th>Kelompok Laba Rugi</th>
-                            <th class="fhs-center">Org</th>
-                            <th class="fhs-right">Beban Diakui</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($s['cost_centers'] as $cc)
+            @else
+                <div class="fhs-empty">Belum ada slip gaji untuk periode {{ $s['periode'] }}.</div>
+            @endif
+        </div>
+
+        {{-- TAB 3: Kasbon / Piutang Karyawan Aktif --}}
+        <div x-show="tab === 'kasbon'" x-cloak>
+            @if(! empty($s['active_loans']))
+                <div class="fhs-table-wrap">
+                    <table class="fhs-table">
+                        <thead>
                             <tr>
-                                <td><span class="fhs-t-blue">{{ $cc['kode_akun'] }}</span> · {{ $cc['nama_akun'] }}</td>
-                                <td class="fhs-t-muted">{{ $cc['kelompok'] }}</td>
-                                <td class="fhs-center" style="font-weight: 600;">{{ $cc['headcount'] }}</td>
-                                <td class="fhs-right" style="font-weight: 600;">{{ $fmt($cc['beban_gaji']) }}</td>
+                                <th>No. Bukti</th>
+                                <th>Karyawan</th>
+                                <th class="fhs-r">Pinjaman</th>
+                                <th class="fhs-r">Cicilan / Bln</th>
+                                <th class="fhs-r">Terbayar</th>
+                                <th class="fhs-r">Sisa Piutang</th>
+                                <th class="fhs-c">Pencairan</th>
+                                <th class="fhs-c">GL</th>
                             </tr>
-                        @empty
-                            <tr><td colspan="4" class="fhs-empty">Belum ada data payroll pada periode ini.</td></tr>
-                        @endforelse
-                        @if($s['total_bpjs_perusahaan'] > 0)
-                            <tr>
-                                <td><span class="fhs-t-amber">BPJS PT</span> · Kontribusi BPJS Ketenagakerjaan</td>
-                                <td class="fhs-t-muted">Beban BPJS Perusahaan (3,7%)</td>
-                                <td class="fhs-center fhs-t-muted">—</td>
-                                <td class="fhs-right fhs-t-amber">{{ $fmt($s['total_bpjs_perusahaan']) }}</td>
-                            </tr>
-                        @endif
-                    </tbody>
-                </table>
-            </div>
+                        </thead>
+                        <tbody>
+                            @foreach($s['active_loans'] as $loan)
+                                <tr>
+                                    <td class="fhs-num">{{ $loan['nomor_bukti'] }}</td>
+                                    <td>
+                                        {{ $loan['karyawan'] }}
+                                        <span class="fhs-num-muted">({{ $loan['nip'] }})</span>
+                                    </td>
+                                    <td class="fhs-r">{{ $fmt($loan['nilai_pinjaman']) }}</td>
+                                    <td class="fhs-r">{{ $fmt($loan['cicilan']) }}</td>
+                                    <td class="fhs-r fhs-num-muted">{{ $fmt($loan['terbayar']) }}</td>
+                                    <td class="fhs-r fhs-num">{{ $fmt($loan['sisa']) }}</td>
+                                    <td class="fhs-c">
+                                        <span class="fhs-pill {{ $loan['is_disbursed'] ? 'fhs-pill-ok' : 'fhs-pill-warn' }}">
+                                            {{ $loan['is_disbursed'] ? 'Sudah Cair' : 'Belum Cair' }}
+                                        </span>
+                                    </td>
+                                    <td class="fhs-c">
+                                        <span class="fhs-pill {{ $loan['is_gl_posted'] ? 'fhs-pill-ok' : 'fhs-pill-gray' }}">
+                                            {{ $loan['is_gl_posted'] ? 'Posted' : 'Non-GL' }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <div class="fhs-empty">Tidak ada kasbon atau piutang karyawan aktif.</div>
+            @endif
         </div>
     </div>
-
-    {{-- Row 3: Rincian Slip Gaji & Status Posting Buku Besar --}}
-    <div class="fhs-card">
-        <div class="fhs-card-head">
-            <div>
-                <div class="fhs-card-title">Rincian Slip Gaji &amp; Status Posting GL · {{ $s['periode'] }}</div>
-                <div class="fhs-card-sub">Jurnal Multi-Line PSAK: Debit Beban Gaji + BPJS PT vs Kredit Bank (THP) + Kasbon + BPJS Terutang</div>
-            </div>
-        </div>
-        <div class="fhs-table-wrap">
-            <table class="fhs-table">
-                <thead>
-                    <tr>
-                        <th>Kode Slip</th>
-                        <th>Karyawan</th>
-                        <th>COA Cost Center</th>
-                        <th class="fhs-right">Gaji Pokok</th>
-                        <th class="fhs-right">Kasbon</th>
-                        <th class="fhs-right">BPJS (2% / 3,7%)</th>
-                        <th class="fhs-right">Take Home Pay</th>
-                        <th class="fhs-center">Status</th>
-                        <th class="fhs-center">Buku Besar</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($s['slip_rows'] as $row)
-                        <tr>
-                            <td>
-                                <a href="{{ url('/admin/gajis/' . $row['id'] . '/edit') }}" class="fhs-t-blue" style="text-decoration: none;">
-                                    {{ $row['kode_slip'] }}
-                                </a>
-                            </td>
-                            <td>
-                                <div style="font-weight: 600;">{{ $row['nama'] }}</div>
-                                <div class="fhs-sub">{{ $row['nip'] }} · {{ $row['jabatan'] }} · {{ $row['departemen'] }}</div>
-                            </td>
-                            <td class="fhs-t-muted">{{ $row['coa_label'] }}</td>
-                            <td class="fhs-right">{{ $fmt($row['gaji_pokok']) }}</td>
-                            <td class="fhs-right {{ $row['potongan_kasbon'] > 0 ? 'fhs-t-amber' : 'fhs-t-muted' }}">
-                                {{ $row['potongan_kasbon'] > 0 ? $fmt($row['potongan_kasbon']) : '—' }}
-                            </td>
-                            <td class="fhs-right">
-                                <div>{{ $fmt($row['potongan_bpjs']) }}</div>
-                                <div class="fhs-sub">PT: {{ $fmt($row['bpjs_perusahaan']) }}</div>
-                            </td>
-                            <td class="fhs-right fhs-t-green">{{ $fmt($row['gaji_bersih']) }}</td>
-                            <td class="fhs-center">
-                                <span class="fhs-badge {{ $row['status'] === 'Paid' ? 'fhs-b-green' : ($row['status'] === 'Approved' ? 'fhs-b-blue' : 'fhs-b-amber') }}">
-                                    {{ $row['status'] }}
-                                </span>
-                            </td>
-                            <td class="fhs-center">
-                                @if($row['is_gl_posted'])
-                                    <span class="fhs-badge fhs-b-green">✓ Posted</span>
-                                @else
-                                    <span class="fhs-badge fhs-b-gray">Belum Posting</span>
-                                @endif
-                            </td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="9" class="fhs-empty">Belum ada slip gaji untuk periode {{ $s['periode'] }}.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    {{-- Row 4: Monitoring Kasbon / Piutang Karyawan Aktif --}}
-    @if(! empty($s['active_loans']))
-        <div class="fhs-card">
-            <div class="fhs-card-head">
-                <div>
-                    <div class="fhs-card-title">Monitoring Kasbon / Piutang Karyawan Aktif</div>
-                    <div class="fhs-card-sub">Daftar pinjaman karyawan belum lunas atau menunggu pencairan Finance</div>
-                </div>
-                <a href="{{ url('/admin/peng-pinjamen') }}" class="fhs-nav-link is-accent">Kelola Pinjaman &rarr;</a>
-            </div>
-            <div class="fhs-table-wrap">
-                <table class="fhs-table">
-                    <thead>
-                        <tr>
-                            <th>No. Bukti</th>
-                            <th>Karyawan</th>
-                            <th class="fhs-right">Nilai Pinjaman</th>
-                            <th class="fhs-right">Cicilan / Bln</th>
-                            <th class="fhs-right">Terbayar</th>
-                            <th class="fhs-right">Sisa Piutang</th>
-                            <th class="fhs-center">Pencairan</th>
-                            <th class="fhs-center">GL</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($s['active_loans'] as $loan)
-                            <tr>
-                                <td style="font-weight: 600;">{{ $loan['nomor_bukti'] }}</td>
-                                <td>
-                                    <span style="font-weight: 600;">{{ $loan['karyawan'] }}</span>
-                                    <span class="fhs-t-muted"> ({{ $loan['nip'] }})</span>
-                                </td>
-                                <td class="fhs-right">{{ $fmt($loan['nilai_pinjaman']) }}</td>
-                                <td class="fhs-right">{{ $fmt($loan['cicilan']) }}</td>
-                                <td class="fhs-right fhs-t-green">{{ $fmt($loan['terbayar']) }}</td>
-                                <td class="fhs-right fhs-t-rose">{{ $fmt($loan['sisa']) }}</td>
-                                <td class="fhs-center">
-                                    <span class="fhs-badge {{ $loan['is_disbursed'] ? 'fhs-b-green' : 'fhs-b-amber' }}">
-                                        {{ $loan['is_disbursed'] ? 'Sudah Cair' : 'Belum Cair' }}
-                                    </span>
-                                </td>
-                                <td class="fhs-center">
-                                    <span class="fhs-badge {{ $loan['is_gl_posted'] ? 'fhs-b-green' : 'fhs-b-gray' }}">
-                                        {{ $loan['is_gl_posted'] ? '✓ Posted' : 'Non-GL' }}
-                                    </span>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    @endif
 </div>
 </x-filament-panels::page>

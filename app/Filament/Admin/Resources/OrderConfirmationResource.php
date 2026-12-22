@@ -226,7 +226,7 @@ class OrderConfirmationResource extends Resource
 
                             Forms\Components\Grid::make(3)->schema([
                                 Forms\Components\Select::make('tax_type')
-                                    ->label('Status Pajak (PPN / Non-PPN)')
+                                    ->label('Status Pajak (PPN / NPN)')
                                     ->options(TaxType::options())
                                     ->default(TaxType::PPN)
                                     ->native(false)

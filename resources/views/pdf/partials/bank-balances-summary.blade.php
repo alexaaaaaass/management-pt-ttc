@@ -157,7 +157,7 @@
                 <td class="cb-sub">
                     Bank PPN: <strong>{{ $fmtBank($bankSummary['total_ppn_bank']) }}</strong>
                     &nbsp;|&nbsp; Kas Kecil: <strong>{{ $fmtBank($bankSummary['total_petty_cash']) }}</strong>
-                    &nbsp;|&nbsp; Bank Non-PPN: <strong>{{ $fmtBank($bankSummary['total_non_ppn_bank']) }}</strong>
+                    &nbsp;|&nbsp; Bank NPN: <strong>{{ $fmtBank($bankSummary['total_non_ppn_bank']) }}</strong>
                 </td>
             </tr>
         </table>
@@ -176,7 +176,7 @@
                 @foreach($bankSummary['accounts'] as $bIdx => $acc)
                     @php
                         $pillClass = match ($acc['kategori']) {
-                            'Bank Non-PPN' => 'cb-pill-non',
+                            'Bank NPN'  => 'cb-pill-non',
                             'Kas Kecil'    => 'cb-pill-kas',
                             default        => 'cb-pill-ppn',
                         };

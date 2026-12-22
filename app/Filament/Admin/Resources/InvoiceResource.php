@@ -272,7 +272,7 @@ class InvoiceResource extends Resource
 
                                                     return $tax === TaxType::PPN
                                                         ? 'PPN (Otomatis tarif 11%)'
-                                                        : 'Non-PPN (Otomatis tarif 0%)';
+                                                        : 'NPN (Otomatis tarif 0%)';
                                                 }),
 
                                             Placeholder::make('kendaraan_info')
@@ -367,10 +367,10 @@ class InvoiceResource extends Resource
                                         ->dehydrated(true),
 
                                     Select::make('tipe_pajak_helper')
-                                        ->label('Tipe Pajak (PPN / Non-PPN)')
+                                        ->label('Tipe Pajak (PPN / NPN)')
                                         ->options([
-                                            'NON_PPN' => 'Non-PPN (0% — Tanpa Faktur Pajak)',
-                                            'PPN_11'  => 'PPN 11% (Pakai Faktur Pajak)',
+                                            'NON_PPN' => 'NPN (0%)',
+                                            'PPN_11'  => 'PPN (11%)',
                                         ])
                                         ->default('NON_PPN')
                                         ->dehydrated(false)
@@ -597,13 +597,13 @@ class InvoiceResource extends Resource
                     ->sortable(),
 
                 Tables\Columns\TextColumn::make('pajak_status')
-                    ->label('Pajak (PPN)')
+                    ->label('Tipe Pajak')
                     ->badge()
-                    ->getStateUsing(fn ($record) => ((float) ($record->ppn ?? 0)) > 0 ? 'PPN ' . round((float) $record->ppn, 1) . '%' : 'NON-PPN')
+                    ->getStateUsing(fn ($record) => ((float) ($record->ppn ?? 0)) > 0 ? 'PPN ' . round((float) $record->ppn, 1) . '%' : 'NPN')
                     ->description(function ($record) {
                         $ppnVal = (float) ($record->ppn ?? 0);
                         if ($ppnVal <= 0) {
-                            return 'Tanpa Faktur';
+                            return '0%';
                         }
                         $subtotal = (float) ($record->subtotal ?? 0);
                         $ppnNominal = round(($subtotal * $ppnVal) / 100, 2);
@@ -682,7 +682,7 @@ class InvoiceResource extends Resource
                     ->label('Filter Jenis Pajak')
                     ->options([
                         'ppn'     => 'Khusus PPN (11%)',
-                        'non_ppn' => 'Khusus Non-PPN (0%)',
+                        'non_ppn' => 'Khusus NPN (0%)',
                     ])
                     ->query(function (Builder $query, array $data): Builder {
                         if ($data['value'] === 'ppn') {
@@ -830,18 +830,18 @@ class InvoiceResource extends Resource
                         ->label('Edit'),
 
                     Tables\Actions\Action::make('toggle_ppn')
-                        ->label(fn ($record) => ((float) ($record->ppn ?? 0)) > 0 ? 'Ubah ke Non-PPN (0%)' : 'Ubah ke PPN 11%')
+                        ->label(fn ($record) => ((float) ($record->ppn ?? 0)) > 0 ? 'Ubah ke NPN (0%)' : 'Ubah ke PPN 11%')
                         ->icon(fn ($record) => ((float) ($record->ppn ?? 0)) > 0 ? 'heroicon-o-no-symbol' : 'heroicon-o-receipt-percent')
                         ->color(fn ($record) => ((float) ($record->ppn ?? 0)) > 0 ? 'gray' : 'success')
                         ->requiresConfirmation()
-                        ->modalHeading(fn ($record) => ((float) ($record->ppn ?? 0)) > 0 ? 'Ubah Invoice ke Non-PPN' : 'Terapkan PPN 11% pada Invoice')
+                        ->modalHeading(fn ($record) => ((float) ($record->ppn ?? 0)) > 0 ? 'Ubah Invoice ke NPN' : 'Terapkan PPN 11% pada Invoice')
                         ->modalDescription('Perubahan ini akan otomatis menghitung ulang Grand Total & Sisa Tagihan serta menyinkronkan Jurnal Akuntansi (Piutang & Utang PPN Keluaran).')
                         ->action(function ($record) {
                             $wasPpn = ((float) ($record->ppn ?? 0)) > 0;
                             app(\App\Services\Finance\InvoiceService::class)->togglePpn($record, auth()->user());
 
                             \Filament\Notifications\Notification::make()
-                                ->title($wasPpn ? 'Status diubah ke Non-PPN (0%)' : 'PPN 11% berhasil diterapkan!')
+                                ->title($wasPpn ? 'Status diubah ke NPN (0%)' : 'PPN 11% berhasil diterapkan!')
                                 ->body('Grand Total, Jurnal Keuangan, dan Audit Log telah disinkronkan.')
                                 ->success()
                                 ->send();

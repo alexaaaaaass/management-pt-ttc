@@ -16,7 +16,7 @@
 
 body {
     font-family: Arial, Helvetica, sans-serif;
-    font-size: 11px;
+    font-size: 9.5px;
     color: #000;
     line-height: 1.35;
     margin: 0;
@@ -25,7 +25,7 @@ body {
 .top-table {
     width: 100%;
     border-collapse: collapse;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
 }
 
 .top-table td {
@@ -35,17 +35,17 @@ body {
 }
 
 .company-title {
-    font-size: 13px;
+    font-size: 11.5px;
     font-weight: bold;
     color: #000;
     margin-bottom: 2px;
 }
 
 .company-desc {
-    font-size: 10px;
+    font-size: 8.5px;
     font-style: italic;
     color: #111;
-    line-height: 1.45;
+    line-height: 1.4;
 }
 
 /* TITLE BAR & META LAYOUT MATCHING TTC REFERENCE IMAGE 100% */
@@ -57,16 +57,16 @@ body {
 
 .title-bar {
     text-align: center;
-    font-size: 15px;
+    font-size: 12.5px;
     font-weight: bold;
     letter-spacing: 0.5px;
-    padding: 7px 6px;
-    border: 2px solid #000;
+    padding: 5px 6px;
+    border: 1.5px solid #000;
 }
 
 .recipient-cell {
     width: 63%;
-    padding: 6px 4px 6px 4px;
+    padding: 5px 4px 5px 4px;
     border: none;
     vertical-align: top;
 }
@@ -74,9 +74,9 @@ body {
 .meta-cell {
     width: 37%;
     padding: 0;
-    border-left: 2px solid #000;
-    border-right: 2px solid #000;
-    border-bottom: 2px solid #000;
+    border-left: 1.5px solid #000;
+    border-right: 1.5px solid #000;
+    border-bottom: 1.5px solid #000;
     vertical-align: top;
 }
 
@@ -86,8 +86,8 @@ body {
 }
 
 .meta-grid td {
-    padding: 3px 8px;
-    font-size: 11px;
+    padding: 2.5px 7px;
+    font-size: 9.5px;
     vertical-align: middle;
     border: none;
 }
@@ -95,15 +95,15 @@ body {
 .meta-grid td.meta-label {
     width: 34%;
     font-weight: bold;
-    border-right: 1.5px solid #000;
+    border-right: 1px solid #000;
 }
 
 /* TABLE OF ITEMS MATCHING TTC REFERENCE IMAGE 100% */
 .items-table {
     width: 100%;
     border-collapse: collapse;
-    border: 2px solid #000;
-    font-size: 10.5px;
+    border: 1.5px solid #000;
+    font-size: 9px;
     margin-bottom: 4px;
 }
 
@@ -112,18 +112,18 @@ body {
     color: #1f4e78;
     font-weight: bold;
     text-align: center;
-    padding: 5px 4px;
+    padding: 4.5px 4px;
     border-left: 1px solid #000;
     border-right: 1px solid #000;
-    border-top: 2px solid #000;
-    border-bottom: 2px solid #000;
-    font-size: 10.5px;
+    border-top: 1.5px solid #000;
+    border-bottom: 1.5px solid #000;
+    font-size: 9px;
 }
 
 .items-table tbody td {
     border: 1px solid #000;
-    padding: 3.5px 6px;
-    height: 18px;
+    padding: 3px 5px;
+    height: 17px;
     vertical-align: middle;
     color: #2f5597;
 }
@@ -134,12 +134,12 @@ body {
 
 .items-table tfoot td {
     font-weight: bold;
-    border-top: 2px solid #000;
-    border-bottom: 2px solid #000;
+    border-top: 1.5px solid #000;
+    border-bottom: 1.5px solid #000;
     border-left: 1px solid #000;
     border-right: 1px solid #000;
-    padding: 4px 6px;
-    font-size: 11px;
+    padding: 3.5px 5px;
+    font-size: 9.5px;
 }
 
 .items-table tfoot td.total-label-cell {
@@ -170,13 +170,13 @@ body {
 .notice-bold {
     font-weight: bold;
     font-style: italic;
-    font-size: 10.5px;
+    font-size: 9px;
     color: #000;
 }
 
 .notice-sub {
     font-style: italic;
-    font-size: 10px;
+    font-size: 8.5px;
     margin-top: 2px;
     margin-bottom: 2px;
     color: #000;
@@ -233,11 +233,11 @@ body {
 </tr>
 <tr>
     <td class="recipient-cell">
-        <div style="font-size: 11px;">Yth</div>
-        <div style="font-size: 11px; margin: 2px 0;">
+        <div style="font-size: 9.5px;">Yth</div>
+        <div style="font-size: 9.5px; font-weight: bold; margin: 2px 0;">
             {{ $customerName }}
         </div>
-        <div style="font-size: 11px;">
+        <div style="font-size: 9px;">
             {{ $suratJalan->alamat_tujuan ?: 'di tempat' }}
         </div>
     </td>
@@ -481,9 +481,9 @@ body {
 </tr>
 <tr>
     <td style="width: 13%;"></td>
-    <td style="width: 17%; text-align: center; font-size: 11px; color: #000;">Penerima</td>
+    <td style="width: 17%; text-align: center; font-size: 9.5px; color: #000;">Penerima</td>
     <td style="width: 40%;"></td>
-    <td style="width: 17%; text-align: center; font-size: 11px; color: #000;">Pengirim</td>
+    <td style="width: 17%; text-align: center; font-size: 9.5px; color: #000;">Pengirim</td>
     <td style="width: 13%;"></td>
 </tr>
 <tr>

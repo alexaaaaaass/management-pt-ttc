@@ -225,7 +225,7 @@ class TransKasBankResource extends Resource
                             ),
 
                         Select::make('supplier_id')
-                            ->label('Vendor Jasa / Supplier (Opsional)')
+                            ->label('Vendor Barang & Jasa / Supplier (Opsional)')
                             ->options(function (?TransKasBank $record): array {
                                 $opts = AppCache::financeVendorOptions();
                                 if ($record?->supplier_id && ! array_key_exists($record->supplier_id, $opts)) {
@@ -240,7 +240,7 @@ class TransKasBankResource extends Resource
                             ->searchable()
                             ->preload()
                             ->live()
-                            ->placeholder('Pilih Vendor Jasa / Supplier (opsional)...')
+                            ->placeholder('Pilih Vendor Barang & Jasa / Supplier (opsional)...')
                             ->helperText(function (Get $get): string {
                                 $vendorId = $get('supplier_id');
                                 if ($vendorId) {
@@ -281,7 +281,7 @@ class TransKasBankResource extends Resource
                                 }
                             })
                             ->createOptionAction(fn (FormAction $action) => $action
-                                ->modalHeading('Tambah Vendor Jasa / Supplier Baru')
+                                ->modalHeading('Tambah Vendor Barang & Jasa / Supplier Baru')
                                 ->modalSubmitActionLabel('Simpan Vendor')
                                 ->modalWidth('lg'))
                             ->createOptionForm(MasterSupplierResource::quickCreateOptionForm(MasterSupplier::KATEGORI_JASA))

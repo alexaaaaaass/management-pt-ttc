@@ -23,7 +23,7 @@ final class TaxType
 
         $upper = strtoupper(str_replace(['-', ' '], '_', trim($value)));
 
-        if (in_array($upper, ['NON_PPN', 'NONPPN', 'NO_PPN', 'TANPA_PPN', '0'], true)) {
+        if (in_array($upper, ['NON_PPN', 'NONPPN', 'NO_PPN', 'TANPA_PPN', 'NPN', '0'], true)) {
             return self::NON_PPN;
         }
 
@@ -41,7 +41,7 @@ final class TaxType
     {
         $normalized = self::normalize($value, '');
         if (! in_array($normalized, [self::PPN, self::NON_PPN], true)) {
-            throw new InvalidArgumentException("Status pajak (tax_type) tidak valid: '{$value}'. Gunakan 'PPN' atau 'NON_PPN'.");
+            throw new InvalidArgumentException("Tipe pajak tidak valid: '{$value}'. Gunakan 'PPN' atau 'NPN'.");
         }
 
         return $normalized;
@@ -53,8 +53,8 @@ final class TaxType
     public static function options(): array
     {
         return [
-            self::PPN     => 'PPN (Berfaktur Pajak / 11%)',
-            self::NON_PPN => 'Non-PPN (Tanpa PPN / 0%)',
+            self::PPN     => 'PPN (11%)',
+            self::NON_PPN => 'NPN (0%)',
         ];
     }
 
@@ -65,13 +65,13 @@ final class TaxType
     {
         return [
             self::PPN     => 'PPN',
-            self::NON_PPN => 'Non-PPN',
+            self::NON_PPN => 'NPN',
         ];
     }
 
     public static function label(?string $value): string
     {
-        return self::normalize($value) === self::NON_PPN ? 'Non-PPN' : 'PPN';
+        return self::normalize($value) === self::NON_PPN ? 'NPN' : 'PPN';
     }
 
     public static function badgeColor(?string $value): string

@@ -813,7 +813,7 @@ class InvoiceService
             InvoiceLog::record(
                 invoice: $invoice,
                 action: InvoiceLog::ACTION_PPN_TOGGLED,
-                title: $wasPpn ? 'Status pajak diubah ke Non-PPN (0%)' : 'PPN 11% diterapkan',
+                title: $wasPpn ? 'Status pajak diubah ke NPN (0%)' : 'PPN 11% diterapkan',
                 description: 'Grand Total kini Rp ' . number_format((float) ($invoice->grand_total ?? 0), 0, ',', '.'),
                 actor: $actor
             );

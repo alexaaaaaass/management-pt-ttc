@@ -96,7 +96,7 @@ class MaterialLedgerTable
                         'SUBCOUNT_OUT'    => 'Subcount Out',
                         'SUBCOUNT_IN'     => 'Subcount In',
                         'RECLASSIFY_OUT'  => 'Reklasifikasi Keluar (PPN)',
-                        'RECLASSIFY_IN'   => 'Reklasifikasi Masuk (Non-PPN)',
+                        'RECLASSIFY_IN'   => 'Reklasifikasi Masuk (NPN)',
                     ]),
 
                 /*

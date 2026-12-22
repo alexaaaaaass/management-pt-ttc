@@ -545,7 +545,7 @@ class PracetakStockService
         }
 
         if ($fromTax === TaxType::NON_PPN && $toTax === TaxType::PPN) {
-            throw new \DomainException('Reklasifikasi stok plate dari Non-PPN ke PPN dilarang oleh sistem karena tidak memiliki Faktur Pajak Masukan.');
+            throw new \DomainException('Reklasifikasi stok plate dari NPN ke PPN dilarang oleh sistem karena tidak memiliki Faktur Pajak Masukan.');
         }
 
         $reason = trim($reason);
@@ -602,7 +602,7 @@ class PracetakStockService
             $target->save();
 
             $prefix = $isOpeningSplit ? 'SPLIT-PLT' : 'RECLASS-PLT';
-            $notePrefix = $isOpeningSplit ? 'Pecah Saldo Awal Plate (PPN -> Non-PPN)' : 'Reklasifikasi 1 Arah Plate (PPN -> Non-PPN)';
+            $notePrefix = $isOpeningSplit ? 'Pecah Saldo Awal Plate (PPN -> NPN)' : 'Reklasifikasi 1 Arah Plate (PPN -> NPN)';
             $txNo = $prefix . '-' . now()->format('YmdHis');
 
             PracetakMaterialMovement::create([

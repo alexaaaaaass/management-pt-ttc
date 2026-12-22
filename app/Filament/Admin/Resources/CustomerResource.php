@@ -54,7 +54,7 @@ class CustomerResource extends Resource
                 ->required(),
 
             Select::make('default_tax_type')
-                ->label('Default Status Pajak (PPN / Non-PPN)')
+                ->label('Default Tipe Pajak (PPN / NPN)')
                 ->options(TaxType::options())
                 ->default(TaxType::PPN)
                 ->native(false)

@@ -386,8 +386,8 @@ class PoBillingResource extends Resource
                                         }),
 
                                     Select::make('supplier_id')
-                                        ->label('Vendor Jasa / Supplier')
-                                        ->placeholder('Pilih Vendor Jasa (atau klik + untuk tambah baru)...')
+                                        ->label('Vendor Barang & Jasa / Supplier')
+                                        ->placeholder('Pilih Vendor Barang & Jasa (atau klik + untuk tambah baru)...')
                                         ->options(function (?PoBilling $record): array {
                                             $opts = AppCache::financeVendorOptions();
                                             if ($record?->supplier_id && ! array_key_exists($record->supplier_id, $opts)) {
@@ -426,7 +426,7 @@ class PoBillingResource extends Resource
                                             static::recalculateRootTotals($set, $get);
                                         })
                                         ->createOptionAction(fn (FormAction $action) => $action
-                                            ->modalHeading('Tambah Vendor Jasa Baru')
+                                            ->modalHeading('Tambah Vendor Barang & Jasa Baru')
                                             ->modalSubmitActionLabel('Simpan Vendor')
                                             ->modalWidth('lg'))
                                         ->createOptionForm(MasterSupplierResource::quickCreateOptionForm(MasterSupplier::KATEGORI_JASA))
@@ -584,8 +584,8 @@ class PoBillingResource extends Resource
                                             Select::make('ppn_rate')
                                                 ->label('Tarif PPN')
                                                 ->options([
-                                                    '0'  => '0% (Non-PKP / Tanpa PPN)',
-                                                    '11' => '11% (PPN PKP)',
+                                                    '0'  => '0% (NPN)',
+                                                    '11' => '11% (PPN)',
                                                 ])
                                                 ->default('11')
                                                 ->disabled(fn (Get $get): bool => ($get('source_type') ?: PoBilling::SOURCE_PO_LPB) === PoBilling::SOURCE_PO_LPB)

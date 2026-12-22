@@ -165,7 +165,7 @@ class MasterSupplierResource extends Resource
         return $form
             ->schema([
                 Section::make('Identitas & Klasifikasi')
-                    ->description('Gunakan satu master untuk Supplier Material (Purchasing), Vendor Subcount (PPIC), dan Vendor Jasa (Finance).')
+                    ->description('Gunakan satu master untuk Supplier Material (Purchasing), Vendor Subcount (PPIC), dan Vendor Barang & Jasa (Finance).')
                     ->columns(2)
                     ->schema([
                         Select::make('kategori_vendor')
@@ -284,7 +284,7 @@ class MasterSupplierResource extends Resource
                     ]),
 
                 Section::make('Pengaturan Pajak & Default Finance')
-                    ->description('Opsional — mempercepat pencatatan Bank Keluar, Operasional, dan Tagihan Vendor Jasa (PPh 23 / TOP).')
+                    ->description('Opsional — mempercepat pencatatan Bank Keluar, Operasional, dan Tagihan Vendor Barang & Jasa (PPh 23 / TOP).')
                     ->collapsed()
                     ->columns(2)
                     ->schema([

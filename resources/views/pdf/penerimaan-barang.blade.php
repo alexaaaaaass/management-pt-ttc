@@ -1,20 +1,19 @@
 <!DOCTYPE html>
-<html>
-
+<html lang="id">
 <head>
     <meta charset="utf-8">
-
+    <title>Laporan Penerimaan Barang - {{ $pb->no_penerimaan }}</title>
     <style>
-
-        
         @page {
-            margin: 20px;
+            margin: 18px 24px;
         }
 
         body {
-            font-family: DejaVu Sans;
-            font-size: 11px;
-            color: #000;
+            font-family: DejaVu Sans, Arial, Helvetica, sans-serif;
+            font-size: 8.8px;
+            color: #111827;
+            line-height: 1.38;
+            margin: 0;
         }
 
         table {
@@ -23,48 +22,105 @@
         }
 
         .border {
-            border: 1px solid #000;
+            border: 1px solid #334155;
         }
 
         td,
         th {
-            padding: 6px;
+            padding: 4.5px 6px;
             vertical-align: top;
         }
 
+        .header-table {
+            border: 1px solid #334155;
+        }
+
+        .header-table td {
+            border: none;
+            padding: 7px 8px;
+            vertical-align: middle;
+        }
+
         .company-name {
-            font-size: 20px;
+            font-size: 11.5px;
             font-weight: bold;
+            color: #0f172a;
+            letter-spacing: 0.2px;
+            margin-bottom: 2px;
+        }
+
+        .company-info {
+            font-size: 8px;
+            color: #475569;
+            line-height: 1.4;
         }
 
         .title {
-            font-size: 22px;
+            font-size: 11.5px;
             font-weight: bold;
             text-align: right;
+            color: #1e3a8a;
+            letter-spacing: 0.3px;
+            line-height: 1.25;
+        }
+
+        .doc-subtitle {
+            font-size: 8px;
+            text-align: right;
+            color: #64748b;
+            margin-top: 2px;
         }
 
         .section {
-            border: 1px solid #000;
-            margin-top: 12px;
+            border: 1px solid #334155;
+            margin-top: 8px;
         }
 
         .no-border td {
             border: none;
-            padding: 4px;
+            padding: 3px 6px;
+            font-size: 8.5px;
+        }
+
+        .meta-label {
+            font-weight: bold;
+            color: #334155;
+        }
+
+        .section-bar {
+            border: 1px solid #334155;
+            border-bottom: none;
+            margin-top: 10px;
+            background: #f1f5f9;
+        }
+
+        .section-bar th {
+            text-align: center;
+            font-size: 8.5px;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+            color: #1e293b;
+            padding: 4.5px 6px;
         }
 
         .item-table th,
-     .item-table td{
-    border:1px solid #000;
-}
+        .item-table td {
+            border: 1px solid #334155;
+            font-size: 8.5px;
+            padding: 4.5px 5px;
+        }
 
-       .item-table th {
-    text-align: center;
-    background: #80a9ec; /* Biru */
-    color: #fff;
-    font-weight: bold;
-}
+        .item-table th {
+            text-align: center;
+            background: #1f4e78;
+            color: #ffffff;
+            font-weight: bold;
+            vertical-align: middle;
+        }
 
+        .item-table tbody tr:nth-child(even) td {
+            background: #f8fafc;
+        }
 
         .text-center {
             text-align: center;
@@ -75,22 +131,28 @@
         }
 
         .signature {
-            margin-top: 60px;
+            margin-top: 28px;
         }
 
         .signature td {
             border: none;
             text-align: center;
-            padding-top: 70px;
+            font-size: 8.5px;
+            padding: 3px 6px;
+        }
+
+        .sig-space {
+            height: 46px;
         }
 
         footer {
             position: fixed;
-            bottom: -5px;
+            bottom: -4px;
             left: 0;
             right: 0;
             text-align: center;
-            font-size: 10px;
+            font-size: 7.5px;
+            color: #64748b;
         }
 
         .pagenum:before {
@@ -100,348 +162,131 @@
         .pagecount:before {
             content: counter(pages);
         }
-        .total-box{
-    margin-top:12px;
-    width:40%;
-    float:right;
-}
-
-.total-box td{
-    border:1px solid #000;
-    padding:6px;
-}
-
-.total-title{
-    background:#1f4e78;
-    color:#fff;
-    font-weight:bold;
-}
-
-.text-bold{
-    font-weight:bold;
-}
     </style>
-
 </head>
-
 <body>
-
     {{-- HEADER --}}
-
-    <table class="border">
-
+    <table class="header-table">
         <tr>
-
-            <td width="12%" style="border:none">
-
-                <img src="{{ public_path('images/logo.png') }}" width="70">
-
+            <td width="11%" style="text-align:center;">
+                <img src="{{ public_path('images/logo.png') }}" width="48" alt="Logo TTC">
             </td>
-
-            <td width="53%" style="border:none">
-
-                <div class="company-name">
-                    PT. TEKNOGRAFI TRI CAWANASKA
+            <td width="55%">
+                <div class="company-name">PT. TEKNOGRAFI TRI CAWANASKA</div>
+                <div class="company-info">
+                    Pergudangan Sentra Singosari, Ardimulyo, Singosari, Malang<br>
+                    Email: teknografitricawanaska@gmail.com | Telp: +62895 3391 07709
                 </div>
-
-                Pergudangan Sentra Singosari<br>
-                Ardimulyo, Singosari, Malang<br>
-
-                Email : teknografitricawanaska@gmail.com<br>
-
-                Telp : +62895 3391 07709
-
             </td>
-
-            <td width="35%" style="border:none">
-
-                <div class="title">
-
-                    LAPORAN PENERIMAAN BARANG
-
-                </div>
-
+            <td width="34%">
+                <div class="title">LAPORAN PENERIMAAN BARANG</div>
+                <div class="doc-subtitle">{{ $pb->no_penerimaan }} · {{ \App\Support\TaxType::label($pb->resolved_tax_type) }}</div>
             </td>
-
         </tr>
-
     </table>
-
 
     {{-- INFORMASI --}}
-
     <table class="section no-border">
-
         <tr>
-
-            <td width="23%"><b>No.Penerimaan Barang</b></td>
-
-            <td width="27%">: {{ $pb->no_penerimaan }}</td>
-
-            <td width="20%"><b>Referensi (No.PO)</b></td>
-
-            <td>: {{ $pb->purchaseOrder->no_po }}</td>
-
+            <td width="20%" class="meta-label">No. Penerimaan</td>
+            <td width="30%">: {{ $pb->no_penerimaan }}</td>
+            <td width="18%" class="meta-label">Referensi (No. PO)</td>
+            <td width="32%">: {{ $pb->purchaseOrder?->no_po ?? '-' }}</td>
         </tr>
-
         <tr>
-
-            <td><b>Tgl.Penerimaan</b></td>
-
-            <td>: {{ \Carbon\Carbon::parse($pb->tanggal_terima)->format('d-m-Y') }}</td>
-
-            <td></td>
-
-            <td></td>
-
+            <td class="meta-label">Tgl. Penerimaan</td>
+            <td>: {{ $pb->tanggal_terima ? \Carbon\Carbon::parse($pb->tanggal_terima)->format('d-m-Y') : '-' }}</td>
+            <td class="meta-label">Status Pajak</td>
+            <td>: {{ \App\Support\TaxType::label($pb->resolved_tax_type) }}</td>
         </tr>
-
         <tr>
-
-            <td><b>Supplier</b></td>
-
-            <td>: {{ $pb->purchaseOrder->supplier->nama_supplier ?? '-' }}</td>
-
-            <td></td>
-
-            <td></td>
-
+            <td class="meta-label">Supplier</td>
+            <td>: {{ $pb->purchaseOrder?->supplier?->nama_supplier ?? '-' }}</td>
+            <td class="meta-label">No. Surat Jalan</td>
+            <td>: {{ $pb->no_surat_jalan ?: '-' }}</td>
         </tr>
-
         <tr>
-
-            <td><b>No.Surat Jalan</b></td>
-
-            <td>: {{ $pb->no_surat_jalan }}</td>
-
-            <td></td>
-
-            <td></td>
-
-        </tr>
-
-        <tr>
-
-            <td><b>No.Pol / Nama Pengirim</b></td>
-
+            <td class="meta-label">No. Pol / Pengirim</td>
             <td>
-
-                : {{ $pb->nopol_kendaraan ?: '-' }}
-
-                @if($pb->nama_pengirim)
-
-                    / {{ $pb->nama_pengirim }}
-
-                @endif
-
+                : {{ $pb->nopol_kendaraan ?: '-' }}@if($pb->nama_pengirim) / {{ $pb->nama_pengirim }}@endif
             </td>
-
-            <td></td>
-
-            <td></td>
-
+            <td class="meta-label">Keterangan</td>
+            <td>: {{ $pb->catatan_pengiriman ?: '-' }}</td>
         </tr>
-
-        <tr>
-
-            <td><b>Keterangan</b></td>
-
-            <td colspan="3">
-
-                : {{ $pb->catatan_pengiriman ?: '-' }}
-
-            </td>
-
-        </tr>
-
     </table>
-
 
     {{-- JUDUL ITEM --}}
-
-    <table class="border" style="margin-top:10px;">
-
+    <table class="section-bar">
         <tr>
-
-            <th style="text-align:center">
-
-                DATA ITEM
-
-            </th>
-
+            <th>DATA ITEM PENERIMAAN</th>
         </tr>
-
     </table>
-
 
     {{-- TABEL ITEM --}}
-
-   <table class="item-table">
-
-    <thead>
-
-    <tr>
-
-        <th width="5%">No</th>
-
-        <th width="12%">Kode</th>
-
-        <th>Nama Item</th>
-
-        <th width="8%">Qty PO</th>
-
-        <th width="10%">Diterima Sebelum</th>
-
-        <th width="10%">Diterima</th>
-
-        <th width="8%">Sisa</th>
-
-        <th width="8%">Satuan</th>
-
-        <th width="10%">LOT</th>
-
-        <th width="10%">EXP</th>
-
-    </tr>
-
-    </thead>
-
-    <tbody>
-
-@forelse($pb->items as $index => $row)
-
-@php
-
-$poItem = $row->purchaseOrderItem;
-
-$qtyPO = $poItem->qty_po;
-
-$qtyTerima = $row->qty_terima;
-
-// qty_received sekarang sudah termasuk penerimaan ini,
-// jadi kurangi agar mendapatkan penerimaan sebelumnya.
-$qtySebelumnya = max(0, $poItem->qty_received - $qtyTerima);
-
-$sisa = $qtyPO - $poItem->qty_received;
-
-@endphp
-
-<tr>
-
-<td align="center">
-{{ $index+1 }}
-</td>
-
-<td>
-{{ $poItem->item->kode_material }}
-</td>
-
-<td>
-{{ $poItem->item->nama_master_item }}
-</td>
-
-<td align="right">
-{{ number_format($qtyPO,2) }}
-</td>
-
-<td align="right">
-{{ number_format($qtySebelumnya,2) }}
-</td>
-
-<td align="right">
-<strong>{{ number_format($qtyTerima,2) }}</strong>
-</td>
-
-<td align="right">
-{{ number_format($sisa,2) }}
-</td>
-
-<td align="center">
-{{ $poItem->item->satuan->nama_satuan }}
-</td>
-
-<td align="center">
-{{ $row->no_lot ?: '-' }}
-</td>
-
-<td align="center">
-{{ $row->tgl_exp ? \Carbon\Carbon::parse($row->tgl_exp)->format('d-m-Y') : '-' }}
-</td>
-
-</tr>
-
-@empty
-
-<tr>
-
-<td colspan="10" align="center">
-
-Tidak ada data item.
-
-</td>
-
-</tr>
-
-@endforelse
-
-</tbody>
-
-</table>
-
-
-    {{-- TANDA TANGAN --}}
-
-    <table class="signature">
-
-        <tr>
-
-            <td>
-
-                Pengirim,
-
-            </td>
-
-            <td>
-
-                Penerima,
-
-            </td>
-
-        </tr>
-
-        <tr>
-
-            <td>
-
-                (........................................)
-
-            </td>
-
-            <td>
-
-                (........................................)
-
-            </td>
-
-        </tr>
-
+    <table class="item-table">
+        <thead>
+            <tr>
+                <th width="4%">No</th>
+                <th width="13%">Kode</th>
+                <th>Nama Item</th>
+                <th width="9%">Qty PO</th>
+                <th width="10%">Diterima Sblm</th>
+                <th width="10%">Diterima</th>
+                <th width="9%">Sisa</th>
+                <th width="9%">Satuan</th>
+                <th width="9%">LOT</th>
+                <th width="10%">EXP</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse($pb->items as $index => $row)
+                @php
+                    $poItem = $row->purchaseOrderItem;
+                    $qtyPO = (float) ($poItem?->qty_po ?? 0);
+                    $qtyTerima = (float) ($row->qty_terima ?? 0);
+                    $qtySebelumnya = max(0, (float) ($poItem?->qty_received ?? 0) - $qtyTerima);
+                    $sisa = max(0, $qtyPO - (float) ($poItem?->qty_received ?? 0));
+                    $kodeItem = $poItem?->item?->kode_master_item ?: ($poItem?->item?->kode_material ?? '-');
+                @endphp
+                <tr>
+                    <td class="text-center">{{ $index + 1 }}</td>
+                    <td>{{ $kodeItem }}</td>
+                    <td>{{ $poItem?->item?->nama_master_item ?? '-' }}</td>
+                    <td class="text-right">{{ number_format($qtyPO, 2) }}</td>
+                    <td class="text-right">{{ number_format($qtySebelumnya, 2) }}</td>
+                    <td class="text-right"><strong>{{ number_format($qtyTerima, 2) }}</strong></td>
+                    <td class="text-right">{{ number_format($sisa, 2) }}</td>
+                    <td class="text-center">{{ $poItem?->item?->satuan?->nama_satuan ?? '-' }}</td>
+                    <td class="text-center">{{ $row->no_lot ?: '-' }}</td>
+                    <td class="text-center">{{ $row->tgl_exp ? \Carbon\Carbon::parse($row->tgl_exp)->format('d-m-Y') : '-' }}</td>
+                </tr>
+            @empty
+                <tr>
+                    <td colspan="10" class="text-center">Tidak ada data item.</td>
+                </tr>
+            @endforelse
+        </tbody>
     </table>
 
+    {{-- TANDA TANGAN --}}
+    <table class="signature">
+        <tr>
+            <td width="50%">Pengirim,</td>
+            <td width="50%">Penerima,</td>
+        </tr>
+        <tr>
+            <td class="sig-space"></td>
+            <td class="sig-space"></td>
+        </tr>
+        <tr>
+            <td>(........................................)</td>
+            <td>(........................................)</td>
+        </tr>
+    </table>
 
     {{-- FOOTER --}}
-
     <footer>
-
-        Halaman
-
-        <span class="pagenum"></span>
-
-        /
-
-        <span class="pagecount"></span>
-
+        Halaman <span class="pagenum"></span> / <span class="pagecount"></span>
     </footer>
-
 </body>
-
 </html>

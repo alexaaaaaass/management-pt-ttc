@@ -161,14 +161,14 @@ class FinishGoodStockResource extends Resource
                         }),
 
                     Tables\Actions\Action::make('reclassify')
-                        ->label('Reklasifikasi (PPN → Non-PPN)')
+                        ->label('Reklasifikasi (PPN → NPN)')
                         ->icon('heroicon-o-arrows-right-left')
                         ->color('warning')
                         ->visible(fn (FinishGoodStock $record): bool => $record->tax_type === TaxType::PPN
                             && (float) $record->available > 0
                             && (bool) auth()->user()?->hasAnyRole(['super_admin', 'direktur', 'finance']))
-                        ->modalHeading(fn (FinishGoodStock $record) => 'Reklasifikasi 1 Arah Barang Jadi (PPN → Non-PPN): ' . ($record->finishGoodItem?->nama_barang ?? '-'))
-                        ->modalDescription('Memindahkan Free Buffer Stock dari jalur PPN ke Non-PPN secara tercatat. Non-PPN tidak dapat dikembalikan ke PPN.')
+                        ->modalHeading(fn (FinishGoodStock $record) => 'Reklasifikasi 1 Arah Barang Jadi (PPN → NPN): ' . ($record->finishGoodItem?->nama_barang ?? '-'))
+                        ->modalDescription('Memindahkan Free Buffer Stock dari jalur PPN ke NPN secara tercatat. NPN tidak dapat dikembalikan ke PPN.')
                         ->modalSubmitActionLabel('Proses Reklasifikasi')
                         ->form(fn (FinishGoodStock $record): array => [
                             Forms\Components\Placeholder::make('fg_free_info')
@@ -176,7 +176,7 @@ class FinishGoodStockResource extends Resource
                                 ->content(number_format((float) $record->available, 0, ',', '.') . ' pcs'),
 
                             Forms\Components\TextInput::make('qty')
-                                ->label('Qty Dipindahkan ke Non-PPN (pcs)')
+                                ->label('Qty Dipindahkan ke NPN (pcs)')
                                 ->numeric()
                                 ->required()
                                 ->minValue(1)
@@ -184,7 +184,7 @@ class FinishGoodStockResource extends Resource
 
                             Forms\Components\Textarea::make('reason')
                                 ->label('Alasan Reklasifikasi (Wajib)')
-                                ->placeholder('Contoh: Alokasi buffer stock PPN untuk pemenuhan SO Non-PPN disetujui Finance')
+                                ->placeholder('Contoh: Alokasi buffer stock PPN untuk pemenuhan SO NPN disetujui Finance')
                                 ->required()
                                 ->minLength(5)
                                 ->rows(3),
@@ -201,7 +201,7 @@ class FinishGoodStockResource extends Resource
 
                                 Notification::make()
                                     ->title('Reklasifikasi Barang Jadi Berhasil')
-                                    ->body(number_format((float) $data['qty'], 0, ',', '.') . " pcs dipindahkan dari PPN ke Non-PPN.")
+                                    ->body(number_format((float) $data['qty'], 0, ',', '.') . " pcs dipindahkan dari PPN ke NPN.")
                                     ->success()
                                     ->send();
                             } catch (\Throwable $e) {
@@ -222,7 +222,7 @@ class FinishGoodStockResource extends Resource
                             && (float) $record->available > 0
                             && (bool) auth()->user()?->hasAnyRole(['super_admin', 'direktur', 'finance', 'warehouse']))
                         ->modalHeading(fn (FinishGoodStock $record) => 'Pecah Saldo Awal Barang Jadi: ' . ($record->finishGoodItem?->nama_barang ?? '-'))
-                        ->modalDescription('Memindahkan sebagian saldo awal eksisting barang jadi dari PPN ke Non-PPN tanpa mengubah total fisik gudang.')
+                        ->modalDescription('Memindahkan sebagian saldo awal eksisting barang jadi dari PPN ke NPN tanpa mengubah total fisik gudang.')
                         ->modalSubmitActionLabel('Pecah Saldo')
                         ->form(fn (FinishGoodStock $record): array => [
                             Forms\Components\Placeholder::make('fg_split_info')
@@ -230,7 +230,7 @@ class FinishGoodStockResource extends Resource
                                 ->content(number_format((float) $record->available, 0, ',', '.') . ' pcs'),
 
                             Forms\Components\TextInput::make('qty')
-                                ->label('Qty Dialokasikan ke Non-PPN (pcs)')
+                                ->label('Qty Dialokasikan ke NPN (pcs)')
                                 ->numeric()
                                 ->required()
                                 ->minValue(1)
@@ -238,7 +238,7 @@ class FinishGoodStockResource extends Resource
 
                             Forms\Components\Textarea::make('reason')
                                 ->label('Catatan Pecah Saldo Awal')
-                                ->default('Pecah saldo awal barang jadi PPN / Non-PPN')
+                                ->default('Pecah saldo awal barang jadi PPN / NPN')
                                 ->required()
                                 ->rows(2),
                         ])
@@ -249,13 +249,13 @@ class FinishGoodStockResource extends Resource
                                     fromTaxType: TaxType::PPN,
                                     toTaxType: TaxType::NON_PPN,
                                     qty: (float) $data['qty'],
-                                    reason: (string) ($data['reason'] ?: 'Pecah saldo awal barang jadi PPN / Non-PPN'),
+                                    reason: (string) ($data['reason'] ?: 'Pecah saldo awal barang jadi PPN / NPN'),
                                     source: 'OPENING_BALANCE_SPLIT'
                                 );
 
                                 Notification::make()
                                     ->title('Saldo Awal Barang Jadi Dipecah')
-                                    ->body(number_format((float) $data['qty'], 0, ',', '.') . " pcs dipindahkan ke keranjang Non-PPN.")
+                                    ->body(number_format((float) $data['qty'], 0, ',', '.') . " pcs dipindahkan ke keranjang NPN.")
                                     ->success()
                                     ->send();
                             } catch (\Throwable $e) {

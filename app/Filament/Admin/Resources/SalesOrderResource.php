@@ -286,7 +286,7 @@ class SalesOrderResource extends Resource
                                 ->required(),
 
                             Forms\Components\Select::make('tax_type')
-                                ->label('Status Pajak (PPN / Non-PPN)')
+                                ->label('Status Pajak (PPN / NPN)')
                                 ->options(TaxType::options())
                                 ->default(TaxType::PPN)
                                 ->native(false)
@@ -301,7 +301,7 @@ class SalesOrderResource extends Resource
                                 })
                                 ->helperText(fn (Get $get): string => filled($get('order_confirmation_id'))
                                     ? 'Otomatis mewarisi dari Order Confirmation.'
-                                    : 'Menentukan keranjang stok PPN / Non-PPN pada SPK, Gudang, dan PPN Invoice.'),
+                                    : 'Menentukan keranjang stok PPN / NPN pada SPK, Gudang, dan Invoice.'),
 
                             Forms\Components\TextInput::make('no_sales_order')
                                 ->disabled(fn (string $operation) => $operation === 'edit')

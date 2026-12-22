@@ -377,7 +377,7 @@ class FinishGoodStockService
         }
 
         if ($fromTax === TaxType::NON_PPN && $toTax === TaxType::PPN) {
-            throw new InvalidArgumentException('Reklasifikasi barang jadi dari Non-PPN ke PPN dilarang oleh sistem.');
+            throw new InvalidArgumentException('Reklasifikasi barang jadi dari NPN ke PPN dilarang oleh sistem.');
         }
 
         $reason = trim($reason);
@@ -415,8 +415,8 @@ class FinishGoodStockService
             $tgt->update(['on_hand' => $tgtAfter]);
 
             $label = $source === 'OPENING_BALANCE_SPLIT'
-                ? 'Pecah Saldo Awal FG (PPN -> Non-PPN)'
-                : 'Reklasifikasi 1 Arah FG (PPN -> Non-PPN)';
+                ? 'Pecah Saldo Awal FG (PPN -> NPN)'
+                : 'Reklasifikasi 1 Arah FG (PPN -> NPN)';
 
             FinishGoodMovement::create([
                 'finish_good_item_id' => $finishGoodItemId,

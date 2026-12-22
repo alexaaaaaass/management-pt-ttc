@@ -38,13 +38,13 @@ class PurchaseRequestResource extends Resource
                             ->required(),
 
                         Forms\Components\Select::make('tax_type')
-                            ->label('Jalur Pajak (PPN / Non-PPN)')
+                            ->label('Jalur Pajak (PPN / NPN)')
                             ->options(\App\Support\TaxType::options())
                             ->default(\App\Support\TaxType::PPN)
                             ->required()
                             ->disabled(fn (?PurchaseRequest $record): bool => (bool) ($record && $record->purchaseOrders()->exists()))
                             ->dehydrated()
-                            ->helperText('Material Non-PPN hanya dapat digunakan pada SPK Non-PPN, dan sebaliknya.'),
+                            ->helperText('Material NPN hanya dapat digunakan pada SPK NPN, dan sebaliknya.'),
                     ])->columns(3),
 
                 Forms\Components\Section::make('Item Request')
