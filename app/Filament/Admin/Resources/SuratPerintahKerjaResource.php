@@ -516,6 +516,20 @@ public static function getNavigationLabel(): string
                 Tables\Actions\ViewAction::make()
                     ->icon('heroicon-o-eye'),
 
+                Tables\Actions\Action::make('preview_pdf')
+                    ->label('Preview PDF')
+                    ->icon('heroicon-o-printer')
+                    ->color('info')
+                    ->url(fn (MasterSpk $record) => route('master-spk.preview', $record))
+                    ->openUrlInNewTab(),
+
+                Tables\Actions\Action::make('download_pdf')
+                    ->label('Download PDF')
+                    ->icon('heroicon-o-arrow-down-tray')
+                    ->color('success')
+                    ->url(fn (MasterSpk $record) => route('master-spk.download', $record))
+                    ->openUrlInNewTab(),
+
                 Tables\Actions\EditAction::make()
                     ->visible(fn ($record) => $record->status !== 'FINISH'),
 

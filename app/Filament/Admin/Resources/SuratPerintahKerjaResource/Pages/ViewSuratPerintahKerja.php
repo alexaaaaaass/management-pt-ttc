@@ -21,6 +21,21 @@ class ViewSuratPerintahKerja extends ViewRecord
         $unpacked = (int) $this->record->unpacked_finishing_qty;
 
         return [
+            Actions\Action::make('preview_pdf')
+                ->label('Preview PDF')
+                ->icon('heroicon-o-printer')
+                ->color('info')
+                ->url(fn () => route('master-spk.preview', $this->record))
+                ->openUrlInNewTab(),
+
+            Actions\Action::make('download_pdf')
+                ->label('Download PDF')
+                ->icon('heroicon-o-arrow-down-tray')
+                ->color('success')
+                ->outlined()
+                ->url(fn () => route('master-spk.download', $this->record))
+                ->openUrlInNewTab(),
+
             Actions\Action::make('transfer_sisa_buffer')
                 ->label('Transfer Sisa ke Buffer Stock (+' . number_format($unpacked, 0, ',', '.') . ' pcs)')
                 ->icon('heroicon-o-arrow-up-on-square-stack')

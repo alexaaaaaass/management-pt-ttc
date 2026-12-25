@@ -12,6 +12,7 @@ use App\Http\Controllers\SubcountInPdfController;
 use App\Http\Controllers\SubcountOutPdfController;
 use App\Http\Controllers\ExternalReturnPdfController;
 use App\Http\Controllers\IMRPrintingPdfController;
+use App\Http\Controllers\MasterSpkPdfController;
 use App\Http\Controllers\PenerimaanBarangPdfController;
 use App\Http\Controllers\BeritaAcaraController;
 use App\Http\Controllers\BeritaAcaraPdfController;
@@ -290,6 +291,22 @@ Route::middleware('auth')->group(function () {
         '/imr/{imr}/preview',
         [IMRPrintingPdfController::class, 'preview']
     )->name('imr.preview');
+
+    /*
+    |----------------------------------------------------------------------
+    | Master SPK PDF
+    |----------------------------------------------------------------------
+    */
+
+    Route::get(
+        '/master-spk/{masterSpk}/preview',
+        [MasterSpkPdfController::class, 'preview']
+    )->name('master-spk.preview');
+
+    Route::get(
+        '/master-spk/{masterSpk}/download',
+        [MasterSpkPdfController::class, 'download']
+    )->name('master-spk.download');
 
     /*
     |----------------------------------------------------------------------
