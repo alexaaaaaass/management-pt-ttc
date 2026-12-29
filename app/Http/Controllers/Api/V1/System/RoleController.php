@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api\V1\System;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -13,17 +15,26 @@ class RoleController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Role::with('permissions')->withCount(['users', 'permissions']);
+        $query = Role::with('permissions')->withCount('permissions');
 
         if ($search = $request->input('search')) {
             $query->where('name', 'like', "%{$search}%");
         }
 
+        $modelHasRolesTable = config('permission.table_names.model_has_roles', 'model_has_roles');
+        $rolePivotKey = config('permission.column_names.role_pivot_key') ?: 'role_id';
+
+        $userCounts = DB::table($modelHasRolesTable)
+            ->select($rolePivotKey, DB::raw('COUNT(*) as total'))
+            ->where('model_type', User::class)
+            ->groupBy($rolePivotKey)
+            ->pluck('total', $rolePivotKey);
+
         $roles = $query->orderBy('name')->get()->map(fn (Role $r) => [
             'id'                => $r->id,
             'name'              => $r->name,
             'guard_name'        => $r->guard_name,
-            'users_count'       => $r->users_count,
+            'users_count'       => (int) ($userCounts[$r->id] ?? 0),
             'permissions_count' => $r->permissions_count,
             'permissions'       => $r->permissions->pluck('name'),
         ]);
