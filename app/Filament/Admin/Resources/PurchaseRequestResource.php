@@ -48,13 +48,6 @@ class PurchaseRequestResource extends Resource
                     ])->columns(3),
 
                 Forms\Components\Section::make('Item Request')
-                ->extraAttributes([
-        'style' => '
-            border-left: 5px solid #3b82f6;
-            border-radius: 10px;
-            padding: 12px;
-        ',
-    ])
                     ->schema([
 
                         Forms\Components\Repeater::make('items')
@@ -172,23 +165,43 @@ class PurchaseRequestResource extends Resource
             ->label(fn ($record) =>
                 $record->status === 'otorisasi'
                     ? 'Deotorisasi'
-                    : 'Otorisasi'
+                    : 'Otorisasi (TTD)'
             )
-            ->icon('heroicon-o-arrow-path')
+            ->icon('heroicon-o-check-badge')
             ->color(fn ($record) =>
                 $record->status === 'otorisasi'
                     ? 'danger'
                     : 'success'
             )
-            ->requiresConfirmation()
-            ->action(function ($record) {
-
-                $record->update([
-                    'status' => $record->status === 'otorisasi'
-                        ? 'deotorisasi'
-                        : 'otorisasi',
-                ]);
-
+            ->visible(fn (): bool => app(\App\Services\Signature\DigitalSignatureService::class)->canApprove(auth()->user(), 'approve_purchase::request'))
+            ->modalHeading(fn ($record): string => $record->status === 'otorisasi'
+                ? "Deotorisasi Purchase Request ({$record->nomor_pr})"
+                : "Otorisasi Purchase Request ({$record->nomor_pr})")
+            ->modalDescription(fn ($record): string => $record->status === 'otorisasi'
+                ? 'Status PR akan dikembalikan ke Deotorisasi dan tanda tangan digital pada PDF akan dicabut.'
+                : 'PR akan diotorisasi dan tanda tangan digital Anda otomatis terpasang pada kolom "Disetujui Oleh" di PDF.')
+            ->modalSubmitActionLabel(fn ($record): string => $record->status === 'otorisasi' ? 'Ya, Deotorisasi' : 'Otorisasi & Pasang TTD')
+            ->form(fn ($record): array => $record->status === 'otorisasi'
+                ? [
+                    Forms\Components\Textarea::make('reason')
+                        ->label('Alasan Deotorisasi (Opsional)')
+                        ->rows(2),
+                ]
+                : [
+                    \App\Support\Filament\DigitalApprovalUi::signaturePreviewPlaceholder(),
+                    Forms\Components\Textarea::make('approval_note')
+                        ->label('Catatan Otorisasi (Opsional)')
+                        ->rows(2),
+                ])
+            ->action(function ($record, array $data): void {
+                $sigService = app(\App\Services\Signature\DigitalSignatureService::class);
+                if ($record->status === 'otorisasi') {
+                    $record->update(['status' => 'deotorisasi']);
+                    $sigService->revoke($record, auth()->user(), 'approve_purchase::request', $data['reason'] ?? 'PR dideotorisasi');
+                } else {
+                    $record->update(['status' => 'otorisasi']);
+                    $sigService->approve($record, auth()->user(), 'approve_purchase::request', $data['approval_note'] ?? null);
+                }
             }),
 
         Tables\Actions\Action::make('preview_pdf')
@@ -221,7 +234,7 @@ class PurchaseRequestResource extends Resource
 
     public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
     {
-        return parent::getEloquentQuery()->with(['departemen', 'items']);
+        return parent::getEloquentQuery()->with(['departemen', 'items', 'digitalApprovals']);
     }
 
     public static function getPages(): array

@@ -86,7 +86,7 @@ class FinanceHrdSyncPage extends Page
                     Forms\Components\Select::make('npb_request_id')
                         ->label('Target NPB (Kosongkan untuk Deteksi / Buat NPB Baru)')
                         ->options(fn () => NpbRequest::orderByDesc('id')->get()->mapWithKeys(fn (NpbRequest $n) => [
-                            $n->id => "{$n->nomor_pengajuan} — {$n->periode_utama} ({$n->status})",
+                            $n->id => "{$n->nomor_pengajuan} - {$n->periode_utama} ({$n->status})",
                         ])->toArray())
                         ->default(fn () => $this->summary['npb']['id'] ?? null)
                         ->searchable()

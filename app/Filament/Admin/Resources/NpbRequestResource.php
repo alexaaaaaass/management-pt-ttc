@@ -178,7 +178,7 @@ class NpbRequestResource extends Resource
                                         ->live(onBlur: true),
 
                                     TextInput::make('periode_proyeksi')
-                                        ->label('Periode Proyeksi (Opsional — Bulan 2)')
+                                        ->label('Periode Proyeksi (Opsional, Bulan 2)')
                                         ->default(fn () => now()->addMonth()->translatedFormat('F Y'))
                                         ->placeholder('Contoh: Desember 2026 (kosongkan jika 1 bulan)')
                                         ->live(onBlur: true),
@@ -422,7 +422,7 @@ class NpbRequestResource extends Resource
                                         ->orderColumn('urutan')
                                         ->defaultItems(1)
                                         ->addActionLabel('+ Tambah Pos Kebutuhan Dana')
-                                        ->itemLabel(fn (array $state): ?string => trim(($state['uraian'] ?? 'Pos Baru') . ' — ' . ($state['karakter'] ?? 'Bulanan')))
+                                        ->itemLabel(fn (array $state): ?string => trim(($state['uraian'] ?? 'Pos Baru') . ' - ' . ($state['karakter'] ?? 'Bulanan')))
                                         ->collapsible()
                                         ->schema([
                                             Grid::make(6)
@@ -647,7 +647,7 @@ class NpbRequestResource extends Resource
                         ->requiresConfirmation()
                         ->action(function (NpbRequest $record) {
                             $record->update(['status' => 'SUBMITTED']);
-                            Notification::make()->title("NPB {$record->nomor_pengajuan} diajukan — silakan aktifkan di modul Approval NPB")->success()->send();
+                            Notification::make()->title("NPB {$record->nomor_pengajuan} diajukan, silakan aktifkan di modul Approval NPB")->success()->send();
                         }),
 
                     Action::make('disburse')
@@ -655,8 +655,8 @@ class NpbRequestResource extends Resource
                         ->icon('heroicon-o-banknotes')
                         ->color('primary')
                         ->visible(fn (NpbRequest $r) => $r->status !== 'REJECTED')
-                        ->modalHeading(fn (NpbRequest $r) => "Pencairan Dana NPB — {$r->nomor_pengajuan}")
-                        ->modalDescription('Catat nominal yang disetujui & dicairkan (misal ajukan Rp 100 jt lalu ACC Rp 80 jt). Secara default pencairan TIDAK otomatis masuk ke COA Bank — input uang masuk ke rekening tetap dilakukan manual melalui menu Bank Masuk seperti sebelumnya agar sesuai mutasi bank & anti-dobel.')
+                        ->modalHeading(fn (NpbRequest $r) => "Pencairan Dana NPB: {$r->nomor_pengajuan}")
+                        ->modalDescription('Catat nominal yang disetujui & dicairkan (misal ajukan Rp 100 jt lalu ACC Rp 80 jt). Secara default pencairan TIDAK otomatis masuk ke COA Bank; input uang masuk ke rekening tetap dilakukan manual melalui menu Bank Masuk seperti sebelumnya agar sesuai mutasi bank & anti-dobel.')
                         ->form([
                             DatePicker::make('tanggal_pencairan')
                                 ->label('Tanggal Pencairan')
@@ -714,7 +714,7 @@ class NpbRequestResource extends Resource
 
                             $sumberLabel = NpbRequest::SUMBER_DANA_OPTIONS[$data['sumber_dana_pencairan']] ?? $data['sumber_dana_pencairan'];
                             Notification::make()
-                                ->title("Pencairan NPB {$record->nomor_pengajuan} — Rp " . number_format($nominal, 0, ',', '.'))
+                                ->title("Pencairan NPB {$record->nomor_pengajuan}: Rp " . number_format($nominal, 0, ',', '.'))
                                 ->body($posted
                                     ? "Diposting ke Buku Besar: DEBIT Bank/Kas Tujuan & KREDIT {$sumberLabel} sebesar Rp " . number_format($nominal, 0, ',', '.') . '.'
                                     : 'Tercatat di dokumen NPB tanpa mengubah COA Bank/Modal (silakan input manual di Bank Masuk saat dana masuk rekening).')

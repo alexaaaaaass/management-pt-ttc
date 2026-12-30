@@ -53,15 +53,8 @@ class ViewSuratPerintahKerja extends ViewRecord
     {
         return $infolist
             ->schema([
-                /*
-                |--------------------------------------------------------------------------
-                | RINGKASAN EKSEKUTIF ALUR MANUFAKTUR
-                |--------------------------------------------------------------------------
-                */
+                // Ringkasan progres produksi & pengiriman
                 Section::make('Ringkasan Progres Produksi & Pengiriman')
-                    ->extraAttributes([
-                        'style' => 'border-left: 5px solid #10b981; border-radius: 10px; padding: 12px;',
-                    ])
                     ->schema([
                         Grid::make(6)
                             ->schema([
@@ -103,15 +96,8 @@ class ViewSuratPerintahKerja extends ViewRecord
                             ]),
                     ]),
 
-                /*
-                |--------------------------------------------------------------------------
-                | DETAIL SPK
-                |--------------------------------------------------------------------------
-                */
+                // Detail SPK
                 Section::make('Detail Surat Perintah Kerja')
-                    ->extraAttributes([
-                        'style' => 'border-left: 5px solid #3b82f6; border-radius: 10px; padding: 12px;',
-                    ])
                     ->schema([
                         Grid::make(3)
                             ->schema([
@@ -135,15 +121,15 @@ class ViewSuratPerintahKerja extends ViewRecord
                                     ->numeric(),
 
                                 TextEntry::make('up_satu')
-                                    ->label('UP 1 — Total UP / Repeat')
+                                    ->label('UP 1 (Total UP / Repeat)')
                                     ->placeholder('-'),
 
                                 TextEntry::make('up_dua')
-                                    ->label('UP 2 — Arah Repeat')
+                                    ->label('UP 2 (Arah Repeat)')
                                     ->placeholder('-'),
 
                                 TextEntry::make('up_tiga')
-                                    ->label('UP 3 — Arah Lebar (Lane)')
+                                    ->label('UP 3 (Arah Lebar / Lane)')
                                     ->placeholder('-'),
 
                                 TextEntry::make('ukuran_potong')
@@ -161,15 +147,8 @@ class ViewSuratPerintahKerja extends ViewRecord
                             ])
                     ]),
 
-                /*
-                |--------------------------------------------------------------------------
-                | BILL OF MATERIAL
-                |--------------------------------------------------------------------------
-                */
+                // Bill of Material
                 Section::make('Bill Of Material (Kebutuhan Bahan Baku)')
-                    ->extraAttributes([
-                        'style' => 'border-left: 5px solid #ef4444; border-radius: 10px; padding: 12px;',
-                    ])
                     ->schema([
                         RepeatableEntry::make('salesOrder.itemable.materials')
                             ->schema([
@@ -193,15 +172,8 @@ class ViewSuratPerintahKerja extends ViewRecord
                             ])
                     ]),
 
-                /*
-                |--------------------------------------------------------------------------
-                | STASIUN 1: INFORMASI PRODUKSI PRA-CETAK
-                |--------------------------------------------------------------------------
-                */
+                // Stasiun 1: Pra-Cetak
                 Section::make('1. Informasi Produksi Pra-Cetak (Pre-Press / Plat)')
-                    ->extraAttributes([
-                        'style' => 'border-left: 5px solid #8b5cf6; border-radius: 10px; padding: 12px;',
-                    ])
                     ->schema([
                         RepeatableEntry::make('pracetaks')
                             ->schema([
@@ -237,15 +209,8 @@ class ViewSuratPerintahKerja extends ViewRecord
                             ->placeholder('Belum ada data pengerjaan Pra-Cetak.')
                     ]),
 
-                /*
-                |--------------------------------------------------------------------------
-                | STASIUN 2: INFORMASI PRODUKSI PRINTING
-                |--------------------------------------------------------------------------
-                */
+                // Stasiun 2: Printing
                 Section::make('2. Informasi Produksi Printing (Mesin Cetak)')
-                    ->extraAttributes([
-                        'style' => 'border-left: 5px solid #06b6d4; border-radius: 10px; padding: 12px;',
-                    ])
                     ->schema([
                         RepeatableEntry::make('printings')
                             ->schema([
@@ -282,15 +247,8 @@ class ViewSuratPerintahKerja extends ViewRecord
                             ->placeholder('Belum ada data pengerjaan Printing.')
                     ]),
 
-                /*
-                |--------------------------------------------------------------------------
-                | STASIUN 2B: INFORMASI PRODUKSI DIE MAKING
-                |--------------------------------------------------------------------------
-                */
+                // Stasiun 2B: Die Making
                 Section::make('2B. Informasi Produksi Die Making')
-                    ->extraAttributes([
-                        'style' => 'border-left: 5px solid #0ea5e9; border-radius: 10px; padding: 12px;',
-                    ])
                     ->schema([
                         RepeatableEntry::make('diemakings')
                             ->schema([
@@ -327,15 +285,8 @@ class ViewSuratPerintahKerja extends ViewRecord
                             ->placeholder('Belum ada data pengerjaan Die Making.')
                     ]),
 
-                /*
-                |--------------------------------------------------------------------------
-                | STASIUN 3: INFORMASI PRODUKSI FINISHING
-                |--------------------------------------------------------------------------
-                */
+                // Stasiun 3: Finishing
                 Section::make('3. Informasi Produksi Finishing')
-                    ->extraAttributes([
-                        'style' => 'border-left: 5px solid #f59e0b; border-radius: 10px; padding: 12px;',
-                    ])
                     ->schema([
                         RepeatableEntry::make('finishings')
                             ->schema([
@@ -371,15 +322,8 @@ class ViewSuratPerintahKerja extends ViewRecord
                             ->placeholder('Belum ada data pengerjaan Finishing.')
                     ]),
 
-                /*
-                |--------------------------------------------------------------------------
-                | STASIUN 4: TRANSFER BARANG JADI (PACKAGING)
-                |--------------------------------------------------------------------------
-                */
+                // Stasiun 4: Packaging
                 Section::make('4. Transfer Barang Jadi (Packaging / Pengepakan)')
-                    ->extraAttributes([
-                        'style' => 'border-left: 5px solid #10b981; border-radius: 10px; padding: 12px;',
-                    ])
                     ->schema([
                         RepeatableEntry::make('packagings')
                             ->schema([
@@ -426,15 +370,8 @@ class ViewSuratPerintahKerja extends ViewRecord
                             ->placeholder('Belum ada data hasil Packaging.')
                     ]),
 
-                /*
-                |--------------------------------------------------------------------------
-                | PENGIRIMAN (SURAT JALAN)
-                |--------------------------------------------------------------------------
-                */
+                // Pengiriman (Surat Jalan)
                 Section::make('5. Riwayat Pengiriman (Surat Jalan)')
-                    ->extraAttributes([
-                        'style' => 'border-left: 5px solid #6366f1; border-radius: 10px; padding: 12px;',
-                    ])
                     ->schema([
                         RepeatableEntry::make('suratJalans')
                             ->schema([

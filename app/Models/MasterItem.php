@@ -19,11 +19,71 @@ class MasterItem extends Model
     'lebar',
     'tinggi',
     'berat',
+    'harga_standar',
 
     'satuan_id',
     'category_item_id',
     'type_item_id'
 ];
+
+    protected $casts = [
+        'harga_standar' => 'float',
+    ];
+
+    protected ?float $cachedLatestPoPrice = null;
+    protected bool $hasLoadedLatestPoPrice = false;
+
+    public function purchaseOrderItems()
+    {
+        return $this->hasMany(PurchaseOrderItem::class, 'item_id');
+    }
+
+    public function getLatestPoPriceAttribute(): float
+    {
+        if ($this->hasLoadedLatestPoPrice) {
+            return (float) ($this->cachedLatestPoPrice ?? 0.0);
+        }
+
+        $latestPrice = PurchaseOrderItem::query()
+            ->where('item_id', $this->id)
+            ->where('price', '>', 0)
+            ->whereHas('purchaseOrder', function ($query) {
+                $query->where(function ($q) {
+                    $q->whereNull('status')
+                        ->orWhereNotIn('status', ['cancelled', 'CANCELLED', 'batal', 'BATAL', 'rejected', 'REJECTED']);
+                });
+            })
+            ->latest('id')
+            ->value('price');
+
+        $this->cachedLatestPoPrice = $latestPrice !== null ? (float) $latestPrice : 0.0;
+        $this->hasLoadedLatestPoPrice = true;
+
+        return $this->cachedLatestPoPrice;
+    }
+
+    public function getResolvedHppPriceAttribute(): float
+    {
+        $standard = (float) ($this->harga_standar ?? 0);
+        if ($standard > 0) {
+            return $standard;
+        }
+
+        return $this->latest_po_price;
+    }
+
+    public function getHppPriceSourceAttribute(): string
+    {
+        if ((float) ($this->harga_standar ?? 0) > 0) {
+            return 'standar';
+        }
+
+        if ($this->latest_po_price > 0) {
+            return 'po_terakhir';
+        }
+
+        return 'kosong';
+    }
 
     public function satuan()
     {

@@ -3,21 +3,22 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap" rel="stylesheet">
 
 <style>
-    /* ==========================================================================
-       Accurate Online (AOL) Design System & Global Typography Engine
-       Berlaku untuk SEMUA Menu, Sidebar, Header, Form, Tabel, Modal, & Widget
-       ========================================================================== */
+    /* PT Teknografi Tri Cawanaska ERP Design System (see DESIGN.md) */
     :root {
-        --font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+        --ttc-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        --ttc-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        --ttc-focus-ring: #2563eb;
+        --ttc-radius-control: 8px;
+        --ttc-radius-card: 12px;
+        --font-family: var(--ttc-font-sans) !important;
+        font-family: var(--ttc-font-sans) !important;
     }
 
-    /* 1. Global Universal Selector (Memastikan 100% Elemen di Semua Menu Menggunakan Inter) */
-    *, *::before, *::after {
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+    .dark {
+        --ttc-focus-ring: #60a5fa;
     }
 
-    /* 2. Spesifik Komponen Filament di Seluruh Modul & Menu */
+    /* Typography: Inter for UI readability and tabular numbers, preserving monospace for code elements */
     html, body,
     .fi-body,
     .fi-layout,
@@ -61,12 +62,60 @@
     .fi-tabs-item-label,
     .fi-badge,
     button, input, select, textarea, optgroup {
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+        font-family: var(--ttc-font-sans);
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
     }
 
-    /* 3. Tabular Numerals (Angka Finansial Tegak Lurus Khas Accurate) */
+    code, pre, kbd, samp, .font-mono {
+        font-family: var(--ttc-font-mono);
+    }
+
+    /* Interaction affordances & keyboard focus (R-32, R-39) */
+    a[href],
+    button:not(:disabled),
+    summary,
+    select:not(:disabled),
+    label[for],
+    input[type="checkbox"]:not(:disabled),
+    input[type="radio"]:not(:disabled),
+    [role="button"]:not([aria-disabled="true"]),
+    [role="tab"]:not([aria-disabled="true"]),
+    [role="switch"]:not([aria-disabled="true"]) {
+        cursor: pointer;
+    }
+
+    button:disabled,
+    input:disabled,
+    select:disabled,
+    textarea:disabled,
+    [aria-disabled="true"] {
+        cursor: not-allowed;
+    }
+
+    a:focus-visible,
+    button:focus-visible,
+    summary:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    [tabindex]:not([tabindex="-1"]):focus-visible,
+    [role="button"]:focus-visible,
+    [role="tab"]:focus-visible {
+        outline: 2px solid var(--ttc-focus-ring) !important;
+        outline-offset: 2px !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+            scroll-behavior: auto !important;
+        }
+    }
+
+    /* Tabular numerals for financial & inventory alignment */
     .fi-ta-cell,
     .fi-ta-cell-numeric,
     .fi-in-entry,
@@ -79,7 +128,7 @@
         font-feature-settings: "tnum" 1, "cv02" 1, "cv03" 1, "cv04" 1 !important;
     }
 
-    /* 4. Menu Sidebar (Accurate High-Density Menu Styling) */
+    /* Sidebar typography */
     .fi-sidebar-group-label {
         font-size: 0.72rem !important;
         font-weight: 700 !important;
@@ -104,7 +153,7 @@
         color: #60a5fa !important;
     }
 
-    /* 5. Header Tabel & Form Label */
+    /* Table headers & form labels */
     .fi-ta-header-cell {
         font-size: 0.725rem !important;
         letter-spacing: 0.04em !important;
@@ -125,14 +174,14 @@
         color: #cbd5e1 !important;
     }
 
-    /* 6. Accurate Card & Surface Refinement */
+    /* Card & surface borders */
     .fi-section,
     .fi-ta-ctn,
     .fi-wi-stats-overview-stat,
     .fi-wi-chart {
         border-color: #e2e8f0 !important;
-        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04) !important;
-        border-radius: 0.75rem !important;
+        box-shadow: none !important;
+        border-radius: var(--ttc-radius-card) !important;
     }
     .dark .fi-section,
     .dark .fi-ta-ctn,
@@ -141,18 +190,16 @@
         border-color: rgba(255, 255, 255, 0.09) !important;
     }
 
-    /* 7. Hover Effect pada Stat Cards */
+    /* Subtle hover feedback on stat cards */
     .fi-wi-stats-overview-stat {
-        transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        transition: border-color 0.16s ease !important;
     }
     .fi-wi-stats-overview-stat:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 16px -4px rgba(0, 0, 0, 0.07), 0 4px 6px -2px rgba(0, 0, 0, 0.04) !important;
+        border-color: rgba(37, 99, 235, 0.35) !important;
     }
 
-    /* 8. Canvas Grafik Arus Kas */
+    /* Chart canvas bounds */
     .fi-wi-chart canvas {
-        filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.02));
         max-width: 100% !important;
     }
 
@@ -459,5 +506,33 @@
         text-overflow: clip !important;
         white-space: normal !important;
         line-height: 1.35 !important;
+    }
+
+    /* Touch tap target floor on mobile & tablet touch viewports (R-03) */
+    @media (max-width: 768px) {
+        .fi-tabs-item,
+        .fi-btn,
+        .fhs-tab,
+        .fhs-link,
+        .ess-tab,
+        .ad-chip,
+        .fr-chip-btn,
+        .hrd-nav-link,
+        .gl-seg-btn,
+        .gl-trigger,
+        .gl-chip-btn,
+        .gl-close-btn,
+        .gl-act-link,
+        .cbw-link {
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+        }
+        .ttc-tab-item {
+            min-height: 44px;
+        }
+        .gl-close-btn {
+            min-width: 44px;
+        }
     }
 </style>

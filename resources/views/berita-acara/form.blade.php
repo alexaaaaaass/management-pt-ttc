@@ -47,7 +47,7 @@
         @error('foto_bukti')<span class="text-xs text-red-600">{{ $message }}</span>@enderror
         @error('foto_bukti.*')<span class="text-xs text-red-600">{{ $message }}</span>@enderror
         @if ($beritaAcara?->foto_bukti)
-            <div class="mt-3 flex flex-wrap gap-3">@foreach ($beritaAcara->foto_bukti as $photo)<a href="{{ Storage::disk('public')->url($photo) }}" target="_blank" rel="noopener"><img src="{{ Storage::disk('public')->url($photo) }}" alt="Foto bukti" class="h-20 w-20 rounded object-cover"></a>@endforeach</div>
+            <div class="mt-3 flex flex-wrap gap-3">@foreach ($beritaAcara->foto_bukti as $photo)<a href="{{ Storage::disk('public')->url($photo) }}" target="_blank" rel="noopener"><img src="{{ Storage::disk('public')->url($photo) }}" alt="Foto bukti" width="80" height="80" class="h-20 w-20 rounded object-cover"></a>@endforeach</div>
         @endif
     </label>
     @foreach (['kronologi' => 'Kronologi', 'analisa_produksi' => 'Analisa Produksi', 'tindakan_solusi' => 'Tindakan / Solusi', 'peserta' => 'Peserta', 'agenda' => 'Agenda', 'catatan' => 'Catatan'] as $field => $label)

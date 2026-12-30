@@ -107,7 +107,7 @@ class SubcountInResource extends Resource
                                                 $taxLabel = TaxType::label($out->tax_type);
 
                                                 return [
-                                                    $out->id => "{$out->surat_jalan_subcount} [{$taxLabel}] — {$vendor}{$proses} (Sisa: {$sisa})",
+                                                    $out->id => "{$out->surat_jalan_subcount} [{$taxLabel}] - {$vendor}{$proses} (Sisa: {$sisa})",
                                                 ];
                                             })
                                             ->all();

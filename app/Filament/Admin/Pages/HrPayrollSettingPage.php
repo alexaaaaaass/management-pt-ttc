@@ -288,28 +288,28 @@ class HrPayrollSettingPage extends Page implements HasForms
                                             ->visible(fn (Get $get): bool => (bool) $get('auto_hitung_bpjs'))
                                             ->schema([
                                                 TextInput::make('persen_bpjs_kesehatan')
-                                                    ->label('BPJS Kesehatan — Karyawan')
+                                                    ->label('BPJS Kesehatan (Karyawan)')
                                                     ->suffix('%')
                                                     ->numeric()
                                                     ->step(0.1)
                                                     ->default(1),
 
                                                 TextInput::make('persen_bpjs_ketenagakerjaan')
-                                                    ->label('BPJS Ketenagakerjaan — Karyawan')
+                                                    ->label('BPJS Ketenagakerjaan (Karyawan)')
                                                     ->suffix('%')
                                                     ->numeric()
                                                     ->step(0.1)
                                                     ->default(2),
 
                                                 TextInput::make('persen_bpjs_kes_perusahaan')
-                                                    ->label('BPJS Kesehatan — Perusahaan')
+                                                    ->label('BPJS Kesehatan (Perusahaan)')
                                                     ->suffix('%')
                                                     ->numeric()
                                                     ->step(0.1)
                                                     ->default(4.0),
 
                                                 TextInput::make('persen_bpjs_tk_perusahaan')
-                                                    ->label('BPJS Ketenagakerjaan — Perusahaan')
+                                                    ->label('BPJS Ketenagakerjaan (Perusahaan)')
                                                     ->suffix('%')
                                                     ->numeric()
                                                     ->step(0.1)

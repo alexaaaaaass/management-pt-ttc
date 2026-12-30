@@ -18,11 +18,7 @@ use App\Http\Controllers\BeritaAcaraController;
 use App\Http\Controllers\BeritaAcaraPdfController;
 use Illuminate\Support\Facades\Route;
 
-/*
-|--------------------------------------------------------------------------
-| Web Routes
-|--------------------------------------------------------------------------
-*/
+// Web routes
 
 Route::get('/', function () {
     return redirect('/admin');
@@ -36,40 +32,24 @@ Route::get('/dashboard', function () {
     return view('dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
 
-/*
-|--------------------------------------------------------------------------
-| All authenticated routes
-|--------------------------------------------------------------------------
-*/
+// Authenticated routes
 
 Route::middleware('auth')->group(function () {
 
-    /*
-    |----------------------------------------------------------------------
-    | Profile
-    |----------------------------------------------------------------------
-    */
+    // Profile
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
-    /*
-    |----------------------------------------------------------------------
-    | Berita Acara (Resource + PDF)
-    |----------------------------------------------------------------------
-    */
+    // Berita Acara (Resource + PDF)
 
     Route::get('/berita-acaras/{beritaAcara}/pdf', [BeritaAcaraPdfController::class, 'preview'])
         ->name('berita-acaras.pdf');
 
     Route::resource('berita-acaras', BeritaAcaraController::class);
 
-    /*
-    |----------------------------------------------------------------------
-    | Invoice PDF
-    |----------------------------------------------------------------------
-    */
+    // Invoice PDF
 
     Route::get(
         '/invoice/{invoice}/preview',
@@ -111,11 +91,7 @@ Route::middleware('auth')->group(function () {
         [ApProofController::class, 'downloadPaymentProof']
     )->name('po-bill-pay.proof.download');
 
-    /*
-    |----------------------------------------------------------------------
-    | Surat Jalan PDF
-    |----------------------------------------------------------------------
-    */
+    // Surat Jalan PDF
 
     Route::get(
         '/surat-jalan/{suratJalan}/preview',
@@ -137,11 +113,7 @@ Route::middleware('auth')->group(function () {
         [SuratJalanPdfController::class, 'download']
     )->name('surat-jalan.download');
 
-    /*
-    |----------------------------------------------------------------------
-    | Sales Order PDF
-    |----------------------------------------------------------------------
-    */
+    // Sales Order PDF
 
     Route::get(
         '/sales-order/{salesOrder}/preview',
@@ -153,11 +125,7 @@ Route::middleware('auth')->group(function () {
         [SalesOrderPdfController::class, 'download']
     )->name('sales-order.download');
 
-    /*
-    |----------------------------------------------------------------------
-    | Approval Form PDF
-    |----------------------------------------------------------------------
-    */
+    // Approval Form PDF
 
     Route::get(
         '/approval-form/{approvalForm}/preview',
@@ -169,11 +137,7 @@ Route::middleware('auth')->group(function () {
         [\App\Http\Controllers\ApprovalFormPdfController::class, 'download']
     )->name('approval-form.download');
 
-    /*
-    |----------------------------------------------------------------------
-    | Order Confirmation PDF
-    |----------------------------------------------------------------------
-    */
+    // Order Confirmation PDF
 
     Route::get(
         '/order-confirmation/{orderConfirmation}/preview',
@@ -185,11 +149,7 @@ Route::middleware('auth')->group(function () {
         [\App\Http\Controllers\OrderConfirmationPdfController::class, 'download']
     )->name('order-confirmation.download');
 
-    /*
-    |----------------------------------------------------------------------
-    | Purchase Request PDF
-    |----------------------------------------------------------------------
-    */
+    // Purchase Request PDF
 
     Route::get(
         '/purchase-request/{purchaseRequest}/preview',
@@ -201,11 +161,7 @@ Route::middleware('auth')->group(function () {
         [PurchaseRequestPdfController::class, 'download']
     )->name('purchase-request.download');
 
-    /*
-    |----------------------------------------------------------------------
-    | Purchase Order PDF
-    |----------------------------------------------------------------------
-    */
+    // Purchase Order PDF
 
     Route::get(
         '/purchase-order/{purchaseOrder}/preview',
@@ -217,11 +173,7 @@ Route::middleware('auth')->group(function () {
         [PurchaseOrderPdfController::class, 'download']
     )->name('purchase-order.download');
 
-    /*
-    |----------------------------------------------------------------------
-    | Subcount In PDF
-    |----------------------------------------------------------------------
-    */
+    // Subcount In PDF
 
     Route::get(
         '/subcount-in/{subcountIn}/preview',
@@ -233,11 +185,7 @@ Route::middleware('auth')->group(function () {
         [SubcountInPdfController::class, 'download']
     )->name('subcount-in.download');
 
-    /*
-    |----------------------------------------------------------------------
-    | Subcount Out PDF
-    |----------------------------------------------------------------------
-    */
+    // Subcount Out PDF
 
     Route::get(
         '/subcount-out/{subcountOut}/preview',
@@ -249,11 +197,7 @@ Route::middleware('auth')->group(function () {
         [SubcountOutPdfController::class, 'download']
     )->name('subcount-out.download');
 
-    /*
-    |----------------------------------------------------------------------
-    | Penerimaan Barang PDF
-    |----------------------------------------------------------------------
-    */
+    // Penerimaan Barang PDF
 
     Route::get(
         '/penerimaan-barang/{penerimaanBarang}/preview',
@@ -265,11 +209,7 @@ Route::middleware('auth')->group(function () {
         [PenerimaanBarangPdfController::class, 'download']
     )->name('pb.download');
 
-    /*
-    |----------------------------------------------------------------------
-    | External Return PDF
-    |----------------------------------------------------------------------
-    */
+    // External Return PDF
 
     Route::get(
         '/external-return/{externalReturn}/preview',
@@ -281,22 +221,14 @@ Route::middleware('auth')->group(function () {
         [ExternalReturnPdfController::class, 'download']
     )->name('external-return.download');
 
-    /*
-    |----------------------------------------------------------------------
-    | IMR Printing PDF
-    |----------------------------------------------------------------------
-    */
+    // IMR Printing PDF
 
     Route::get(
         '/imr/{imr}/preview',
         [IMRPrintingPdfController::class, 'preview']
     )->name('imr.preview');
 
-    /*
-    |----------------------------------------------------------------------
-    | Master SPK PDF
-    |----------------------------------------------------------------------
-    */
+    // Master SPK PDF
 
     Route::get(
         '/master-spk/{masterSpk}/preview',
@@ -308,11 +240,7 @@ Route::middleware('auth')->group(function () {
         [MasterSpkPdfController::class, 'download']
     )->name('master-spk.download');
 
-    /*
-    |----------------------------------------------------------------------
-    | Finance Voucher & Financial Reports PDF
-    |----------------------------------------------------------------------
-    */
+    // Finance vouchers & financial report PDFs
 
     Route::get(
         '/finance/voucher/kas/{transKas}/preview',
@@ -454,11 +382,7 @@ Route::middleware('auth')->group(function () {
         [\App\Http\Controllers\FinancePdfController::class, 'downloadTrialBalance']
     )->name('finance.report.trial-balance.download');
 
-    /*
-    |----------------------------------------------------------------------
-    | HRD & Payroll PDF Reports
-    |----------------------------------------------------------------------
-    */
+    // HRD & payroll PDF reports
 
     Route::get('/hrd/slip-gaji/{gaji}/preview', [\App\Http\Controllers\HrdPdfController::class, 'previewSlipGaji'])
         ->name('hrd.slip-gaji.preview');
@@ -491,6 +415,12 @@ Route::middleware('auth')->group(function () {
     // Panduan Alur Kerja Per Divisi (PDF Stream / Download untuk seluruh user login)
     Route::get('/panduan/alur-kerja/pdf', [\App\Http\Controllers\PanduanAlurKerjaPdfController::class, 'export'])
         ->name('panduan.alur-kerja.pdf');
+
+    // Laporan Produksi Harian PDF (Manager Produksi & Operasional)
+    Route::get('/production/report/daily/preview', [\App\Http\Controllers\LaporanProduksiHarianPdfController::class, 'preview'])
+        ->name('production.report.daily.preview');
+    Route::get('/production/report/daily/download', [\App\Http\Controllers\LaporanProduksiHarianPdfController::class, 'download'])
+        ->name('production.report.daily.download');
 
 });
 

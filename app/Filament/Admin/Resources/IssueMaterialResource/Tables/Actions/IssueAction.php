@@ -143,7 +143,7 @@ class IssueAction
                             ->schema([
                                 Forms\Components\TextInput::make('plate_received_by')
                                     ->label('Nama Penerima (Operator / Kepala Shift Printing)')
-                                    ->placeholder('Contoh: Budi — Shift 1 Flexo Zonten')
+                                    ->placeholder('Contoh: Budi (Shift 1 Flexo Zonten)')
                                     ->required(fn (Forms\Get $get) => (bool) $get('issue_plate')),
 
                                 Forms\Components\TextInput::make('plate_handover_notes')

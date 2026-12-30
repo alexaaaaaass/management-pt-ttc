@@ -163,6 +163,7 @@ class RoleDashboardService
                 ['label' => 'Dashboard HRD', 'url' => url('/admin/hrd-dashboard-page')],
                 ['label' => 'Approval HRD', 'url' => url('/admin/hrd-approval-page')],
                 ['label' => 'Approval NPB', 'url' => url('/admin/npb-approvals')],
+                ['label' => 'Laporan Produksi Harian', 'url' => url('/admin/laporan-produksi-harian')],
             ],
         ];
     }
@@ -303,6 +304,7 @@ class RoleDashboardService
                 ['label' => 'Finish Good Items', 'url' => url('/admin/finish-good-items')],
                 ['label' => 'Subcount Out', 'url' => url('/admin/subcount-outs')],
                 ['label' => 'Subcount In', 'url' => url('/admin/subcount-ins')],
+                ['label' => 'Laporan Produksi Harian', 'url' => url('/admin/laporan-produksi-harian')],
             ],
         ];
     }
@@ -348,6 +350,7 @@ class RoleDashboardService
                 ['label' => 'Input Proses Printing', 'url' => url('/admin/printings')],
                 ['label' => 'IMR Printing', 'url' => url('/admin/i-m-r-printings')],
                 ['label' => 'Error Production', 'url' => url('/admin/error-productions')],
+                ['label' => 'Laporan Produksi Harian', 'url' => url('/admin/laporan-produksi-harian')],
                 ['label' => 'Report Produksi', 'url' => url('/admin/report-produksis')],
             ],
         ];
@@ -371,6 +374,7 @@ class RoleDashboardService
                 ['label' => 'Input Die Making', 'url' => url('/admin/die-makings')],
                 ['label' => 'IMR Die Making', 'url' => url('/admin/i-m-r-die-makings')],
                 ['label' => 'Error Production', 'url' => url('/admin/error-productions')],
+                ['label' => 'Laporan Produksi Harian', 'url' => url('/admin/laporan-produksi-harian')],
             ],
         ];
     }
@@ -393,6 +397,7 @@ class RoleDashboardService
                 ['label' => 'Proses Finishing', 'url' => url('/admin/master-finishings')],
                 ['label' => 'IMR Finishing', 'url' => url('/admin/imr-finishes')],
                 ['label' => 'Packaging', 'url' => url('/admin/packagings')],
+                ['label' => 'Laporan Produksi Harian', 'url' => url('/admin/laporan-produksi-harian')],
             ],
         ];
     }

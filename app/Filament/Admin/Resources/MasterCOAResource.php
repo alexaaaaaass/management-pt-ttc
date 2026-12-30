@@ -130,8 +130,8 @@ class MasterCOAResource extends Resource
                     Forms\Components\Select::make('posting')
                         ->label('Posting (Tampil di Transaksi)')
                         ->options([
-                            'Yes' => 'Yes — Akun Transaksi (Tampil di Kas / Bank / Jurnal)',
-                            'No'  => 'No — Header / Grup (Tidak untuk Transaksi)',
+                            'Yes' => 'Yes: Akun Transaksi (Tampil di Kas / Bank / Jurnal)',
+                            'No'  => 'No: Header / Grup (Tidak untuk Transaksi)',
                         ])
                         ->default('Yes')
                         ->required()

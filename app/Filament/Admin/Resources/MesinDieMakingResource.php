@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Filament\Admin\Concerns\MachineCostingFormSchema;
 use App\Filament\Admin\Resources\MesinDieMakingResource\Pages;
 use App\Models\MesinDieMaking;
 use Filament\Forms;
@@ -29,39 +30,45 @@ class MesinDieMakingResource extends Resource
     public static function form(Form $form): Form
     {
         return $form->schema([
-            Forms\Components\TextInput::make('nama_mesin')
-                ->label('Nama Mesin')
-                ->required()
-                ->maxLength(255),
+            Forms\Components\Section::make('Identitas Mesin Die Making')
+                ->schema([
+                    Forms\Components\TextInput::make('nama_mesin')
+                        ->label('Nama Mesin')
+                        ->required()
+                        ->maxLength(255),
 
-            Forms\Components\TextInput::make('jenis_mesin')
-                ->label('Jenis Mesin')
-                ->placeholder('Contoh: Auto Die-Cutting / Foil Stamping')
-                ->required()
-                ->maxLength(255),
+                    Forms\Components\TextInput::make('jenis_mesin')
+                        ->label('Jenis Mesin')
+                        ->placeholder('Contoh: Auto Die-Cutting / Foil Stamping')
+                        ->required()
+                        ->maxLength(255),
 
-            Forms\Components\TextInput::make('kapasitas')
-                ->label('Kapasitas (Lembar / Jam)')
-                ->numeric()
-                ->default(0)
-                ->required(),
+                    Forms\Components\TextInput::make('kapasitas')
+                        ->label('Kapasitas (Lembar / Jam)')
+                        ->numeric()
+                        ->default(0)
+                        ->required(),
 
-            Forms\Components\TextInput::make('proses')
-                ->label('Cakupan Proses')
-                ->placeholder('Contoh: Pond / Die-Cutting, Emboss, Hot Print')
-                ->required()
-                ->maxLength(255),
+                    Forms\Components\TextInput::make('proses')
+                        ->label('Cakupan Proses')
+                        ->placeholder('Contoh: Pond / Die-Cutting, Emboss, Hot Print')
+                        ->required()
+                        ->maxLength(255),
 
-            Forms\Components\Select::make('status')
-                ->label('Status')
-                ->options([
-                    'aktif'       => 'Aktif',
-                    'maintenance' => 'Maintenance',
-                    'nonaktif'    => 'Non Aktif',
+                    Forms\Components\Select::make('status')
+                        ->label('Status')
+                        ->options([
+                            'aktif'       => 'Aktif',
+                            'maintenance' => 'Maintenance',
+                            'nonaktif'    => 'Non Aktif',
+                        ])
+                        ->default('aktif')
+                        ->required(),
                 ])
-                ->default('aktif')
-                ->required(),
-        ])->columns(2);
+                ->columns(2),
+
+            ...MachineCostingFormSchema::formSections('pcs/jam', 'Contoh: 15000'),
+        ])->columns(1);
     }
 
     public static function table(Table $table): Table
@@ -72,7 +79,7 @@ class MesinDieMakingResource extends Resource
                     ->label('Nama Mesin')
                     ->searchable()
                     ->sortable()
-                    ->weight('bold'),
+                    ->weight('medium'),
 
                 Tables\Columns\TextColumn::make('jenis_mesin')
                     ->label('Jenis Mesin')
@@ -89,6 +96,8 @@ class MesinDieMakingResource extends Resource
                     ->label('Cakupan Proses')
                     ->searchable()
                     ->wrap(),
+
+                ...MachineCostingFormSchema::tableColumns(),
 
                 Tables\Columns\TextColumn::make('status')
                     ->label('Status')

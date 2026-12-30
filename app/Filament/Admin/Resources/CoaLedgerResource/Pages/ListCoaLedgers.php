@@ -214,6 +214,32 @@ class ListCoaLedgers extends Page
     {
         $start = $this->startDate ?: '2026-01-01';
         $end = $this->endDate ?: '2026-12-31';
+        $reportService = app(FinancialReportService::class);
+        $isInvalidDateRange = $start > $end;
+
+        if ($isInvalidDateRange) {
+            $coaOptions = MasterCOA::orderBy('kode_akun')
+                ->get()
+                ->mapWithKeys(fn ($c) => [$c->id => trim($c->kode_akun) . ' - ' . $c->nama_akun])
+                ->toArray();
+
+            return [
+                'rows'                  => [],
+                'account_summaries'     => [],
+                'coa_options'           => $coaOptions,
+                'total_debit'           => 0.0,
+                'total_kredit'          => 0.0,
+                'selisih'               => 0.0,
+                'is_balanced'           => true,
+                'is_invalid_date_range' => true,
+                'debit_count'           => 0,
+                'kredit_count'          => 0,
+                'total_rows'            => 0,
+                'active_coa_count'      => 0,
+                'account_filter_meta'   => null,
+                'cash_bank_summary'     => $reportService->getCashBankBalancesSummary(now()->toDateString()),
+            ];
+        }
 
         $allMovementsInPeriod = CoaMovement::with('coa')
             ->whereDate('tanggal', '>=', $start)
@@ -289,7 +315,6 @@ class ListCoaLedgers extends Page
         usort($accountSummaries, fn ($a, $b) => strcmp($a['kode_akun'], $b['kode_akun']));
 
         // Preload tipe transaksi aktual Bank/Kas (BANK_MASUK / BANK_KELUAR / KAS_MASUK / KAS_KELUAR)
-        $reportService = app(FinancialReportService::class);
         $cbTypes = $reportService->loadCashBankTypes($allMovementsInPeriod);
         $bankTypes = $cbTypes['bank'];
         $kasTypes = $cbTypes['kas'];
@@ -397,7 +422,7 @@ class ListCoaLedgers extends Page
         $coaOptions = MasterCOA::whereIn('id', $allMovementsInPeriod->pluck('coa_id')->unique())
             ->orderBy('kode_akun')
             ->get()
-            ->mapWithKeys(fn ($c) => [$c->id => trim($c->kode_akun) . ' — ' . $c->nama_akun])
+            ->mapWithKeys(fn ($c) => [$c->id => trim($c->kode_akun) . ' - ' . $c->nama_akun])
             ->toArray();
 
         return [
@@ -406,9 +431,10 @@ class ListCoaLedgers extends Page
             'coa_options'         => $coaOptions,
             'total_debit'         => $totalDebit,
             'total_kredit'        => $totalKredit,
-            'selisih'             => $selisih,
-            'is_balanced'         => $selisih < 1.0,
-            'debit_count'         => collect($rows)->where('debit', '>', 0)->count(),
+            'selisih'               => $selisih,
+            'is_balanced'           => $selisih < 1.0,
+            'is_invalid_date_range' => false,
+            'debit_count'           => collect($rows)->where('debit', '>', 0)->count(),
             'kredit_count'        => collect($rows)->where('kredit', '>', 0)->count(),
             'total_rows'          => count($rows),
             'active_coa_count'    => count($accountSummaries),

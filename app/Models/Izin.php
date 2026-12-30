@@ -50,7 +50,6 @@ class Izin extends Model
         });
     }
 
-    // 🔥 relasi ke karyawan
     public function karyawan()
     {
         return $this->belongsTo(Karyawan::class);

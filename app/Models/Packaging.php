@@ -31,22 +31,14 @@ class Packaging extends Model
         'grand_total',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | RELATION
-    |--------------------------------------------------------------------------
-    */
+    // Relations
 
     public function spk()
     {
         return $this->belongsTo(MasterSpk::class, 'spk_id');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | AUTO GENERATE + HITUNG TOTAL
-    |--------------------------------------------------------------------------
-    */
+    // Auto generate code and calculate totals.
 
    protected static function booted()
 {

@@ -23,6 +23,10 @@ class FinishGoodItemController extends Controller
             $query->withTrashed();
         }
 
+        if ($taxType = $request->input('tax_type')) {
+            $query->where('tax_type', \App\Support\TaxType::normalize($taxType));
+        }
+
         if ($search = $request->input('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('kode_material_produk', 'like', "%{$search}%")
@@ -71,6 +75,7 @@ class FinishGoodItemController extends Controller
         $validated = $request->validate([
             'customer_id'          => ['required', 'exists:customers,id'],
             'type_item_id'         => ['required', 'exists:type_items,id'],
+            'tax_type'             => ['nullable', 'string', 'in:PPN,NON_PPN'],
             'satuan_id'            => ['required', 'exists:master_satuans,id'],
             'kode_material_produk' => ['required', 'string', 'max:100', 'unique:finish_good_items,kode_material_produk'],
             'nama_barang'          => ['required', 'string', 'max:255'],
@@ -87,11 +92,14 @@ class FinishGoodItemController extends Controller
             'ukuran_potong'        => ['nullable', 'string'],
             'ukuran_cetak'         => ['nullable', 'string'],
             'materials'            => ['nullable', 'array'],
-            'materials.*.master_item_id' => ['required_with:materials', 'exists:master_items,id'],
-            'materials.*.departemen_id'  => ['nullable', 'exists:master_departemens,id'],
-            'materials.*.qty'            => ['nullable', 'numeric', 'min:0'],
-            'materials.*.waste'          => ['nullable', 'numeric', 'min:0'],
-            'materials.*.keterangan'     => ['nullable', 'string'],
+            'materials.*.master_item_id'  => ['required_with:materials', 'exists:master_items,id'],
+            'materials.*.departemen_id'   => ['nullable', 'exists:master_departemens,id'],
+            'materials.*.qty'             => ['required_with:materials', 'numeric', 'gt:0'],
+            'materials.*.basis_qty'       => ['nullable', 'integer', 'in:1,1000,10000'],
+            'materials.*.satuan_id'       => ['nullable', 'exists:master_satuans,id'],
+            'materials.*.waste'           => ['nullable', 'numeric', 'min:0'],
+            'materials.*.is_kertas_utama' => ['nullable', 'boolean'],
+            'materials.*.keterangan'      => ['nullable', 'string'],
         ]);
 
         $finishGood = DB::transaction(function () use ($validated) {
@@ -102,11 +110,14 @@ class FinishGoodItemController extends Controller
 
             foreach ($materialsData as $mat) {
                 $fg->materials()->create([
-                    'master_item_id' => $mat['master_item_id'],
-                    'departemen_id'  => $mat['departemen_id'] ?? null,
-                    'qty'            => $mat['qty'] ?? 0,
-                    'waste'          => $mat['waste'] ?? 0,
-                    'keterangan'     => $mat['keterangan'] ?? null,
+                    'master_item_id'  => $mat['master_item_id'],
+                    'departemen_id'   => $mat['departemen_id'] ?? null,
+                    'qty'             => round((float) $mat['qty'], 6),
+                    'basis_qty'       => (int) ($mat['basis_qty'] ?? 1),
+                    'satuan_id'       => $mat['satuan_id'] ?? null,
+                    'waste'           => (float) ($mat['waste'] ?? 0),
+                    'is_kertas_utama' => (bool) ($mat['is_kertas_utama'] ?? false),
+                    'keterangan'      => $mat['keterangan'] ?? null,
                 ]);
             }
 
@@ -126,6 +137,7 @@ class FinishGoodItemController extends Controller
         $validated = $request->validate([
             'customer_id'          => ['required', 'exists:customers,id'],
             'type_item_id'         => ['required', 'exists:type_items,id'],
+            'tax_type'             => ['nullable', 'string', 'in:PPN,NON_PPN'],
             'satuan_id'            => ['required', 'exists:master_satuans,id'],
             'kode_material_produk' => ['required', 'string', 'max:100', 'unique:finish_good_items,kode_material_produk,' . $finishGoodItem->id],
             'nama_barang'          => ['required', 'string', 'max:255'],
@@ -142,11 +154,14 @@ class FinishGoodItemController extends Controller
             'ukuran_potong'        => ['nullable', 'string'],
             'ukuran_cetak'         => ['nullable', 'string'],
             'materials'            => ['nullable', 'array'],
-            'materials.*.master_item_id' => ['required_with:materials', 'exists:master_items,id'],
-            'materials.*.departemen_id'  => ['nullable', 'exists:master_departemens,id'],
-            'materials.*.qty'            => ['nullable', 'numeric', 'min:0'],
-            'materials.*.waste'          => ['nullable', 'numeric', 'min:0'],
-            'materials.*.keterangan'     => ['nullable', 'string'],
+            'materials.*.master_item_id'  => ['required_with:materials', 'exists:master_items,id'],
+            'materials.*.departemen_id'   => ['nullable', 'exists:master_departemens,id'],
+            'materials.*.qty'             => ['required_with:materials', 'numeric', 'gt:0'],
+            'materials.*.basis_qty'       => ['nullable', 'integer', 'in:1,1000,10000'],
+            'materials.*.satuan_id'       => ['nullable', 'exists:master_satuans,id'],
+            'materials.*.waste'           => ['nullable', 'numeric', 'min:0'],
+            'materials.*.is_kertas_utama' => ['nullable', 'boolean'],
+            'materials.*.keterangan'      => ['nullable', 'string'],
         ]);
 
         $updated = DB::transaction(function () use ($finishGoodItem, $validated) {
@@ -159,11 +174,14 @@ class FinishGoodItemController extends Controller
                 $finishGoodItem->materials()->delete();
                 foreach ($materialsData as $mat) {
                     $finishGoodItem->materials()->create([
-                        'master_item_id' => $mat['master_item_id'],
-                        'departemen_id'  => $mat['departemen_id'] ?? null,
-                        'qty'            => $mat['qty'] ?? 0,
-                        'waste'          => $mat['waste'] ?? 0,
-                        'keterangan'     => $mat['keterangan'] ?? null,
+                        'master_item_id'  => $mat['master_item_id'],
+                        'departemen_id'   => $mat['departemen_id'] ?? null,
+                        'qty'             => round((float) $mat['qty'], 6),
+                        'basis_qty'       => (int) ($mat['basis_qty'] ?? 1),
+                        'satuan_id'       => $mat['satuan_id'] ?? null,
+                        'waste'           => (float) ($mat['waste'] ?? 0),
+                        'is_kertas_utama' => (bool) ($mat['is_kertas_utama'] ?? false),
+                        'keterangan'      => $mat['keterangan'] ?? null,
                     ]);
                 }
             }

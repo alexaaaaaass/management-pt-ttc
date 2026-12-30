@@ -493,7 +493,7 @@ class StockService
     public function checkBomShortages(int $finishGoodItemId, float $orderQty, string $taxType = TaxType::PPN): array
     {
         $taxType = TaxType::assertValid($taxType);
-        $finishGood = FinishGoodItem::with('materials.material')->find($finishGoodItemId);
+        $finishGood = FinishGoodItem::with(['materials.material.satuan', 'materials.satuan'])->find($finishGoodItemId);
 
         if (! $finishGood || ! $finishGood->materials) {
             return [];
@@ -502,7 +502,7 @@ class StockService
         $shortages = [];
 
         foreach ($finishGood->materials as $bom) {
-            $kebutuhan = $orderQty * (float) $bom->qty;
+            $kebutuhan = round($bom->calculateGrossRequirementInStockUnit($orderQty), 4);
             $available = $this->getAvailableStock($bom->master_item_id, $taxType);
 
             if ($kebutuhan > $available) {
@@ -511,8 +511,9 @@ class StockService
                     'nama_material' => $bom->material?->nama_master_item ?? 'Material #' . $bom->master_item_id,
                     'tax_type'      => $taxType,
                     'kebutuhan'     => $kebutuhan,
+                    'waste'         => (float) ($bom->waste ?? 0),
                     'tersedia'      => $available,
-                    'kekurangan'    => $kebutuhan - $available,
+                    'kekurangan'    => round($kebutuhan - $available, 4),
                 ];
             }
         }

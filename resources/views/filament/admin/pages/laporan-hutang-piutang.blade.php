@@ -82,7 +82,7 @@
         {{-- Subtle Audit Alert (only when anomalies exist) --}}
         @if (! empty($data['anomalies']))
             <div class="fr-alert fr-alert-amber">
-                <div style="font-weight: 600; margin-bottom: 4px;">Catatan Audit — Akun Hutang Bersaldo Minus ({{ count($data['anomalies']) }} akun)</div>
+                <div style="font-weight: 600; margin-bottom: 4px;">Catatan Audit: Akun Hutang Bersaldo Minus ({{ count($data['anomalies']) }} akun)</div>
                 <ul style="margin: 0 0 0 18px; padding: 0;">
                     @foreach ($data['anomalies'] as $an)
                         <li><strong>{{ $an['kode_akun'] }} {{ $an['nama_akun'] }}</strong> ({{ $fmt($an['saldo']) }}): {{ $an['pesan'] }}</li>
@@ -157,7 +157,7 @@
                                         @if ($item['is_anomaly']) <span class="fr-pill fr-p-rose" style="margin-left: 4px;">Minus</span> @endif
                                     </td>
                                     <td style="text-align: right; white-space: nowrap;" class="fr-hide-print">
-                                        <a href="{{ url('/admin/coa-ledgers?coa_id=' . $item['coa_id']) }}" class="fr-act-link">Buku Besar &rarr;</a>
+                                        <a href="{{ url('/admin/coa-ledgers?coa_id=' . $item['coa_id']) }}" class="fr-act-link">Buku Besar</a>
                                     </td>
                                 </tr>
                             @empty
@@ -275,7 +275,7 @@
                                     <td style="text-align: right;" class="fr-t-emerald">{{ $fmt($item['total_lunas']) }}</td>
                                     <td style="text-align: right;" class="fr-t-emerald">{{ $fmt($item['sisa_piutang']) }}</td>
                                     <td style="text-align: right; white-space: nowrap;" class="fr-hide-print">
-                                        <a href="{{ url('/admin/coa-ledgers?coa_id=' . $item['coa_id']) }}" class="fr-act-link">Buku Besar &rarr;</a>
+                                        <a href="{{ url('/admin/coa-ledgers?coa_id=' . $item['coa_id']) }}" class="fr-act-link">Buku Besar</a>
                                         <a href="{{ route('finance.report.general-ledger.preview', ['start_date' => '2025-01-01', 'end_date' => $this->asOfDate, 'coa_id' => $item['coa_id']]) }}" target="_blank" class="fr-act-link">PDF</a>
                                     </td>
                                 </tr>
@@ -312,8 +312,8 @@
                                         <td class="fr-t-blue">{{ $row['reference_no'] }}</td>
                                         <td><span class="fr-code">{{ $row['kode_akun'] }}</span> <span style="margin-left: 4px;">{{ $row['nama_akun'] }}</span></td>
                                         <td style="color: var(--fr-text-secondary);">{{ $row['remarks'] }}</td>
-                                        <td style="text-align: right;" class="{{ $row['tambah_piutang'] > 0 ? 'fr-t-blue' : 'fr-t-muted' }}">{{ $row['tambah_piutang'] > 0 ? $fmt($row['tambah_piutang']) : '—' }}</td>
-                                        <td style="text-align: right;" class="{{ $row['lunas_piutang'] > 0 ? 'fr-t-emerald' : 'fr-t-muted' }}">{{ $row['lunas_piutang'] > 0 ? $fmt($row['lunas_piutang']) : '—' }}</td>
+                                        <td style="text-align: right;" class="{{ $row['tambah_piutang'] > 0 ? 'fr-t-blue' : 'fr-t-muted' }}">{{ $row['tambah_piutang'] > 0 ? $fmt($row['tambah_piutang']) : '-' }}</td>
+                                        <td style="text-align: right;" class="{{ $row['lunas_piutang'] > 0 ? 'fr-t-emerald' : 'fr-t-muted' }}">{{ $row['lunas_piutang'] > 0 ? $fmt($row['lunas_piutang']) : '-' }}</td>
                                         <td style="text-align: right;" class="fr-t-emerald">{{ $fmt($row['saldo_berjalan']) }}</td>
                                     </tr>
                                 @endforeach
@@ -353,7 +353,7 @@
                                     <td style="text-align: right;" class="fr-t-emerald">{{ $fmt($item['total_bayar']) }}</td>
                                     <td style="text-align: right;" class="fr-t-rose">{{ $fmt($item['sisa_hutang']) }}</td>
                                     <td style="text-align: right; white-space: nowrap;" class="fr-hide-print">
-                                        <a href="{{ url('/admin/coa-ledgers?coa_id=' . $item['coa_id']) }}" class="fr-act-link">Buku Besar &rarr;</a>
+                                        <a href="{{ url('/admin/coa-ledgers?coa_id=' . $item['coa_id']) }}" class="fr-act-link">Buku Besar</a>
                                         <a href="{{ route('finance.report.general-ledger.preview', ['start_date' => '2025-01-01', 'end_date' => $this->asOfDate, 'coa_id' => $item['coa_id']]) }}" target="_blank" class="fr-act-link">PDF</a>
                                     </td>
                                 </tr>
@@ -398,8 +398,8 @@
                                         <td class="fr-t-blue">{{ $row['reference_no'] }}</td>
                                         <td style="text-align: center;"><span class="fr-pill {{ $loanSrcPill }}">{{ $row['ref_label'] }}</span></td>
                                         <td style="color: var(--fr-text-secondary);">{{ $row['remarks'] }}</td>
-                                        <td style="text-align: right;" class="{{ $row['tambah_hutang'] > 0 ? 'fr-t-rose' : 'fr-t-muted' }}">{{ $row['tambah_hutang'] > 0 ? $fmt($row['tambah_hutang']) : '—' }}</td>
-                                        <td style="text-align: right;" class="{{ $row['bayar_hutang'] > 0 ? 'fr-t-emerald' : 'fr-t-muted' }}">{{ $row['bayar_hutang'] > 0 ? $fmt($row['bayar_hutang']) : '—' }}</td>
+                                        <td style="text-align: right;" class="{{ $row['tambah_hutang'] > 0 ? 'fr-t-rose' : 'fr-t-muted' }}">{{ $row['tambah_hutang'] > 0 ? $fmt($row['tambah_hutang']) : '-' }}</td>
+                                        <td style="text-align: right;" class="{{ $row['bayar_hutang'] > 0 ? 'fr-t-emerald' : 'fr-t-muted' }}">{{ $row['bayar_hutang'] > 0 ? $fmt($row['bayar_hutang']) : '-' }}</td>
                                         <td style="text-align: right;" class="fr-t-rose">{{ $fmt($row['saldo_berjalan']) }}</td>
                                     </tr>
                                 @endforeach

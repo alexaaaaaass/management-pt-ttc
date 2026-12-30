@@ -31,6 +31,7 @@ class LoadBomAction
 
                 $spk = MasterSpk::with([
                     'salesOrder.itemable.materials.material.satuan',
+                    'salesOrder.itemable.materials.satuan',
                     'salesOrder.itemable.materials.departemen',
                 ])->find($spkId);
 
@@ -57,6 +58,7 @@ class LoadBomAction
                 }
 
                 $items = [];
+                $targetQty = (float) ($spk->order_qty > 0 ? $spk->order_qty : ($spk->salesOrder->qty ?? 0));
 
                 foreach ($materials as $bom) {
                     if (! $bom->material) {
@@ -67,9 +69,8 @@ class LoadBomAction
                         'item_id' => $bom->master_item_id,
                         'nama_item' => $bom->material->nama_master_item ?? '-',
                         'department' => $bom->departemen->nama_departemen ?? '-',
-                        'satuan' => $bom->material->satuan->nama_satuan ?? '-',
-                        'total_pesanan' => (float) $bom->qty
-                            * (float) $spk->salesOrder->qty,
+                        'satuan' => $bom->resolved_satuan_name,
+                        'total_pesanan' => round($bom->calculateGrossRequirement($targetQty), 4),
                         'qty_approved' => 0,
                         'qty_request' => 0,
                         'qty_input' => 0,

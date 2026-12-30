@@ -17,9 +17,9 @@
             --ess-text: #0f172a;
             --ess-muted: #64748b;
             --ess-blue: #2563eb;
-            --ess-emerald: #059669;
-            --ess-amber: #d97706;
-            --ess-rose: #e11d48;
+            --ess-emerald: #047857;
+            --ess-amber: #b45309;
+            --ess-rose: #b91c1c;
             display: flex;
             flex-direction: column;
             gap: 16px;
@@ -39,7 +39,7 @@
         .ess-card {
             background: var(--ess-surface);
             border: 1px solid var(--ess-border);
-            border-radius: 14px;
+            border-radius: 12px;
             overflow: hidden;
         }
         .ess-kpi-grid {
@@ -182,7 +182,7 @@
                 </p>
                 @if (auth()->user()?->hasAnyRole(['super_admin', 'hrd']))
                     <a href="{{ url('/admin/karyawans') }}" class="ess-btn-sm" style="background:#2563eb;color:#fff;border-color:#2563eb;padding:8px 16px;">
-                        Buka Master Karyawan &rarr;
+                        Buka Master Karyawan
                     </a>
                 @endif
             </div>

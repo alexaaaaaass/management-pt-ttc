@@ -214,7 +214,7 @@
                 <div class="wk-subtitle">
                     Divisi Anda saat ini:
                     <strong>{{ $guide['userDivisionName'] }}</strong>
-                    — pilih tab divisi di bawah untuk melihat urutan kerja harian dan menu yang harus dibuka.
+                    pilih tab divisi di bawah untuk melihat urutan kerja harian dan menu yang harus dibuka.
                 </div>
             </div>
             <div class="wk-actions wk-no-print">
@@ -313,7 +313,7 @@
                         @if (! empty($step['slug']))
                             <div class="wk-no-print">
                                 <a href="{{ url('/admin/' . $step['slug']) }}" class="wk-btn">
-                                    Buka Menu →
+                                    Buka Menu
                                 </a>
                             </div>
                         @endif

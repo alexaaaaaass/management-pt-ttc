@@ -2,11 +2,13 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Filament\Admin\Concerns\ProductionPartialFormHelper;
 use App\Filament\Admin\Resources\MasterFinishingResource\Pages;
 use App\Models\ErrorProduction;
 use App\Models\MasterFinishing;
 use App\Models\MasterProsesProduksi;
 use App\Models\MasterSpk;
+use App\Services\Production\DailyProductionReportService;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -29,8 +31,8 @@ class MasterFinishingResource extends Resource
     {
         return $form
             ->schema([
-                Forms\Components\Section::make('Laporan Hasil Akhir Stasiun Finishing')
-                    ->description('Input 1 kali setelah seluruh proses Finishing untuk SPK ini selesai (bisa memilih banyak proses sekaligus).')
+                Forms\Components\Section::make('Laporan Hasil Produksi Harian / Parsial Finishing')
+                    ->description('Catat hasil produksi Finishing setiap hari atau per shift secara langsung meski SPK belum selesai 100%. Hasil baik parsial langsung terbaca oleh tim Packaging.')
                     ->columns(2)
                     ->schema([
                         Forms\Components\TextInput::make('kode_finishing')
@@ -42,10 +44,10 @@ class MasterFinishingResource extends Resource
                         Forms\Components\Select::make('status_laporan')
                             ->label('Status Laporan')
                             ->options([
-                                'selesai' => 'Selesai (Laporan Akhir Stasiun)',
-                                'parsial' => 'Parsial / Bertahap',
+                                'parsial' => 'Parsial / Masih Berjalan (Harian)',
+                                'selesai' => 'Selesai / Tutup Stasiun Finishing',
                             ])
-                            ->default('selesai')
+                            ->default('parsial')
                             ->required(),
 
                         Forms\Components\Select::make('spk_id')
@@ -53,17 +55,34 @@ class MasterFinishingResource extends Resource
                             ->relationship(
                                 'spk',
                                 'no_spk',
-                                modifyQueryUsing: fn (Builder $query) => $query->with('finishings')->orderByDesc('id')
+                                modifyQueryUsing: fn (Builder $query) => $query->with(['finishings', 'salesOrder'])->orderByDesc('id')
                             )
-                            ->getOptionLabelFromRecordUsing(function (MasterSpk $record): string {
-                                $hasFinal = $record->finishings->where('status_laporan', 'selesai')->isNotEmpty();
-
-                                return $record->no_spk . ($hasFinal ? ' (Sudah Lapor Selesai)' : '');
-                            })
+                            ->getOptionLabelFromRecordUsing(fn (MasterSpk $record): string => ProductionPartialFormHelper::spkOptionLabel($record, DailyProductionReportService::STATION_FINISHING))
                             ->searchable()
                             ->preload()
                             ->live()
+                            ->afterStateUpdated(function ($state, Forms\Set $set): void {
+                                if (! $state) {
+                                    return;
+                                }
+                                $acc = app(DailyProductionReportService::class)->getStationAccumulation((int) $state, DailyProductionReportService::STATION_FINISHING);
+                                if (! empty($acc['last_entry']['satuan_hasil'])) {
+                                    $set('satuan_hasil', $acc['last_entry']['satuan_hasil']);
+                                }
+                            })
                             ->required()
+                            ->columnSpanFull(),
+
+                        Forms\Components\Placeholder::make('spk_partial_progress')
+                            ->hiddenLabel()
+                            ->visible(fn (Forms\Get $get) => filled($get('spk_id')))
+                            ->content(fn (Forms\Get $get, ?MasterFinishing $record) => ProductionPartialFormHelper::renderAccumulationPanel(
+                                $get('spk_id'),
+                                DailyProductionReportService::STATION_FINISHING,
+                                $get('hasil_baik'),
+                                $get('satuan_hasil'),
+                                $record?->id
+                            ))
                             ->columnSpanFull(),
 
                         Forms\Components\Placeholder::make('handover_prev_station_info')
@@ -107,9 +126,24 @@ class MasterFinishingResource extends Resource
                             ->required(),
 
                         Forms\Components\DatePicker::make('tanggal_entri')
-                            ->label('Tanggal Laporan / Selesai')
+                            ->label('Tanggal Produksi')
                             ->default(now())
                             ->required(),
+
+                        Forms\Components\Select::make('shift')
+                            ->label('Shift Kerja')
+                            ->options(DailyProductionReportService::shiftOptions())
+                            ->default('Shift 1')
+                            ->native(false)
+                            ->required(),
+
+                        Forms\Components\TimePicker::make('jam_mulai')
+                            ->label('Jam Mulai (Opsional)')
+                            ->seconds(false),
+
+                        Forms\Components\TimePicker::make('jam_selesai')
+                            ->label('Jam Selesai (Opsional)')
+                            ->seconds(false),
 
                         Forms\Components\Select::make('tahap_finishing')
                             ->label('Kategori Hasil')
@@ -164,7 +198,7 @@ class MasterFinishingResource extends Resource
                             ->columnSpanFull(),
                     ]),
 
-                Forms\Components\Section::make('Hasil Akhir & Rincian Waste Finishing')
+                Forms\Components\Section::make('Output Hasil Produksi & Rincian Waste Sesi Ini')
                     ->columns(3)
                     ->schema([
                         Forms\Components\Select::make('satuan_hasil')
@@ -172,15 +206,25 @@ class MasterFinishingResource extends Resource
                             ->options(MasterProsesProduksi::satuanHasilOptions())
                             ->default('pcs')
                             ->live()
+                            ->afterStateUpdated(fn (Forms\Get $get, Forms\Set $set, ?MasterFinishing $record) => ProductionPartialFormHelper::syncSuggestedStatus($get, $set, DailyProductionReportService::STATION_FINISHING, $record?->id))
                             ->required()
-                            ->columnSpanFull(),
+                            ->columnSpan(2),
+
+                        Forms\Components\Toggle::make('is_tanpa_hasil_baik')
+                            ->label('Khusus Setting / Tanpa Hasil Baik')
+                            ->default(false)
+                            ->live()
+                            ->helperText('Aktifkan hanya bila sesi ini 100% setting/waste (Hasil Baik = 0).'),
 
                         Forms\Components\TextInput::make('hasil_baik')
-                            ->label(fn (Forms\Get $get) => 'Hasil Baik (' . MasterProsesProduksi::satuanLabel($get('satuan_hasil'), 'pcs') . ')')
+                            ->label(fn (Forms\Get $get) => 'Hasil Baik Hari Ini (' . MasterProsesProduksi::satuanLabel($get('satuan_hasil'), 'pcs') . ')')
                             ->numeric()
                             ->suffix(fn (Forms\Get $get) => MasterProsesProduksi::satuanSuffix($get('satuan_hasil'), 'pcs'))
-                            ->default(0)
+                            ->placeholder('Masukkan hasil baik sesi ini')
                             ->minValue(0)
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Forms\Get $get, Forms\Set $set, ?MasterFinishing $record) => ProductionPartialFormHelper::syncSuggestedStatus($get, $set, DailyProductionReportService::STATION_FINISHING, $record?->id))
+                            ->rule(fn (Forms\Get $get) => ProductionPartialFormHelper::hasilBaikRule($get))
                             ->required(),
 
                         Forms\Components\TextInput::make('hasil_rusak')
@@ -213,7 +257,7 @@ class MasterFinishingResource extends Resource
                                 $qty = (float) ($state['qty_waste'] ?? 0);
                                 $unit = MasterProsesProduksi::satuanSuffix($livewire->data['satuan_hasil'] ?? 'pcs', 'pcs');
 
-                                return $qty > 0 ? "{$name} — " . rtrim(rtrim(number_format($qty, 2, ',', '.'), '0'), ',') . " {$unit}" : $name;
+                                return $qty > 0 ? "{$name} - " . rtrim(rtrim(number_format($qty, 2, ',', '.'), '0'), ',') . " {$unit}" : $name;
                             })
                             ->deleteAction(
                                 fn (Forms\Components\Actions\Action $action) => $action->after(function (Forms\Get $get, Forms\Set $set) {
@@ -266,7 +310,9 @@ class MasterFinishingResource extends Resource
 
                         Forms\Components\Textarea::make('keterangan')
                             ->rows(2)
-                            ->label('Keterangan Tambahan (Opsional)')
+                            ->label('Keterangan Produksi')
+                            ->required(fn (Forms\Get $get) => (bool) ($get('is_tanpa_hasil_baik') ?? false))
+                            ->placeholder('Wajib diisi alasan jika sesi ini tanpa hasil baik (khusus setting/trial).')
                             ->columnSpanFull(),
                     ]),
             ]);
@@ -300,6 +346,7 @@ class MasterFinishingResource extends Resource
                 Tables\Columns\TextColumn::make('tanggal_entri')
                     ->label('Tanggal')
                     ->date('d M Y')
+                    ->description(fn (MasterFinishing $r): string => ($r->shift ?: 'Shift 1') . ' · Lap #' . (int) ($r->laporan_ke ?: 1))
                     ->sortable(),
 
                 Tables\Columns\TextColumn::make('proses_summary')
@@ -401,9 +448,13 @@ class MasterFinishingResource extends Resource
                 Tables\Filters\SelectFilter::make('status_laporan')
                     ->label('Status Laporan')
                     ->options([
-                        'selesai' => 'Selesai',
                         'parsial' => 'Parsial',
+                        'selesai' => 'Selesai',
                     ]),
+
+                Tables\Filters\SelectFilter::make('shift')
+                    ->label('Shift')
+                    ->options(DailyProductionReportService::shiftOptions()),
 
                 Tables\Filters\SelectFilter::make('note_waste')
                     ->label('Note Waste')
@@ -433,6 +484,14 @@ class MasterFinishingResource extends Resource
                         ->when($data['sampai_tanggal'] ?? null, fn ($q, $d) => $q->whereDate('tanggal_entri', '<=', $d))),
             ])
             ->actions([
+                Tables\Actions\Action::make('lanjut_input')
+                    ->label('Lanjut Input')
+                    ->icon('heroicon-o-plus-circle')
+                    ->color('primary')
+                    ->visible(fn (MasterFinishing $record): bool => $record->status_laporan === 'parsial'
+                        && $record->spk !== null
+                        && ! $record->spk->finishings->contains('status_laporan', 'selesai'))
+                    ->url(fn (MasterFinishing $record): string => static::getUrl('create', ['spk_id' => $record->spk_id])),
                 Tables\Actions\ActionGroup::make([
                     Tables\Actions\EditAction::make(),
                     Tables\Actions\DeleteAction::make()
@@ -453,6 +512,7 @@ class MasterFinishingResource extends Resource
     {
         return parent::getEloquentQuery()->with([
             'spk.salesOrder.itemable',
+            'spk.finishings',
             'mesinFinishing',
             'operatorFinishing',
             'errorProduction',

@@ -30,9 +30,7 @@ class ApprovalFormResource extends Resource
         return $form->schema([
             Forms\Components\Tabs::make('Approval Form Tabs')
                 ->tabs([
-                    // ==========================================
-                    // 📋 TAB 1: INFORMASI DOKUMEN & CUSTOMER
-                    // ==========================================
+                    // Tab 1: Informasi Dokumen & Customer
                     Forms\Components\Tabs\Tab::make('Informasi Dokumen')
                         ->icon('heroicon-o-document-text')
                         ->schema([
@@ -98,9 +96,7 @@ class ApprovalFormResource extends Resource
                             ]),
                         ]),
 
-                    // ==========================================
-                    // 📦 TAB 2: SPESIFIKASI ITEM & CHECKLIST TEKNIS
-                    // ==========================================
+                    // Tab 2: Spesifikasi Item & Checklist Teknis
                     Forms\Components\Tabs\Tab::make('Spesifikasi Produk & Teknis')
                         ->icon('heroicon-o-swatch')
                         ->schema([
@@ -166,7 +162,7 @@ class ApprovalFormResource extends Resource
                                                 '<div style="padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(16,185,129,0.35); background: rgba(16,185,129,0.08); font-size: 12px; color: #10b981; font-weight: 600;">'
                                                 . 'Arsip Plate Repeat Order Tersedia: <strong>' . e($archive->kode_arsip) . '</strong>'
                                                 . ' · Lokasi: <strong>' . e($archive->lokasi_rak ?: '-') . '</strong>'
-                                                . ' (' . (int) $archive->jumlah_warna . ' Warna, dipakai ' . (int) $archive->jumlah_dipakai . '×) — Biaya plate di Order Confirmation otomatis disarankan Rp 0.'
+                                                . ' (' . (int) $archive->jumlah_warna . ' Warna, dipakai ' . (int) $archive->jumlah_dipakai . '×). Biaya plate di Order Confirmation otomatis disarankan Rp 0.'
                                                 . '</div>'
                                             );
                                         })
@@ -227,9 +223,7 @@ class ApprovalFormResource extends Resource
                                 ->defaultItems(1),
                         ]),
 
-                    // ==========================================
-                    // ✍️ TAB 3: CATATAN & PERSETUJUAN
-                    // ==========================================
+                    // Tab 3: Catatan & Persetujuan
                     Forms\Components\Tabs\Tab::make('Catatan & Persetujuan')
                         ->icon('heroicon-o-pencil-square')
                         ->schema([
@@ -331,6 +325,31 @@ class ApprovalFormResource extends Resource
                         'cancelled'          => 'BATAL',
                         default              => strtoupper($state),
                     }),
+
+                Tables\Columns\TextColumn::make('ttd_status')
+                    ->label('TTD Approval')
+                    ->badge()
+                    ->getStateUsing(function (ApprovalForm $record): string {
+                        $m = $record->isDigitallyApproved('marketing');
+                        $p = $record->isDigitallyApproved('produksi');
+                        if ($m && $p) {
+                            return 'Mkt & Prod ACC';
+                        }
+                        if ($m) {
+                            return 'Marketing ACC';
+                        }
+                        if ($p) {
+                            return 'Produksi ACC';
+                        }
+
+                        return 'Menunggu ACC';
+                    })
+                    ->color(function (ApprovalForm $record): string {
+                        $m = $record->isDigitallyApproved('marketing');
+                        $p = $record->isDigitallyApproved('produksi');
+
+                        return ($m && $p) ? 'success' : (($m || $p) ? 'info' : 'gray');
+                    }),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('customer_id')
@@ -361,7 +380,121 @@ class ApprovalFormResource extends Resource
                         ->color('primary')
                         ->url(fn (ApprovalForm $record) => route('approval-form.download', $record)),
 
-                    // 🔥 ACTION SET BOM FINISH GOOD OLEH OPERATOR / PPIC
+                    Tables\Actions\Action::make('approve_marketing')
+                        ->label('Approve Marketing (TTD)')
+                        ->icon('heroicon-o-check-badge')
+                        ->color('success')
+                        ->visible(fn (ApprovalForm $record): bool => ! $record->isDigitallyApproved('marketing')
+                            && app(\App\Services\Signature\DigitalSignatureService::class)->canApprove(auth()->user(), 'approve_approval::form'))
+                        ->modalHeading(fn (ApprovalForm $record): string => "Approve Marketing ({$record->form_no})")
+                        ->modalDescription('Tanda tangan digital Anda akan otomatis terpasang pada kotak "Disetujui Marketing" di PDF Approval Form.')
+                        ->modalSubmitActionLabel('Setujui & Pasang TTD')
+                        ->modalSubmitAction(fn ($action) => $action->color('primary'))
+                        ->form([
+                            \App\Support\Filament\DigitalApprovalUi::signaturePreviewPlaceholder(),
+                            Forms\Components\Textarea::make('approval_note')
+                                ->label('Catatan (Opsional)')
+                                ->rows(2)
+                                ->maxLength(500),
+                        ])
+                        ->action(function (ApprovalForm $record, array $data): void {
+                            $user = auth()->user();
+                            app(\App\Services\Signature\DigitalSignatureService::class)->approve(
+                                $record,
+                                $user,
+                                'approve_approval::form',
+                                $data['approval_note'] ?? null,
+                                'marketing'
+                            );
+
+                            $update = ['disetujui_marketing' => $user->name];
+                            if ($record->status === 'draft') {
+                                $update['status'] = 'reviewed_marketing';
+                            }
+                            $record->update($update);
+
+                            Notification::make()
+                                ->title("Approval Marketing ({$record->form_no}) berhasil")
+                                ->body('TTD digital otomatis terpasang di PDF Approval Form.')
+                                ->success()
+                                ->send();
+                        }),
+
+                    Tables\Actions\Action::make('approve_produksi')
+                        ->label('Approve Produksi (TTD)')
+                        ->icon('heroicon-o-check-badge')
+                        ->color('success')
+                        ->visible(fn (ApprovalForm $record): bool => ! $record->isDigitallyApproved('produksi')
+                            && app(\App\Services\Signature\DigitalSignatureService::class)->canApprove(auth()->user(), 'approve_approval::form'))
+                        ->modalHeading(fn (ApprovalForm $record): string => "Approve Produksi ({$record->form_no})")
+                        ->modalDescription('Tanda tangan digital Anda akan otomatis terpasang pada kotak "Disetujui Produksi" di PDF Approval Form.')
+                        ->modalSubmitActionLabel('Setujui & Pasang TTD')
+                        ->modalSubmitAction(fn ($action) => $action->color('primary'))
+                        ->form([
+                            \App\Support\Filament\DigitalApprovalUi::signaturePreviewPlaceholder(),
+                            Forms\Components\Textarea::make('approval_note')
+                                ->label('Catatan (Opsional)')
+                                ->rows(2)
+                                ->maxLength(500),
+                        ])
+                        ->action(function (ApprovalForm $record, array $data): void {
+                            $user = auth()->user();
+                            app(\App\Services\Signature\DigitalSignatureService::class)->approve(
+                                $record,
+                                $user,
+                                'approve_approval::form',
+                                $data['approval_note'] ?? null,
+                                'produksi'
+                            );
+
+                            $update = ['disetujui_produksi' => $user->name];
+                            if (in_array($record->status, ['draft', 'reviewed_marketing'], true)) {
+                                $update['status'] = 'approved_produksi';
+                            }
+                            $record->update($update);
+
+                            Notification::make()
+                                ->title("Approval Produksi ({$record->form_no}) berhasil")
+                                ->body('TTD digital otomatis terpasang di PDF Approval Form.')
+                                ->success()
+                                ->send();
+                        }),
+
+                    Tables\Actions\Action::make('revoke_af_approval')
+                        ->label('Batalkan Approval TTD')
+                        ->icon('heroicon-o-arrow-uturn-left')
+                        ->color('warning')
+                        ->visible(fn (ApprovalForm $record): bool => ($record->isDigitallyApproved('marketing') || $record->isDigitallyApproved('produksi'))
+                            && app(\App\Services\Signature\DigitalSignatureService::class)->canApprove(auth()->user(), 'approve_approval::form'))
+                        ->form(fn (ApprovalForm $record): array => [
+                            Forms\Components\Select::make('slot')
+                                ->label('Slot yang Dibatalkan')
+                                ->options(array_filter([
+                                    'marketing' => $record->isDigitallyApproved('marketing') ? 'Disetujui Marketing' : null,
+                                    'produksi'  => $record->isDigitallyApproved('produksi') ? 'Disetujui Produksi' : null,
+                                ]))
+                                ->required(),
+                            Forms\Components\Textarea::make('revoke_reason')
+                                ->label('Alasan Pembatalan')
+                                ->required()
+                                ->rows(2),
+                        ])
+                        ->action(function (ApprovalForm $record, array $data): void {
+                            app(\App\Services\Signature\DigitalSignatureService::class)->revoke(
+                                $record,
+                                auth()->user(),
+                                'approve_approval::form',
+                                $data['revoke_reason'] ?? null,
+                                (string) ($data['slot'] ?? 'marketing')
+                            );
+
+                            Notification::make()
+                                ->title("Approval {$record->form_no} dibatalkan")
+                                ->warning()
+                                ->send();
+                        }),
+
+                    // Action set BOM Finish Good oleh operator / PPIC
                     Tables\Actions\Action::make('set_bom')
                         ->label('Set BOM Finish Good')
                         ->icon('heroicon-o-queue-list')
@@ -381,7 +514,7 @@ class ApprovalFormResource extends Resource
                             }
 
                             $firstMissingBom = $items->first(function ($item): bool {
-                                return ! ($item->finish_good_item_id && $item->finishGoodItem && $item->finishGoodItem->materials()->exists());
+                                return ! ($item->finish_good_item_id && $item->finishGoodItem && $item->finishGoodItem->hasCompleteBom());
                             });
 
                             return [
@@ -390,8 +523,13 @@ class ApprovalFormResource extends Resource
                                     ->options(function () use ($items) {
                                         return $items->mapWithKeys(function ($item) {
                                             $hasFg = $item->finish_good_item_id && $item->finishGoodItem;
-                                            $hasBom = $hasFg && $item->finishGoodItem->materials()->exists();
-                                            $status = $hasBom ? '✅ [BOM Lengkap]' : ($hasFg ? '⚠️ [Belum ada BOM]' : '🆕 [Master FG Belum Dibuat]');
+                                            $bomStatus = $hasFg ? $item->finishGoodItem->bom_status : 'no_fg';
+                                            $status = match ($bomStatus) {
+                                                'complete'   => '[BOM Lengkap]',
+                                                'incomplete' => '[Qty BOM Belum Lengkap]',
+                                                'empty'      => '[Belum ada BOM]',
+                                                default      => '[Master FG Belum Dibuat]',
+                                            };
                                             return [$item->id => "{$item->item_name} - {$status}"];
                                         });
                                     })
@@ -500,6 +638,7 @@ class ApprovalFormResource extends Resource
                 'customer',
                 'items.finishGoodItem.materials',
                 'orderConfirmation',
+                'digitalApprovals',
             ]);
     }
 

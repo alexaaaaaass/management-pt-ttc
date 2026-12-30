@@ -20,10 +20,10 @@
             --rab-chip-bg: #f8fafc;
             --rab-chip-border: #e2e8f0;
             --rab-blue: #2563eb;
-            --rab-emerald: #059669;
-            --rab-amber: #d97706;
-            --rab-rose: #e11d48;
-            --rab-violet: #7c3aed;
+            --rab-emerald: #047857;
+            --rab-amber: #b45309;
+            --rab-rose: #b91c1c;
+            --rab-violet: #1e3a5f;
 
             display: flex;
             flex-direction: column;
@@ -45,8 +45,8 @@
             --rab-blue: #60a5fa;
             --rab-emerald: #34d399;
             --rab-amber: #fbbf24;
-            --rab-rose: #fb7185;
-            --rab-violet: #a78bfa;
+            --rab-rose: #f87171;
+            --rab-violet: #93c5fd;
         }
 
         /* Filter Bar */
@@ -101,10 +101,14 @@
             transition: border-color 0.15s ease;
         }
 
-        .rab-select:hover,
-        .rab-select:focus {
+        .rab-select:hover {
             border-color: var(--rab-blue);
-            outline: none;
+        }
+
+        .rab-select:focus-visible {
+            border-color: var(--rab-blue);
+            outline: 2px solid var(--rab-blue);
+            outline-offset: 2px;
         }
 
         .rab-meta-right {

@@ -13,10 +13,10 @@
         --fr-chip-fg: #334155;
         --fr-chip-border: #e2e8f0;
         --fr-blue: #2563eb;
-        --fr-violet: #7c3aed;
-        --fr-emerald: #059669;
-        --fr-amber: #d97706;
-        --fr-rose: #e11d48;
+        --fr-violet: #1e3a5f;
+        --fr-emerald: #047857;
+        --fr-amber: #b45309;
+        --fr-rose: #b91c1c;
         --fr-b-blue-bg: #eff6ff;
         --fr-b-blue-fg: #1d4ed8;
         --fr-b-violet-bg: #f5f3ff;
@@ -50,10 +50,10 @@
         --fr-chip-fg: #cbd5e1;
         --fr-chip-border: rgba(255, 255, 255, 0.09);
         --fr-blue: #60a5fa;
-        --fr-violet: #a78bfa;
+        --fr-violet: #93c5fd;
         --fr-emerald: #34d399;
         --fr-amber: #fbbf24;
-        --fr-rose: #fb7185;
+        --fr-rose: #f87171;
         --fr-b-blue-bg: rgba(59, 130, 246, 0.14);
         --fr-b-blue-fg: #93c5fd;
         --fr-b-violet-bg: rgba(139, 92, 246, 0.15);
@@ -122,10 +122,14 @@
         cursor: pointer;
     }
 
-    .fr-input:hover,
-    .fr-input:focus {
+    .fr-input:hover {
         border-color: var(--fr-blue);
-        outline: none;
+    }
+
+    .fr-input:focus-visible {
+        border-color: var(--fr-blue);
+        outline: 2px solid var(--fr-blue);
+        outline-offset: 2px;
     }
 
     .fr-chip-btn {

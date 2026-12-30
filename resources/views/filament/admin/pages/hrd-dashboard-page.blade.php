@@ -31,10 +31,10 @@
         --hrd-chip-border: #e2e8f0;
         --hrd-link: #2563eb;
         --hrd-blue: #2563eb;
-        --hrd-amber: #d97706;
-        --hrd-emerald: #059669;
-        --hrd-rose: #e11d48;
-        --hrd-violet: #7c3aed;
+        --hrd-amber: #b45309;
+        --hrd-emerald: #047857;
+        --hrd-rose: #b91c1c;
+        --hrd-violet: #1e3a5f;
         --hrd-pill-red-bg: #fef2f2;
         --hrd-pill-red-fg: #b91c1c;
         --hrd-pill-amber-bg: #fffbeb;
@@ -68,8 +68,8 @@
         --hrd-blue: #60a5fa;
         --hrd-amber: #fbbf24;
         --hrd-emerald: #34d399;
-        --hrd-rose: #fb7185;
-        --hrd-violet: #a78bfa;
+        --hrd-rose: #f87171;
+        --hrd-violet: #93c5fd;
         --hrd-pill-red-bg: rgba(244, 63, 94, 0.14);
         --hrd-pill-red-fg: #fda4af;
         --hrd-pill-amber-bg: rgba(245, 158, 11, 0.14);
@@ -141,10 +141,14 @@
         transition: border-color 0.15s ease;
     }
 
-    .hrd-select:hover,
-    .hrd-select:focus {
+    .hrd-select:hover {
         border-color: var(--hrd-blue);
-        outline: none;
+    }
+
+    .hrd-select:focus-visible {
+        border-color: var(--hrd-blue);
+        outline: 2px solid var(--hrd-blue);
+        outline-offset: 2px;
     }
 
     .hrd-quick-nav {
@@ -645,7 +649,7 @@
             </div>
             <div class="hrd-kpi-foot">
                 <div>Cuti <strong>{{ $d['pending']['cuti'] }}</strong> · Izin <strong>{{ $d['pending']['izin'] }}</strong> · Lembur <strong>{{ $d['pending']['lembur'] }}</strong> · Pinjaman <strong>{{ $d['pending']['pinjaman'] }}</strong></div>
-                <a href="{{ url('/admin/hrd-approval-page') }}" class="hrd-inline-link">Proses approval &rarr;</a>
+                <a href="{{ url('/admin/hrd-approval-page') }}" class="hrd-inline-link">Proses approval</a>
             </div>
         </div>
 
@@ -662,7 +666,7 @@
             </div>
             <div class="hrd-kpi-foot">
                 <div>Expired <strong>{{ $expiredCount }}</strong> · Mendekati <strong>{{ $soonCount }}</strong> · SP/Scorsing <strong>{{ count($d['active_disiplins']) }}</strong></div>
-                <a href="{{ url('/admin/karyawans') }}" class="hrd-inline-link">Kelola masa kontrak &rarr;</a>
+                <a href="{{ url('/admin/karyawans') }}" class="hrd-inline-link">Kelola masa kontrak</a>
             </div>
         </div>
 
@@ -679,7 +683,7 @@
             </div>
             <div class="hrd-kpi-foot">
                 <div>PIN Fingerprint, Rekening, BPJS &amp; NIK</div>
-                <a href="{{ url('/admin/karyawans') }}" class="hrd-inline-link">Lengkapi via data karyawan &rarr;</a>
+                <a href="{{ url('/admin/karyawans') }}" class="hrd-inline-link">Lengkapi via data karyawan</a>
             </div>
         </div>
     </div>
@@ -692,7 +696,7 @@
                     <div class="hrd-card-title">Kehadiran &amp; Lembur · {{ $att['periode_label'] }}</div>
                     <div class="hrd-card-sub">Periode cut-off {{ $att['cutoff_label'] ?? '-' }}</div>
                 </div>
-                <a href="{{ url('/admin/rekap-absensi-bulanan') }}" class="hrd-ghost-btn">Detail &rarr;</a>
+                <a href="{{ url('/admin/rekap-absensi-bulanan') }}" class="hrd-ghost-btn">Detail</a>
             </div>
             <div class="hrd-card-body">
                 @php
@@ -728,7 +732,7 @@
                     <div class="hrd-card-title">Distribusi Departemen &amp; Shift</div>
                     <div class="hrd-card-sub">Komposisi karyawan aktif per unit dan jadwal kerja</div>
                 </div>
-                <a href="{{ url('/admin/hr-shifts') }}" class="hrd-ghost-btn">Atur Shift &rarr;</a>
+                <a href="{{ url('/admin/hr-shifts') }}" class="hrd-ghost-btn">Atur Shift</a>
             </div>
             <div class="hrd-card-body">
                 <div class="hrd-bar-list">
@@ -845,7 +849,7 @@
                                     @endforeach
                                 </td>
                                 <td style="text-align: right;">
-                                    <a href="{{ url('/admin/karyawans/' . $inc['id'] . '/edit') }}" class="hrd-ghost-btn">Lengkapi &rarr;</a>
+                                    <a href="{{ url('/admin/karyawans/' . $inc['id'] . '/edit') }}" class="hrd-ghost-btn">Lengkapi</a>
                                 </td>
                             </tr>
                         @empty

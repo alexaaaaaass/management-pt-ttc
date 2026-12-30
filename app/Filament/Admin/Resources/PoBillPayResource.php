@@ -553,7 +553,7 @@ class PoBillPayResource extends Resource
             Tables\Columns\TextColumn::make('bukti_pembayaran')
                 ->label('Bukti')
                 ->alignCenter()
-                ->placeholder('—')
+                ->placeholder('-')
                 ->formatStateUsing(fn (?string $state, PoBillPay $record): ?string => $record->hasProof()
                     ? ($record->isProofPdf() ? 'PDF' : 'Foto')
                     : null)

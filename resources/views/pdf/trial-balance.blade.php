@@ -137,7 +137,7 @@
             </td>
             <td style="vertical-align: middle;">
                 <div class="company-name">PT. TEKNOGRAFI TRI CAWANASKA</div>
-                <div class="company-sub">Ringkasan Neraca Saldo (Trial Balance) — Chart of Accounts</div>
+                <div class="company-sub">Ringkasan Neraca Saldo (Trial Balance): Chart of Accounts</div>
             </td>
             <td style="vertical-align: middle;">
                 <div class="report-title">LAPORAN NERACA SALDO (TRIAL BALANCE)</div>

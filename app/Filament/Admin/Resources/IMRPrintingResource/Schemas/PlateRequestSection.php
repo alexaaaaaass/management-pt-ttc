@@ -116,8 +116,8 @@ class PlateRequestSection
                             $infoDipakai = $dipakai > 0 ? " ({$dipakai} sedang di Printing)" : '';
 
                             return new HtmlString('
-                                <div style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.35); border-left: 4px solid #10b981; border-radius: 8px; padding: 12px 14px; font-size: 12px;">
-                                    <div style="font-weight: 700; color: #10b981; margin-bottom: 4px;">Plate Siap di Rak Pra Cetak — Dapat Diambil via IMR Ini</div>
+                                <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; padding: 12px 14px; font-size: 12px;">
+                                    <div style="font-weight: 600; color: #047857; margin-bottom: 4px;">Plate Siap di Rak Pra Cetak (Dapat Diambil via IMR Ini)</div>
                                     <div><strong>Nama Plate:</strong> ' . $nama . ' &nbsp;|&nbsp; <strong>Kode Arsip:</strong> ' . $kode . ' &nbsp;|&nbsp; <strong>Tersisa di Rak:</strong> ' . $diRak . ' / ' . $total . ' Lembar' . e($infoDipakai) . ' &nbsp;|&nbsp; <strong>Lokasi Rak:</strong> ' . $rak . '</div>
                                 </div>
                             ');
@@ -128,8 +128,8 @@ class PlateRequestSection
                             $at = $process?->handed_over_at ? $process->handed_over_at->format('d M Y H:i') : '-';
 
                             return new HtmlString('
-                                <div style="background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.35); border-left: 4px solid #3b82f6; border-radius: 8px; padding: 12px 14px; font-size: 12px;">
-                                    <div style="font-weight: 700; color: #60a5fa; margin-bottom: 4px;">Plate Sudah Diserahkan ke Divisi Printing</div>
+                                <div style="background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 8px; padding: 12px 14px; font-size: 12px;">
+                                    <div style="font-weight: 600; color: #2563eb; margin-bottom: 4px;">Plate Sudah Diserahkan ke Divisi Printing</div>
                                     <div>Diterima oleh <strong>' . $to . '</strong> pada ' . e($at) . '. Anda tetap dapat membuat IMR ini untuk meminta material bahan baku lainnya (tinta, kertas, dll.).</div>
                                 </div>
                             ');
@@ -144,16 +144,16 @@ class PlateRequestSection
                             };
 
                             return new HtmlString('
-                                <div style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35); border-left: 4px solid #f59e0b; border-radius: 8px; padding: 12px 14px; font-size: 12px;">
-                                    <div style="font-weight: 700; color: #f59e0b; margin-bottom: 4px;">Plate Belum Selesai di Pra Cetak (Tahap: ' . e($stage) . ')</div>
+                                <div style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 8px; padding: 12px 14px; font-size: 12px;">
+                                    <div style="font-weight: 600; color: #b45309; margin-bottom: 4px;">Plate Belum Selesai di Pra Cetak (Tahap: ' . e($stage) . ')</div>
                                     <div>Selesaikan Pra Cetak hingga <strong>Simpan ke Arsip Rak (Tahap D)</strong> terlebih dahulu agar plate dapat diajukan keluar lewat IMR.</div>
                                 </div>
                             ');
                         }
 
                         return new HtmlString('
-                            <div style="background: rgba(156, 163, 175, 0.1); border: 1px solid rgba(156, 163, 175, 0.3); border-left: 4px solid #9ca3af; border-radius: 8px; padding: 12px 14px; font-size: 12px;">
-                                <div style="font-weight: 700; margin-bottom: 2px;">Belum Ada Data Plate Pra Cetak untuk SPK Ini</div>
+                            <div style="background: rgba(148, 163, 184, 0.08); border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 8px; padding: 12px 14px; font-size: 12px;">
+                                <div style="font-weight: 600; margin-bottom: 2px;">Belum Ada Data Plate Pra Cetak untuk SPK Ini</div>
                                 <div style="opacity: 0.85;">Buat & selesaikan tugas Pra Cetak hingga Tahap D (Arsip Rak) jika SPK ini memerlukan pengambilan plate cetak.</div>
                             </div>
                         ');

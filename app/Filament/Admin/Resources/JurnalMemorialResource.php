@@ -216,16 +216,16 @@ class JurnalMemorialResource extends Resource
                                         $diff = abs($debit - $kredit);
 
                                         if ($debit <= 0 && $kredit <= 0) {
-                                            return '⚪ Belum ada nominal diinput';
+                                            return 'Belum ada nominal diinput';
                                         }
 
                                         if ($diff < 0.01) {
                                             $formattedDebit = fmod(round($debit, 2), 1.0) != 0.0 ? number_format($debit, 2, ',', '.') : number_format($debit, 0, ',', '.');
-                                            return '🟢 SEIMBANG (BALANCE) — Rp ' . $formattedDebit;
+                                            return 'SEIMBANG (BALANCE): Rp ' . $formattedDebit;
                                         }
 
                                         $formattedDiff = fmod(round($diff, 2), 1.0) != 0.0 ? number_format($diff, 2, ',', '.') : number_format($diff, 0, ',', '.');
-                                        return '🔴 TIDAK SEIMBANG (Selisih: Rp ' . $formattedDiff . ')';
+                                        return 'TIDAK SEIMBANG (Selisih: Rp ' . $formattedDiff . ')';
                                     }),
                             ]),
                     ]),

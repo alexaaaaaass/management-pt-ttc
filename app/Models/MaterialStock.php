@@ -49,11 +49,7 @@ class MaterialStock extends Model
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Accessor
-    |--------------------------------------------------------------------------
-    */
+    // Accessors
 
     public function getAvailableAttribute(): float
     {

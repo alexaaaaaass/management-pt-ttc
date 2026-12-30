@@ -2,8 +2,10 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Filament\Admin\Concerns\ProductionPartialFormHelper;
 use App\Filament\Admin\Resources\PrintingResource\Pages;
 use App\Models\Printing;
+use App\Services\Production\DailyProductionReportService;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -20,34 +22,54 @@ class PrintingResource extends Resource
    public static function form(Form $form): Form
 {
     return $form->schema([
-        Forms\Components\Grid::make(2)
+        Forms\Components\Section::make('Laporan Hasil Produksi Harian / Parsial Printing')
+            ->description('Catat hasil produksi Printing setiap hari atau per shift secara langsung meski SPK belum selesai 100%. Akumulasi dihitung otomatis.')
+            ->columns(2)
             ->schema([
 
                 Forms\Components\Select::make('spk_id')
-                    ->label('Surat Perintah Kerja')
+                    ->label('Surat Perintah Kerja (SPK)')
                     ->relationship(
                         'spk',
                         'no_spk',
-                        modifyQueryUsing: fn (\Illuminate\Database\Eloquent\Builder $query) => $query->with('printings')->orderByDesc('id')
+                        modifyQueryUsing: fn (\Illuminate\Database\Eloquent\Builder $query) => $query->with(['printings', 'salesOrder'])->orderByDesc('id')
                     )
-                    ->getOptionLabelFromRecordUsing(function (\App\Models\MasterSpk $record): string {
-                        $hasFinal = $record->printings->where('status_laporan', 'selesai')->isNotEmpty();
-
-                        return $record->no_spk . ($hasFinal ? ' (Sudah Lapor Selesai)' : '');
-                    })
+                    ->getOptionLabelFromRecordUsing(fn (\App\Models\MasterSpk $record): string => ProductionPartialFormHelper::spkOptionLabel($record, DailyProductionReportService::STATION_PRINTING))
                     ->searchable()
                     ->preload()
                     ->live()
+                    ->afterStateUpdated(function ($state, Forms\Set $set): void {
+                        if (! $state) {
+                            return;
+                        }
+                        $acc = app(DailyProductionReportService::class)->getStationAccumulation((int) $state, DailyProductionReportService::STATION_PRINTING);
+                        if (! empty($acc['last_entry']['satuan_hasil'])) {
+                            $set('satuan_hasil', $acc['last_entry']['satuan_hasil']);
+                        }
+                    })
                     ->required(),
 
                 Forms\Components\Select::make('status_laporan')
                     ->label('Status Laporan Printing')
                     ->options([
-                        'selesai' => 'Selesai (Laporan Akhir Stasiun)',
-                        'parsial' => 'Parsial / Bertahap',
+                        'parsial' => 'Parsial / Masih Berjalan (Harian)',
+                        'selesai' => 'Selesai / Tutup Stasiun Printing',
                     ])
-                    ->default('selesai')
+                    ->default('parsial')
+                    ->helperText('Pilih Parsial jika masih lanjut hari/shift berikutnya; pilih Selesai bila seluruh target cetak sudah tuntas.')
                     ->required(),
+
+                Forms\Components\Placeholder::make('spk_partial_progress')
+                    ->hiddenLabel()
+                    ->visible(fn (Forms\Get $get) => filled($get('spk_id')))
+                    ->content(fn (Forms\Get $get, ?Printing $record) => ProductionPartialFormHelper::renderAccumulationPanel(
+                        $get('spk_id'),
+                        DailyProductionReportService::STATION_PRINTING,
+                        $get('hasil_baik'),
+                        $get('satuan_hasil'),
+                        $record?->id
+                    ))
+                    ->columnSpanFull(),
 
                 Forms\Components\Placeholder::make('plate_readiness_info')
                     ->label('Status Kesiapan Plate Pra Cetak & Lokasi Rak')
@@ -64,14 +86,14 @@ class PrintingResource extends Resource
 
                         if (! $pracetak) {
                             return new \Illuminate\Support\HtmlString(
-                                '<div style="padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(245,158,11,0.35); background: rgba(245,158,11,0.08); font-size: 12px; color: #f59e0b; font-weight: 600;">'
+                                '<div style="padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(245,158,11,0.35); background: rgba(245,158,11,0.08); font-size: 12px; color: #d97706; font-weight: 500;">'
                                 . 'Belum ada catatan proses Pra Cetak untuk SPK ini. Pastikan plate sudah siap sebelum naik cetak.'
                                 . '</div>'
                             );
                         }
 
                         $isReady = in_array($pracetak->status, ['selesai', 'handed_over'], true);
-                        $color = $isReady ? '#10b981' : '#3b82f6';
+                        $color = $isReady ? '#059669' : '#2563eb';
                         $bg = $isReady ? 'rgba(16,185,129,0.08)' : 'rgba(59,130,246,0.08)';
                         $border = $isReady ? 'rgba(16,185,129,0.35)' : 'rgba(59,130,246,0.35)';
                         $rak = $pracetak->lokasi_simpan_plate ?: ($pracetak->plateArchive?->lokasi_rak ?: 'Belum ditentukan');
@@ -79,7 +101,7 @@ class PrintingResource extends Resource
                         $handover = $pracetak->handed_over_to ? " · Penerima: {$pracetak->handed_over_to}" : '';
 
                         return new \Illuminate\Support\HtmlString(
-                            '<div style="padding: 8px 12px; border-radius: 8px; border: 1px solid ' . $border . '; background: ' . $bg . '; font-size: 12px; color: ' . $color . '; font-weight: 600;">'
+                            '<div style="padding: 8px 12px; border-radius: 8px; border: 1px solid ' . $border . '; background: ' . $bg . '; font-size: 12px; color: ' . $color . '; font-weight: 500;">'
                             . 'Status Plate: <strong>' . e($pracetak->status_label) . '</strong>'
                             . ' · Lokasi Rak: <strong>' . e($rak) . '</strong>'
                             . ' · ' . (int) ($pracetak->jumlah_warna_plate ?: $pracetak->qty) . ' Warna'
@@ -102,14 +124,31 @@ class PrintingResource extends Resource
                     ->required(),
 
                 Forms\Components\DatePicker::make('tanggal_entri')
-                    ->label('Tanggal Laporan / Selesai')
+                    ->label('Tanggal Produksi')
                     ->default(now())
                     ->required(),
 
-                Forms\Components\TextInput::make('keterangan_spk')
-                    ->label('Keterangan SPK')
-                    ->default('REGULER')
+                Forms\Components\Select::make('shift')
+                    ->label('Shift Kerja')
+                    ->options(DailyProductionReportService::shiftOptions())
+                    ->default('Shift 1')
+                    ->native(false)
                     ->required(),
+
+                Forms\Components\TimePicker::make('jam_mulai')
+                    ->label('Jam Mulai (Opsional)')
+                    ->seconds(false),
+
+                Forms\Components\TimePicker::make('jam_selesai')
+                    ->label('Jam Selesai (Opsional)')
+                    ->seconds(false),
+
+                Forms\Components\TextInput::make('keterangan_spk')
+                    ->label('Keterangan / Catatan Produksi')
+                    ->default('REGULER')
+                    ->required()
+                    ->helperText('Wajib isi alasan bila sesi ini tanpa hasil baik (khusus setting/trial).')
+                    ->columnSpanFull(),
 
                 Forms\Components\Select::make('proses_list')
                     ->label('Proses Printing yang Dikerjakan (Bisa Pilih Lebih dari 1)')
@@ -118,7 +157,7 @@ class PrintingResource extends Resource
                     ->searchable()
                     ->preload()
                     ->required()
-                    ->helperText('Pilih semua proses yang telah selesai dikerjakan di mesin Printing/Flexo (misal: Color Printing + Emboss Inline + Tempel Sticker sekaligus dalam 1 laporan).')
+                    ->helperText('Pilih semua proses yang dikerjakan pada sesi/hari ini.')
                     ->createOptionForm([
                         Forms\Components\TextInput::make('kode_proses')
                             ->label('Kode Proses')
@@ -145,25 +184,41 @@ class PrintingResource extends Resource
 
                 Forms\Components\Hidden::make('tahap_printing')
                     ->default('proses_cetak'),
+            ]),
 
+        Forms\Components\Section::make('Output Hasil Produksi & Waste Sesi Ini')
+            ->columns(3)
+            ->schema([
                 Forms\Components\Select::make('satuan_hasil')
                     ->label('Satuan Hasil & Waste')
                     ->options(\App\Models\MasterProsesProduksi::satuanHasilOptions())
                     ->default('m')
                     ->live()
+                    ->afterStateUpdated(fn (Forms\Get $get, Forms\Set $set, ?Printing $record) => ProductionPartialFormHelper::syncSuggestedStatus($get, $set, DailyProductionReportService::STATION_PRINTING, $record?->id))
                     ->required()
-                    ->helperText('Pilih Meter (Flexo roll), Pcs (etiket/die-cut), Lembar (Offset plano), atau Roll'),
+                    ->columnSpan(2),
+
+                Forms\Components\Toggle::make('is_tanpa_hasil_baik')
+                    ->label('Khusus Setting / Tanpa Hasil Baik')
+                    ->default(false)
+                    ->live()
+                    ->helperText('Aktifkan hanya jika sesi ini 100% setting/waste (Hasil Baik = 0).'),
 
                 Forms\Components\TextInput::make('hasil_baik')
-                    ->label(fn (Forms\Get $get) => 'Hasil Baik (' . \App\Models\MasterProsesProduksi::satuanLabel($get('satuan_hasil'), 'm') . ')')
+                    ->label(fn (Forms\Get $get) => 'Hasil Baik Hari Ini (' . \App\Models\MasterProsesProduksi::satuanLabel($get('satuan_hasil'), 'm') . ')')
                     ->numeric()
+                    ->minValue(0)
                     ->suffix(fn (Forms\Get $get) => \App\Models\MasterProsesProduksi::satuanSuffix($get('satuan_hasil'), 'm'))
-                    ->default(0)
+                    ->placeholder('Masukkan hasil baik sesi ini')
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Forms\Get $get, Forms\Set $set, ?Printing $record) => ProductionPartialFormHelper::syncSuggestedStatus($get, $set, DailyProductionReportService::STATION_PRINTING, $record?->id))
+                    ->rule(fn (Forms\Get $get) => ProductionPartialFormHelper::hasilBaikRule($get))
                     ->required(),
 
                 Forms\Components\TextInput::make('hasil_rusak')
                     ->label(fn (Forms\Get $get) => 'Hasil Rusak / Total Waste (' . \App\Models\MasterProsesProduksi::satuanLabel($get('satuan_hasil'), 'm') . ')')
                     ->numeric()
+                    ->minValue(0)
                     ->suffix(fn (Forms\Get $get) => \App\Models\MasterProsesProduksi::satuanSuffix($get('satuan_hasil'), 'm'))
                     ->default(0)
                     ->helperText('Otomatis terisi dari total Qty Waste di bawah bila rincian Note Waste diisi')
@@ -172,101 +227,99 @@ class PrintingResource extends Resource
                 Forms\Components\TextInput::make('semi_waste')
                     ->label(fn (Forms\Get $get) => 'Semi Waste (' . \App\Models\MasterProsesProduksi::satuanLabel($get('satuan_hasil'), 'm') . ')')
                     ->numeric()
+                    ->minValue(0)
                     ->suffix(fn (Forms\Get $get) => \App\Models\MasterProsesProduksi::satuanSuffix($get('satuan_hasil'), 'm'))
                     ->default(0)
                     ->required(),
 
-                Forms\Components\Section::make('Rincian Note Waste & Qty Waste')
-                    ->description('Pilih jenis waste dari Master Note Waste lalu masukkan jumlah qty waste sesuai Satuan Hasil di atas. Bisa lebih dari 1 penyebab waste.')
+                Forms\Components\Repeater::make('wastes')
+                    ->label('Rincian Note Waste & Qty Waste')
+                    ->relationship('wastes')
+                    ->defaultItems(0)
+                    ->addActionLabel('Tambah Note Waste')
+                    ->reorderable(false)
+                    ->collapsible()
                     ->columnSpanFull()
+                    ->itemLabel(function (array $state, $livewire): string {
+                        $errId = $state['error_production_id'] ?? null;
+                        $name = $errId ? (\App\Models\ErrorProduction::whereKey($errId)->value('nama_error') ?? 'Note Waste') : 'Pilih Note Waste';
+                        $qty = (float) ($state['qty_waste'] ?? 0);
+                        $unit = \App\Models\MasterProsesProduksi::satuanSuffix($livewire->data['satuan_hasil'] ?? 'm', 'm');
+
+                        return $qty > 0 ? "{$name} - " . rtrim(rtrim(number_format($qty, 2, ',', '.'), '0'), ',') . " {$unit}" : $name;
+                    })
+                    ->deleteAction(
+                        fn (Forms\Components\Actions\Action $action) => $action->after(function (Forms\Get $get, Forms\Set $set) {
+                            $wastes = $get('wastes') ?? [];
+                            $sum = collect($wastes)->sum(fn ($row) => (float) ($row['qty_waste'] ?? 0));
+                            $set('hasil_rusak', (int) round($sum));
+                        })
+                    )
                     ->schema([
-                        Forms\Components\Repeater::make('wastes')
-                            ->label('Daftar Note Waste')
-                            ->relationship('wastes')
-                            ->defaultItems(0)
-                            ->addActionLabel('Tambah Note Waste')
-                            ->reorderable(false)
-                            ->collapsible()
-                            ->itemLabel(function (array $state, $livewire): string {
-                                $errId = $state['error_production_id'] ?? null;
-                                $name = $errId ? (\App\Models\ErrorProduction::whereKey($errId)->value('nama_error') ?? 'Note Waste') : 'Pilih Note Waste';
-                                $qty = (float) ($state['qty_waste'] ?? 0);
-                                $unit = \App\Models\MasterProsesProduksi::satuanSuffix($livewire->data['satuan_hasil'] ?? 'm', 'm');
-
-                                return $qty > 0 ? "{$name} — " . rtrim(rtrim(number_format($qty, 2, ',', '.'), '0'), ',') . " {$unit}" : $name;
-                            })
-                            ->deleteAction(
-                                fn (Forms\Components\Actions\Action $action) => $action->after(function (Forms\Get $get, Forms\Set $set) {
-                                    $wastes = $get('wastes') ?? [];
-                                    $sum = collect($wastes)->sum(fn ($row) => (float) ($row['qty_waste'] ?? 0));
-                                    $set('hasil_rusak', (int) round($sum));
-                                })
+                        Forms\Components\Select::make('error_production_id')
+                            ->label('Note Waste')
+                            ->relationship(
+                                name: 'errorProduction',
+                                titleAttribute: 'nama_error',
+                                modifyQueryUsing: fn (\Illuminate\Database\Eloquent\Builder $query) => $query->orderBy('kode_error')
                             )
-                            ->schema([
-                                Forms\Components\Select::make('error_production_id')
-                                    ->label('Note Waste')
-                                    ->relationship(
-                                        name: 'errorProduction',
-                                        titleAttribute: 'nama_error',
-                                        modifyQueryUsing: fn (\Illuminate\Database\Eloquent\Builder $query) => $query->orderBy('kode_error')
-                                    )
-                                    ->searchable()
-                                    ->preload()
+                            ->searchable()
+                            ->preload()
+                            ->required()
+                            ->createOptionForm([
+                                Forms\Components\TextInput::make('kode_error')
+                                    ->label('Kode Waste')
+                                    ->default(fn () => ErrorProductionResource::suggestKode())
                                     ->required()
-                                    ->createOptionForm([
-                                        Forms\Components\TextInput::make('kode_error')
-                                            ->label('Kode Waste')
-                                            ->default(fn () => ErrorProductionResource::suggestKode())
-                                            ->required()
-                                            ->unique('error_productions', 'kode_error'),
-                                        Forms\Components\TextInput::make('nama_error')
-                                            ->label('Nama Note Waste')
-                                            ->placeholder('Contoh: CETAK MIRING')
-                                            ->required(),
-                                    ]),
+                                    ->unique('error_productions', 'kode_error'),
+                                Forms\Components\TextInput::make('nama_error')
+                                    ->label('Nama Note Waste')
+                                    ->placeholder('Contoh: CETAK MIRING')
+                                    ->required(),
+                            ]),
 
-                                Forms\Components\TextInput::make('qty_waste')
-                                    ->label(fn (Forms\Get $get) => 'Qty Waste (' . \App\Models\MasterProsesProduksi::satuanLabel($get('../../satuan_hasil'), 'm') . ')')
-                                    ->numeric()
-                                    ->minValue(0)
-                                    ->default(0)
-                                    ->suffix(fn (Forms\Get $get) => \App\Models\MasterProsesProduksi::satuanSuffix($get('../../satuan_hasil'), 'm'))
-                                    ->required()
-                                    ->live(onBlur: true)
-                                    ->afterStateUpdated(function (Forms\Get $get, Forms\Set $set) {
-                                        $wastes = $get('../../wastes') ?? [];
-                                        $sum = collect($wastes)->sum(fn ($row) => (float) ($row['qty_waste'] ?? 0));
-                                        $set('../../hasil_rusak', (int) round($sum));
-                                    }),
-
-                                Forms\Components\TextInput::make('catatan')
-                                    ->label('Catatan (Opsional)')
-                                    ->placeholder('Contoh: Awal setting roll / warna Cyan geser'),
-                            ])
-                            ->columns(3),
-
-                        Forms\Components\Placeholder::make('total_waste_summary')
-                            ->label('Ringkasan Total Waste')
-                            ->content(function (Forms\Get $get): \Illuminate\Support\HtmlString {
-                                $wastes = $get('wastes') ?? [];
-                                if (empty($wastes)) {
-                                    return new \Illuminate\Support\HtmlString(
-                                        '<span style="font-size:12px;opacity:0.7;">Belum ada rincian Note Waste. Klik <strong>Tambah Note Waste</strong> untuk mencatat penyebab &amp; qty waste.</span>'
-                                    );
-                                }
-
-                                $total = collect($wastes)->sum(fn ($row) => (float) ($row['qty_waste'] ?? 0));
-                                $fmt = rtrim(rtrim(number_format($total, 2, ',', '.'), '0'), ',');
-                                $unit = \App\Models\MasterProsesProduksi::satuanSuffix($get('satuan_hasil'), 'm');
-
-                                return new \Illuminate\Support\HtmlString(
-                                    '<div style="border-radius:0.5rem;border:1px solid rgba(239,68,68,0.35);background:rgba(239,68,68,0.1);padding:0.5rem 0.75rem;font-size:0.8125rem;">'
-                                    . 'Total dari ' . count($wastes) . ' jenis waste: <strong style="color:#f87171;">' . $fmt . ' ' . e($unit) . '</strong> (otomatis disinkronkan ke Hasil Rusak).'
-                                    . '</div>'
-                                );
+                        Forms\Components\TextInput::make('qty_waste')
+                            ->label(fn (Forms\Get $get) => 'Qty Waste (' . \App\Models\MasterProsesProduksi::satuanLabel($get('../../satuan_hasil'), 'm') . ')')
+                            ->numeric()
+                            ->minValue(0)
+                            ->default(0)
+                            ->suffix(fn (Forms\Get $get) => \App\Models\MasterProsesProduksi::satuanSuffix($get('../../satuan_hasil'), 'm'))
+                            ->required()
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(function (Forms\Get $get, Forms\Set $set) {
+                                $wastes = $get('../../wastes') ?? [];
+                                $sum = collect($wastes)->sum(fn ($row) => (float) ($row['qty_waste'] ?? 0));
+                                $set('../../hasil_rusak', (int) round($sum));
                             }),
-                    ]),
-            ])
+
+                        Forms\Components\TextInput::make('catatan')
+                            ->label('Catatan (Opsional)')
+                            ->placeholder('Contoh: Awal setting roll / warna Cyan geser'),
+                    ])
+                    ->columns(3),
+
+                Forms\Components\Placeholder::make('total_waste_summary')
+                    ->label('Ringkasan Total Waste')
+                    ->columnSpanFull()
+                    ->content(function (Forms\Get $get): \Illuminate\Support\HtmlString {
+                        $wastes = $get('wastes') ?? [];
+                        if (empty($wastes)) {
+                            return new \Illuminate\Support\HtmlString(
+                                '<span style="font-size:12px;opacity:0.7;">Belum ada rincian Note Waste. Klik <strong>Tambah Note Waste</strong> untuk mencatat penyebab &amp; qty waste.</span>'
+                            );
+                        }
+
+                        $total = collect($wastes)->sum(fn ($row) => (float) ($row['qty_waste'] ?? 0));
+                        $fmt = rtrim(rtrim(number_format($total, 2, ',', '.'), '0'), ',');
+                        $unit = \App\Models\MasterProsesProduksi::satuanSuffix($get('satuan_hasil'), 'm');
+
+                        return new \Illuminate\Support\HtmlString(
+                            '<div style="border-radius:0.5rem;border:1px solid rgba(239,68,68,0.35);background:rgba(239,68,68,0.1);padding:0.5rem 0.75rem;font-size:0.8125rem;">'
+                            . 'Total dari ' . count($wastes) . ' jenis waste: <strong style="color:#f87171;">' . $fmt . ' ' . e($unit) . '</strong> (otomatis disinkronkan ke Hasil Rusak).'
+                            . '</div>'
+                        );
+                    }),
+            ]),
     ]);
 }
 
@@ -295,6 +348,7 @@ class PrintingResource extends Resource
             Tables\Columns\TextColumn::make('tanggal_entri')
                 ->label('Tanggal')
                 ->date('d M Y')
+                ->description(fn (Printing $r): string => ($r->shift ?: 'Shift 1') . ' · Lap #' . (int) ($r->laporan_ke ?: 1))
                 ->sortable(),
 
             Tables\Columns\TextColumn::make('proses_summary')
@@ -398,9 +452,13 @@ class PrintingResource extends Resource
             Tables\Filters\SelectFilter::make('status_laporan')
                 ->label('Status Laporan')
                 ->options([
-                    'selesai' => 'Selesai',
                     'parsial' => 'Parsial',
+                    'selesai' => 'Selesai',
                 ]),
+
+            Tables\Filters\SelectFilter::make('shift')
+                ->label('Shift')
+                ->options(DailyProductionReportService::shiftOptions()),
 
             Tables\Filters\SelectFilter::make('note_waste')
                 ->label('Note Waste')
@@ -432,6 +490,14 @@ class PrintingResource extends Resource
                 }),
         ])
         ->actions([
+            Tables\Actions\Action::make('lanjut_input')
+                ->label('Lanjut Input')
+                ->icon('heroicon-o-plus-circle')
+                ->color('primary')
+                ->visible(fn (Printing $record): bool => $record->status_laporan === 'parsial'
+                    && $record->spk !== null
+                    && ! $record->spk->printings->contains('status_laporan', 'selesai'))
+                ->url(fn (Printing $record): string => static::getUrl('create', ['spk_id' => $record->spk_id])),
             Tables\Actions\EditAction::make(),
             Tables\Actions\DeleteAction::make(),
         ])
@@ -445,7 +511,7 @@ class PrintingResource extends Resource
     public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
     {
         return parent::getEloquentQuery()->with([
-            'spk',
+            'spk.printings',
             'mesin',
             'operator',
             'errorProduction',

@@ -152,7 +152,7 @@
                                     <td style="text-align: right;" class="fr-t-blue">{{ $fmt($row['pendapatan']) }}</td>
                                     <td style="text-align: right;" class="fr-t-amber">{{ $fmt($row['biaya_bahan']) }}</td>
                                     <td style="text-align: right;" class="{{ $row['biaya_operasional'] > 0 ? 'fr-t-violet' : 'fr-t-muted' }}">
-                                        {{ $row['biaya_operasional'] > 0 ? $fmt($row['biaya_operasional']) : '—' }}
+                                        {{ $row['biaya_operasional'] > 0 ? $fmt($row['biaya_operasional']) : '-' }}
                                     </td>
                                     <td style="text-align: right;" class="{{ $row['laba_mesin'] >= 0 ? 'fr-t-emerald' : 'fr-t-rose' }}">
                                         {{ $fmt($row['laba_mesin']) }}
@@ -178,7 +178,7 @@
                                 <td style="text-align: right;" class="fr-t-blue">{{ $fmt($data['grand_pendapatan']) }}</td>
                                 <td style="text-align: right;" class="fr-t-amber">{{ $fmt($data['grand_biaya_bahan']) }}</td>
                                 <td style="text-align: right;" class="{{ $data['grand_biaya_operasional'] > 0 ? 'fr-t-violet' : 'fr-t-muted' }}">
-                                    {{ $data['grand_biaya_operasional'] > 0 ? $fmt($data['grand_biaya_operasional']) : '—' }}
+                                    {{ $data['grand_biaya_operasional'] > 0 ? $fmt($data['grand_biaya_operasional']) : '-' }}
                                 </td>
                                 <td style="text-align: right;" class="{{ $isProfit ? 'fr-t-emerald' : 'fr-t-rose' }}">{{ $fmt($data['grand_laba']) }}</td>
                                 <td style="text-align: right;">{{ $data['grand_margin_persen'] }}%</td>
@@ -228,22 +228,22 @@
                                         <span class="fr-t-muted"> · Waste {{ number_format($machine['hasil_rusak'], 0, ',', '.') }} pcs ({{ $machine['waste_persen'] ?? 0 }}%)</span>
                                     </td>
                                     <td style="text-align: right;" class="fr-t-blue">{{ $fmt($machine['pendapatan']) }}</td>
-                                    <td style="text-align: right;" class="fr-t-muted">—</td>
+                                    <td style="text-align: right;" class="fr-t-muted">-</td>
                                     <td style="text-align: right; font-weight: 600;">{{ $fmt($machine['pendapatan']) }}</td>
                                 </tr>
                                 <tr>
                                     <td class="fr-t-amber">HPP Bahan</td>
                                     <td style="color: var(--fr-text-secondary);">Pemakaian bahan baku cetak (IMR Printing / Kertas / Tinta / Plate)</td>
-                                    <td style="text-align: right;" class="fr-t-muted">—</td>
+                                    <td style="text-align: right;" class="fr-t-muted">-</td>
                                     <td style="text-align: right;" class="fr-t-amber">{{ $fmt($machine['biaya_bahan']) }}</td>
                                     <td style="text-align: right; font-weight: 600;">{{ $fmt($machine['pendapatan'] - $machine['biaya_bahan']) }}</td>
                                 </tr>
                                 <tr>
                                     <td class="fr-t-violet">Biaya Mesin</td>
                                     <td style="color: var(--fr-text-secondary);">Biaya operasional, suku cadang &amp; perawatan mesin</td>
-                                    <td style="text-align: right;" class="fr-t-muted">—</td>
+                                    <td style="text-align: right;" class="fr-t-muted">-</td>
                                     <td style="text-align: right;" class="{{ $machine['biaya_operasional'] > 0 ? 'fr-t-violet' : 'fr-t-muted' }}">
-                                        {{ $machine['biaya_operasional'] > 0 ? $fmt($machine['biaya_operasional']) : '—' }}
+                                        {{ $machine['biaya_operasional'] > 0 ? $fmt($machine['biaya_operasional']) : '-' }}
                                     </td>
                                     <td style="text-align: right;" class="{{ $machine['laba_mesin'] >= 0 ? 'fr-t-emerald' : 'fr-t-rose' }}">
                                         {{ $fmt($machine['laba_mesin']) }}

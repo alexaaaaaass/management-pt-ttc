@@ -42,9 +42,7 @@ class InvoiceResource extends Resource
             ->schema([
                 Wizard::make([
 
-                    // ==========================================
-                    // 🔥 TAHAP 1: SURAT JALAN & DETAIL ORDER
-                    // ==========================================
+                    // Tahap 1: Surat Jalan & Detail Order
                     Wizard\Step::make('Surat Jalan & Detail Order')
                         ->icon('heroicon-o-document-text')
                         ->description('Pilih Surat Jalan yang sudah siap kirim / sudah terbit Surat Jalan dan belum ditagihkan')
@@ -97,7 +95,7 @@ class InvoiceResource extends Resource
                                             $taxLabel = TaxType::label($record->resolved_tax_type);
 
                                             return sprintf(
-                                                '%s [%s] — %s | %s (%s - %s pcs)',
+                                                '%s [%s] - %s | %s (%s - %s pcs)',
                                                 $record->kode_surat_jalan,
                                                 $taxLabel,
                                                 $noSo,
@@ -336,9 +334,7 @@ class InvoiceResource extends Resource
                             Forms\Components\Hidden::make('last_customer_dp_label')->dehydrated(false),
                         ]),
 
-                    // ==========================================
-                    // 🔥 TAHAP 2: BIAYA, DISKON & TOTAL TAGIHAN
-                    // ==========================================
+                    // Tahap 2: Biaya, Diskon & Total Tagihan
                     Wizard\Step::make('Biaya & Tagihan')
                         ->icon('heroicon-o-banknotes')
                         ->description('Tanggal invoice, jatuh tempo, diskon, PPN, dan rincian nominal tagihan')
@@ -411,7 +407,7 @@ class InvoiceResource extends Resource
                                         ->suffix('%')
                                         ->default(0)
                                         ->live(onBlur: true)
-                                        ->helperText('Opsional — potongan persentase tambahan dari Subtotal.'),
+                                        ->helperText('Opsional: potongan persentase tambahan dari Subtotal.'),
                                 ]),
 
                             Grid::make(2)
@@ -616,36 +612,21 @@ class InvoiceResource extends Resource
                     ->money('IDR')
                     ->alignRight()
                     ->weight('bold')
-                    ->sortable()
-                    ->summarize(
-                        Tables\Columns\Summarizers\Sum::make()
-                            ->label('Total Revenue')
-                            ->money('IDR')
-                    ),
+                    ->sortable(),
 
                 Tables\Columns\TextColumn::make('total_payment')
                     ->label('Sudah Dibayar')
                     ->money('IDR')
                     ->alignRight()
                     ->color('success')
-                    ->getStateUsing(fn ($record) => (float) ($record->total_payment > 0 ? $record->total_payment : (($record->uang_muka ?? 0) + $record->payments()->where('status', 'SUCCESS')->sum('nominal_bayar'))))
-                    ->summarize(
-                        Tables\Columns\Summarizers\Sum::make()
-                            ->label('Total Dibayar')
-                            ->money('IDR')
-                    ),
+                    ->getStateUsing(fn ($record) => (float) ($record->total_payment > 0 ? $record->total_payment : (($record->uang_muka ?? 0) + $record->payments()->where('status', 'SUCCESS')->sum('nominal_bayar')))),
 
                 Tables\Columns\TextColumn::make('sisa_tagihan')
                     ->label('Outstanding (Sisa)')
                     ->money('IDR')
                     ->alignRight()
                     ->weight('bold')
-                    ->color(fn ($record) => $record->sisa_tagihan <= 0 ? 'success' : 'danger')
-                    ->summarize(
-                        Tables\Columns\Summarizers\Sum::make()
-                            ->label('Total Outstanding')
-                            ->money('IDR')
-                    ),
+                    ->color(fn ($record) => $record->sisa_tagihan <= 0 ? 'success' : 'danger'),
 
                 Tables\Columns\TextColumn::make('status')
                     ->label('Status')
@@ -771,6 +752,7 @@ class InvoiceResource extends Resource
                         ->modalDescription(fn (Invoice $record): string => "Setujui penerbitan invoice {$record->kode_invoice} senilai Rp " . number_format((float) ($record->grand_total ?? 0), 0, ',', '.') . '?')
                         ->modalSubmitActionLabel('Ya, Setujui')
                         ->form([
+                            \App\Support\Filament\DigitalApprovalUi::signaturePreviewPlaceholder(),
                             Forms\Components\Textarea::make('approval_note')
                                 ->label('Catatan Approval (Opsional)')
                                 ->placeholder('Contoh: Sudah dicek sesuai Surat Jalan & PO customer')

@@ -13,12 +13,17 @@ class Printing extends Model
     'mesin_id',
     'operator_id',
     'tanggal_entri',
+    'shift',
+    'jam_mulai',
+    'jam_selesai',
     'proses_printing',
     'proses_list',
     'tahap_printing',
     'status_laporan',
+    'laporan_ke',
     'satuan_hasil',
     'hasil_baik',
+    'is_tanpa_hasil_baik',
     'hasil_rusak',
     'semi_waste',
     'error_production_id',
@@ -26,15 +31,35 @@ class Printing extends Model
 ];
 
     protected $casts = [
-        'tanggal_entri' => 'date',
-        'proses_list'   => 'array',
+        'tanggal_entri'       => 'date',
+        'proses_list'         => 'array',
+        'laporan_ke'          => 'integer',
+        'is_tanpa_hasil_baik' => 'boolean',
     ];
 
     protected $attributes = [
-        'tahap_printing' => 'proses_cetak',
-        'status_laporan' => 'selesai',
-        'satuan_hasil'   => 'm',
+        'tahap_printing'      => 'proses_cetak',
+        'status_laporan'      => 'parsial',
+        'shift'               => 'Shift 1',
+        'satuan_hasil'        => 'm',
+        'is_tanpa_hasil_baik' => false,
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $model): void {
+            if (empty($model->shift)) {
+                $model->shift = 'Shift 1';
+            }
+            if (empty($model->status_laporan)) {
+                $model->status_laporan = 'parsial';
+            }
+            if ($model->spk_id && (empty($model->laporan_ke) || (int) $model->laporan_ke <= 0)) {
+                $max = (int) static::where('spk_id', $model->spk_id)->max('laporan_ke');
+                $model->laporan_ke = $max + 1;
+            }
+        });
+    }
 
     public function getSatuanUnitAttribute(): string
     {

@@ -316,22 +316,34 @@ body {
         </div>
     </td>
     <td width="45%" align="right">
+        @php
+            $afMarketingSig = $approvalForm->getDigitalSignatureRenderData('marketing');
+            $afProduksiSig = $approvalForm->getDigitalSignatureRenderData('produksi');
+        @endphp
         <table style="border-collapse:collapse; display:inline-table;">
             <tr>
                 <td style="padding-right: 15px;">
-                    <div class="sig-box">
+                    <div class="sig-box" style="height: auto; min-height: 78px; padding: 4px 6px;">
                         <div class="sig-title">Disetujui Marketing</div>
-                        <div style="position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; font-size: 10px;">
-                            ( {{ $approvalForm->disetujui_marketing ?: '                           ' }} )
-                        </div>
+                        @include('pdf.partials.digital-signature-inline', [
+                            'sig'          => $afMarketingSig,
+                            'mode'         => 'box',
+                            'maxHeight'    => 36,
+                            'maxWidth'     => 135,
+                            'fallbackName' => $approvalForm->disetujui_marketing,
+                        ])
                     </div>
                 </td>
                 <td>
-                    <div class="sig-box">
+                    <div class="sig-box" style="height: auto; min-height: 78px; padding: 4px 6px;">
                         <div class="sig-title">Disetujui Produksi</div>
-                        <div style="position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; font-size: 10px;">
-                            ( {{ $approvalForm->disetujui_produksi ?: '                           ' }} )
-                        </div>
+                        @include('pdf.partials.digital-signature-inline', [
+                            'sig'          => $afProduksiSig,
+                            'mode'         => 'box',
+                            'maxHeight'    => 36,
+                            'maxWidth'     => 135,
+                            'fallbackName' => $approvalForm->disetujui_produksi,
+                        ])
                     </div>
                 </td>
             </tr>

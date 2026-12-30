@@ -84,8 +84,8 @@ class TransKasBankResource extends Resource
                         Placeholder::make('info_tipe')
                             ->label('Tipe Transaksi')
                             ->content(fn (Get $get) => $get('tipe_transaksi') === 'BANK_KELUAR'
-                                ? '🔴 Bank Keluar (Pengeluaran / Transfer via Rekening Bank)'
-                                : '🟢 Bank Masuk (Penerimaan / Transfer via Rekening Bank)'
+                                ? 'Bank Keluar (Pengeluaran / Transfer via Rekening Bank)'
+                                : 'Bank Masuk (Penerimaan / Transfer via Rekening Bank)'
                             ),
 
                         Grid::make(3)
@@ -214,7 +214,7 @@ class TransKasBankResource extends Resource
                             ->currencyMask(2)
                             ->placeholder('0.00')
                             ->required()
-                            ->helperText('💡 Otomatis diberi pemisah ribuan saat diketik. Mendukung pecahan sen (contoh: 1,000,000.00).'),
+                            ->helperText('Otomatis diberi pemisah ribuan saat diketik. Mendukung pecahan sen (contoh: 1,000,000.00).'),
 
                         Textarea::make('keterangan')
                             ->label('Keterangan')
@@ -250,7 +250,7 @@ class TransKasBankResource extends Resource
                                     }
                                 }
 
-                                return 'Opsional — rekening tujuan & default COA beban otomatis mengikuti data Master Vendor.';
+                                return 'Opsional: rekening tujuan & default COA beban otomatis mengikuti data Master Vendor.';
                             })
                             ->visible(fn (Get $get) => $get('tipe_transaksi') === 'BANK_KELUAR')
                             ->afterStateUpdated(function ($state, Get $get, Set $set): void {

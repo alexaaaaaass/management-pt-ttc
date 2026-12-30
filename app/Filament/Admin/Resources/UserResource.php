@@ -82,6 +82,49 @@ class UserResource extends Resource
                             ->required()
                             ->helperText('Pilih satu atau lebih role untuk menentukan hak akses menu dan data di sistem.'),
                     ]),
+
+                Forms\Components\Section::make('Tanda Tangan Digital (PDF Approval)')
+                    ->description('Opsional: atur jabatan dan file gambar TTD pengguna untuk dokumen yang disetujui. File otomatis dipindah ke penyimpanan privat.')
+                    ->collapsible()
+                    ->collapsed(fn (?User $record): bool => ! (bool) $record?->hasSignature())
+                    ->schema([
+                        Forms\Components\TextInput::make('signature_title')
+                            ->label('Jabatan pada Dokumen')
+                            ->placeholder('Contoh: Direktur, Marketing Manager, Finance Manager')
+                            ->maxLength(120),
+
+                        Forms\Components\FileUpload::make('signature_upload')
+                            ->label('Unggah Gambar Tanda Tangan (PNG / JPG)')
+                            ->helperText('Gunakan PNG transparan atau latar putih bersih (maks. 2 MB). User juga dapat membuat TTD sendiri di menu Tanda Tangan Saya.')
+                            ->image()
+                            ->disk('local')
+                            ->directory('tmp-signatures')
+                            ->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp'])
+                            ->maxSize(2048)
+                            ->dehydrated(false),
+
+                        Forms\Components\Placeholder::make('current_signature_preview')
+                            ->label('Tanda Tangan Tersimpan Saat Ini')
+                            ->visible(fn (?User $record): bool => (bool) $record?->hasSignature())
+                            ->content(function (?User $record): \Illuminate\Support\HtmlString {
+                                if (! $record || ! $record->signature_data_uri) {
+                                    return new \Illuminate\Support\HtmlString('');
+                                }
+
+                                return new \Illuminate\Support\HtmlString(
+                                    '<div style="display: inline-block; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 14px;">'
+                                    . '<img src="' . $record->signature_data_uri . '" alt="TTD ' . e($record->name) . '" style="max-height: 52px; max-width: 180px; width: auto; height: auto; display: block;" />'
+                                    . '</div>'
+                                );
+                            }),
+
+                        Forms\Components\Toggle::make('remove_signature')
+                            ->label('Hapus tanda tangan tersimpan saat ini')
+                            ->default(false)
+                            ->dehydrated(false)
+                            ->visible(fn (?User $record): bool => (bool) $record?->hasSignature()),
+                    ])
+                    ->columns(2),
             ]);
     }
 
@@ -119,6 +162,12 @@ class UserResource extends Resource
                         'panel_user'  => 'gray',
                         default       => 'primary',
                     }),
+
+                Tables\Columns\TextColumn::make('signature_status')
+                    ->label('TTD Digital')
+                    ->badge()
+                    ->getStateUsing(fn (User $record): string => $record->hasSignature() ? 'Tersedia' : 'Belum Diatur')
+                    ->color(fn (string $state): string => $state === 'Tersedia' ? 'success' : 'gray'),
 
                 Tables\Columns\TextColumn::make('created_at')
                     ->label('Terdaftar')

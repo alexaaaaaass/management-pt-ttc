@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasDigitalApprovals;
 use App\Services\Finance\NpbService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class NpbSettlement extends Model
 {
-    use HasFactory;
+    use HasDigitalApprovals, HasFactory;
 
     protected $table = 'npb_settlements';
 

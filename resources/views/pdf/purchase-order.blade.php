@@ -281,6 +281,9 @@
     </div>
 @endif
 
+@php
+    $poSig = $po->getDigitalSignatureRenderData('primary');
+@endphp
 <table class="signature">
     <tr>
         <td width="33%">Dibuat Oleh,</td>
@@ -290,12 +293,33 @@
     <tr>
         <td style="height:48px;"></td>
         <td style="height:48px;"></td>
-        <td style="height:48px;"></td>
+        <td style="height:48px; vertical-align: middle;">
+            @if($poSig['approved'])
+                @include('pdf.partials.digital-signature-inline', [
+                    'sig'       => $poSig,
+                    'mode'      => 'cell',
+                    'maxHeight' => 42,
+                    'maxWidth'  => 140,
+                ])
+            @endif
+        </td>
     </tr>
     <tr>
         <td>(.............................)</td>
         <td>(.............................)</td>
-        <td>(.............................)</td>
+        <td>
+            @if($poSig['approved'] && $poSig['name'])
+                <div style="font-weight: bold;">( {{ $poSig['name'] }} )</div>
+                @if(! empty($poSig['title']))
+                    <div style="font-size: 7.5px; color: #334155;">{{ $poSig['title'] }}</div>
+                @endif
+                @if(! empty($poSig['approved_at']))
+                    <div style="font-size: 7px; color: #475569;">Disetujui {{ $poSig['approved_at']->format('d/m/Y H:i') }}</div>
+                @endif
+            @else
+                (.............................)
+            @endif
+        </td>
     </tr>
 </table>
 

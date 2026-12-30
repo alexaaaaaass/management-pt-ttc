@@ -185,7 +185,7 @@
             </td>
             <td style="vertical-align: middle;">
                 <div class="company-name">PT. TEKNOGRAFI TRI CAWANASKA</div>
-                <div class="company-sub">Buku Besar &amp; Jurnal Umum — Double-Entry Accounting Engine</div>
+                <div class="company-sub">Buku Besar &amp; Jurnal Umum (Double-Entry Accounting)</div>
             </td>
             <td style="vertical-align: middle;">
                 <div class="report-title">LAPORAN BUKU BESAR (GENERAL LEDGER)</div>

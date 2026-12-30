@@ -185,9 +185,6 @@ class PoBillingResource extends Resource
             ->schema([
                 Wizard::make([
 
-                    // ==========================================
-                    // TAHAP 1: SUMBER & INFO TAGIHAN
-                    // ==========================================
                     Wizard\Step::make('Sumber & Info Tagihan')
                         ->icon('heroicon-o-document-text')
                         ->description('Pilih sumber tagihan (LPB PO, Penerimaan Subcount In, atau Tagihan Vendor Jasa Non-PO)')
@@ -274,7 +271,7 @@ class PoBillingResource extends Resource
                                                     $ref = $prNo ? "PO: {$poNo} | PR: {$prNo}" : "PO: {$poNo}";
 
                                                     return [
-                                                        $item->id => "{$item->no_penerimaan} [{$taxLabel}] — {$supplierName} ({$ref})",
+                                                        $item->id => "{$item->no_penerimaan} [{$taxLabel}] - {$supplierName} ({$ref})",
                                                     ];
                                                 });
                                         })
@@ -370,7 +367,7 @@ class PoBillingResource extends Resource
                                                     $taxLabel = TaxType::label($in->resolved_tax_type);
 
                                                     return [
-                                                        $in->id => "{$in->no_subcount} [{$taxLabel}] — {$vendor}{$proses} (Qty: {$qty})",
+                                                        $in->id => "{$in->no_subcount} [{$taxLabel}] - {$vendor}{$proses} (Qty: {$qty})",
                                                     ];
                                                 });
                                         })
@@ -494,9 +491,6 @@ class PoBillingResource extends Resource
                                 ->columnSpanFull(),
                         ]),
 
-                    // ==========================================
-                    // TAHAP 2: RINCIAN ITEM & TOTAL PEMBAYARAN
-                    // ==========================================
                     Wizard\Step::make('Rincian Item & Total Pembayaran')
                         ->icon('heroicon-o-calculator')
                         ->description('Verifikasi qty, harga satuan/jasa, PPN, potongan PPh 23, dan grand total netto')
@@ -604,8 +598,8 @@ class PoBillingResource extends Resource
                                                 ->label('Potongan PPh 23 (Jasa)')
                                                 ->options([
                                                     '0' => '0% (Tanpa Potongan PPh 23)',
-                                                    '2' => '2% (PPh 23 Jasa — Ber-NPWP)',
-                                                    '4' => '4% (PPh 23 Jasa — Non-NPWP)',
+                                                    '2' => '2% (PPh 23 Jasa, Ber-NPWP)',
+                                                    '4' => '4% (PPh 23 Jasa, Non-NPWP)',
                                                 ])
                                                 ->default('0')
                                                 ->visible(fn (Get $get): bool => in_array($get('source_type'), [PoBilling::SOURCE_SUBCOUNT_IN, PoBilling::SOURCE_VENDOR_JASA], true) || (float) (MoneyHelper::clean($get('pph23')) ?? 0) > 0)
@@ -1151,7 +1145,7 @@ class PoBillingResource extends Resource
                 Tables\Columns\TextColumn::make('bukti_tagihan')
                     ->label('Lampiran')
                     ->alignCenter()
-                    ->placeholder('—')
+                    ->placeholder('-')
                     ->formatStateUsing(fn (?string $state, PoBilling $record): ?string => $record->hasTagihanProof()
                         ? ($record->isTagihanProofPdf() ? 'PDF' : 'Foto')
                         : null)

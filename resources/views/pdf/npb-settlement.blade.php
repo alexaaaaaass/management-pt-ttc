@@ -202,7 +202,19 @@
             <td class="sig-space">&nbsp;</td>
             <td class="sig-space">&nbsp;</td>
             <td class="sig-space">
-                @if($settlement->status === 'APPROVED')
+                @php
+                    $lpjSig = $settlement->getDigitalSignatureRenderData('primary');
+                @endphp
+                @if($lpjSig['approved'] && ! empty($lpjSig['signature_data_uri']))
+                    <img
+                        src="{{ $lpjSig['signature_data_uri'] }}"
+                        alt="TTD {{ $lpjSig['name'] }}"
+                        style="max-height: 36px; max-width: 120px; width: auto; height: auto; display: inline-block;"
+                    >
+                    @if(! empty($lpjSig['approved_at']))
+                        <div style="font-size: 7px; color: #475569;">{{ $lpjSig['approved_at']->format('d/m/Y H:i') }}</div>
+                    @endif
+                @elseif($settlement->status === 'APPROVED')
                     <div class="stamp-approved">APPROVED</div>
                     @if($settlement->disetujui_at)
                         <div style="font-size: 7px; color: #b91c1c;">{{ $settlement->disetujui_at->format('d/m/Y') }}</div>

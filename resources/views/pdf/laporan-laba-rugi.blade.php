@@ -45,7 +45,7 @@
                 <div class="company-sub">Offset Printing, Packaging &amp; Label Manufacturing</div>
             </td>
             <td style="vertical-align: middle;">
-                <div class="report-title">REPORT ANALISA TRANSAKSI — LABA RUGI (GLOBAL)</div>
+                <div class="report-title">REPORT ANALISA TRANSAKSI: LABA RUGI (GLOBAL)</div>
                 <div class="report-period">
                     Periode: {{ \Carbon\Carbon::parse($data['start_date'])->format('d/m/Y') }} s/d {{ \Carbon\Carbon::parse($data['end_date'])->format('d/m/Y') }}
                 </div>

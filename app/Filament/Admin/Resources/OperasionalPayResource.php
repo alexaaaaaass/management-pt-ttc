@@ -170,7 +170,7 @@ class OperasionalPayResource extends Resource
             Grid::make(2)
                 ->schema([
                     Select::make('account_kas_id')
-                        ->label('Sumber Dana — Kas / Bank (Kredit)')
+                        ->label('Sumber Dana: Kas / Bank (Kredit)')
                         ->options(fn () => static::cashBankCoaOptions($record->account_kas_id))
                         ->default(fn () => $record->account_kas_id ?: OperasionalPay::defaultKasKecilCoaId())
                         ->searchable()
@@ -406,7 +406,7 @@ class OperasionalPayResource extends Resource
                             ]),
                     ]),
 
-                Section::make('Detail Tambahan — Vendor, Mesin, Kendaraan & Referensi (Opsional)')
+                Section::make('Detail Tambahan: Vendor, Mesin, Kendaraan & Referensi (Opsional)')
                     ->collapsed()
                     ->schema([
                         Grid::make(3)
@@ -451,7 +451,7 @@ class OperasionalPayResource extends Resource
 
                                 TextInput::make('kode')
                                     ->label('Ref. Nota / Order ID')
-                                    ->placeholder('Opsional — mis. OR-26-...'),
+                                    ->placeholder('Opsional (mis. OR-26-...)'),
                             ]),
 
                         Grid::make(3)
@@ -518,7 +518,7 @@ class OperasionalPayResource extends Resource
                     ->label('Uraian & Item')
                     ->limit(38)
                     ->tooltip(fn (OperasionalPay $record): string => $record->items_count > 0
-                        ? $record->items_summary . ($record->keterangan ? ' — ' . $record->keterangan : '')
+                        ? $record->items_summary . ($record->keterangan ? ' - ' . $record->keterangan : '')
                         : (string) ($record->keterangan ?? ''))
                     ->description(function (OperasionalPay $record): ?string {
                         $parts = [];
@@ -585,14 +585,14 @@ class OperasionalPayResource extends Resource
 
                 Tables\Columns\TextColumn::make('accountKas.nama_akun')
                     ->label('Akun Pembayar')
-                    ->placeholder('—')
+                    ->placeholder('-')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
 
                 Tables\Columns\TextColumn::make('bukti_struk')
                     ->label('Struk')
                     ->formatStateUsing(fn (?string $state): ?string => filled($state) ? 'Lihat' : null)
-                    ->placeholder('—')
+                    ->placeholder('-')
                     ->badge(fn (OperasionalPay $record): bool => filled($record->bukti_struk))
                     ->color(fn (OperasionalPay $record): string => filled($record->bukti_struk) ? 'success' : 'gray')
                     ->url(fn (OperasionalPay $record): ?string => filled($record->bukti_struk) ? Storage::disk('public')->url($record->bukti_struk) : null)
@@ -602,19 +602,19 @@ class OperasionalPayResource extends Resource
 
                 Tables\Columns\TextColumn::make('karyawan.nama')
                     ->label('PIC / Pemohon')
-                    ->placeholder('—')
+                    ->placeholder('-')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
 
                 Tables\Columns\TextColumn::make('mesin')
                     ->label('Unit Mesin')
-                    ->placeholder('—')
+                    ->placeholder('-')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
 
                 Tables\Columns\TextColumn::make('kode')
                     ->label('Ref. Order ID')
-                    ->placeholder('—')
+                    ->placeholder('-')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])

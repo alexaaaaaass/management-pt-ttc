@@ -158,7 +158,7 @@ class NpbSettlementResource extends Resource
                                             return NpbRequest::orderByDesc('id')
                                                 ->get()
                                                 ->mapWithKeys(fn (NpbRequest $r) => [
-                                                    $r->id => $r->nomor_pengajuan . ' — ' . $r->periode_utama . ' (' . (NpbRequest::STATUS_OPTIONS[$r->status] ?? $r->status) . ')',
+                                                    $r->id => $r->nomor_pengajuan . ' - ' . $r->periode_utama . ' (' . (NpbRequest::STATUS_OPTIONS[$r->status] ?? $r->status) . ')',
                                                 ])
                                                 ->toArray();
                                         })
@@ -444,7 +444,7 @@ class NpbSettlementResource extends Resource
                                                 ]),
 
                                             FileUpload::make('lampiran_bukti')
-                                                ->label('Upload Bukti Transfer / Nota / Kwitansi (Opsional — PDF/JPG/PNG)')
+                                                ->label('Upload Bukti Transfer / Nota / Kwitansi (Opsional: PDF/JPG/PNG)')
                                                 ->directory('npb-bukti')
                                                 ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
                                                 ->maxSize(5120)
@@ -603,15 +603,26 @@ class NpbSettlementResource extends Resource
                         ->icon('heroicon-o-check-badge')
                         ->color('success')
                         ->visible(fn (NpbSettlement $r) => $r->status !== 'APPROVED')
-                        ->requiresConfirmation()
+                        ->modalHeading('Approve & Tutup LPJ NPB')
                         ->modalDescription(fn (NpbSettlement $r) => $r->posting_mode === 'AUTO_JOURNAL'
-                            ? 'LPJ akan disetujui, status NPB diperbarui, dan seluruh pos terealisasi otomatis diposting ke Buku Besar (termasuk 2144 Pinjaman Indigama untuk item Talangan Indigama).'
-                            : 'LPJ akan disetujui dan status NPB diperbarui tanpa memposting jurnal ulang ke Buku Besar (mode Anti-Dobel).')
+                            ? 'LPJ akan disetujui, tanda tangan digital Anda dipasang di PDF, status NPB diperbarui, dan pos terealisasi diposting ke Buku Besar.'
+                            : 'LPJ akan disetujui, tanda tangan digital Anda dipasang di PDF, dan status NPB diperbarui tanpa memposting jurnal ulang ke Buku Besar.')
+                        ->modalSubmitActionLabel('Approve & Pasang TTD')
+                        ->form([
+                            \App\Support\Filament\DigitalApprovalUi::signaturePreviewPlaceholder(),
+                        ])
                         ->action(function (NpbSettlement $record) {
+                            $actor = auth()->user();
                             $record->update([
-                                'status'       => 'APPROVED',
-                                'disetujui_at' => now(),
+                                'status'         => 'APPROVED',
+                                'disetujui_oleh' => $record->disetujui_oleh ?: ($actor?->name ?: 'Owner'),
+                                'disetujui_at'   => now(),
                             ]);
+
+                            $sigService = app(\App\Services\Signature\DigitalSignatureService::class);
+                            if ($actor && $sigService->canApprove($actor, 'approve_npb::settlement')) {
+                                $sigService->approve($record, $actor, 'approve_npb::settlement', null, 'primary', false);
+                            }
 
                             $svc = app(NpbService::class);
                             $svc->recalculateSettlement($record->refresh());

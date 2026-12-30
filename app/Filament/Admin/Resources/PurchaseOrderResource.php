@@ -223,9 +223,6 @@ class PurchaseOrderResource extends Resource
         return $form->schema([
             Wizard::make([
 
-                // ==========================================
-                // TAHAP 1: PURCHASE REQUEST & SUPPLIER
-                // ==========================================
                 Wizard\Step::make('Purchase Request & Supplier')
                     ->icon('heroicon-o-document-magnifying-glass')
                     ->description('Pilih nomor PR acuan, tanggal PO, tipe, dan supplier default (opsional)')
@@ -347,9 +344,6 @@ class PurchaseOrderResource extends Resource
                             ->columnSpanFull(),
                     ]),
 
-                // ==========================================
-                // TAHAP 2: PENGIRIMAN & FINANSIAL
-                // ==========================================
                 Wizard\Step::make('Pengiriman & Finansial')
                     ->icon('heroicon-o-truck')
                     ->description('Perkiraan tanggal tiba (ETA), mata uang, PPN, ongkir, dan uang muka')
@@ -397,9 +391,6 @@ class PurchaseOrderResource extends Resource
                         ]),
                     ]),
 
-                // ==========================================
-                // TAHAP 3: RINCIAN ITEM PO & HARGA
-                // ==========================================
                 Wizard\Step::make('Rincian Item & Harga')
                     ->icon('heroicon-o-shopping-bag')
                     ->description('Tentukan supplier, kuantiti order (bisa di-split), harga beli, dan diskon tiap baris')
@@ -445,9 +436,6 @@ class PurchaseOrderResource extends Resource
                             ->description(fn (string $operation) => $operation === 'create'
                                 ? 'Pilih supplier pada setiap baris. Gunakan tombol Split Supplier di pojok kanan baris untuk membagi 1 material ke lebih dari 1 supplier.'
                                 : 'Edit kuantiti, harga beli, dan diskon untuk Purchase Order ini.')
-                            ->extraAttributes([
-                                'style' => 'border-left: 5px solid #3b82f6; border-radius: 10px; padding: 12px;',
-                            ])
                             ->schema([
                                 Forms\Components\Repeater::make('items')
                                     ->dehydrated(true)
@@ -473,7 +461,7 @@ class PurchaseOrderResource extends Resource
                                         $totalPart = 'Rp ' . number_format($total, 0, ',', '.');
                                         $parts[] = "{$qtyPart} · {$totalPart}";
 
-                                        return implode(' — ', $parts);
+                                        return implode(' - ', $parts);
                                     })
                                     ->extraItemActions([
                                         Action::make('split_supplier')
@@ -741,7 +729,7 @@ class PurchaseOrderResource extends Resource
                                     $estTotal = $g['subtotal'] + $ppnAmt;
                                     $nameBadge = $g['is_valid']
                                         ? '<span style="font-weight:500;">' . e($g['name']) . '</span>'
-                                        : '<span style="font-weight:600;color:#f87171;">⚠ ' . e($g['name']) . '</span>';
+                                        : '<span style="font-weight:600;color:#b91c1c;">[Belum dipilih] ' . e($g['name']) . '</span>';
 
                                     $rowsHtml .= '<tr style="border-bottom:1px solid rgba(148,163,184,0.2);">'
                                         . '<td style="padding:0.5rem 0.75rem;">' . $nameBadge . '</td>'
@@ -854,6 +842,8 @@ class PurchaseOrderResource extends Resource
                         default     => 'gray',
                     }),
 
+                \App\Support\Filament\DigitalApprovalUi::approvalBadgeColumn('primary', 'Approval'),
+
                 Tables\Columns\TextColumn::make('po_date')
                     ->label('Tgl PO')
                     ->date()
@@ -891,6 +881,65 @@ class PurchaseOrderResource extends Resource
                         ->icon('heroicon-o-arrow-down-tray')
                         ->url(fn ($record) => route('purchase-order.download', $record)),
 
+                    Tables\Actions\Action::make('approve_po')
+                        ->label('Approve PO (TTD)')
+                        ->icon('heroicon-o-check-badge')
+                        ->color('success')
+                        ->visible(fn (PurchaseOrder $record): bool => ! $record->isDigitallyApproved()
+                            && app(\App\Services\Signature\DigitalSignatureService::class)->canApprove(auth()->user(), 'approve_purchase::order'))
+                        ->modalHeading(fn (PurchaseOrder $record): string => "Approve Purchase Order ({$record->no_po})")
+                        ->modalDescription('Tanda tangan digital Anda akan otomatis terpasang pada kolom "Disetujui Oleh" di PDF Purchase Order.')
+                        ->modalSubmitActionLabel('Setujui & Pasang TTD')
+                        ->modalSubmitAction(fn ($action) => $action->color('primary'))
+                        ->form([
+                            \App\Support\Filament\DigitalApprovalUi::signaturePreviewPlaceholder(),
+                            Forms\Components\Textarea::make('approval_note')
+                                ->label('Catatan Approval (Opsional)')
+                                ->rows(2)
+                                ->maxLength(500),
+                        ])
+                        ->action(function (PurchaseOrder $record, array $data): void {
+                            app(\App\Services\Signature\DigitalSignatureService::class)->approve(
+                                $record,
+                                auth()->user(),
+                                'approve_purchase::order',
+                                $data['approval_note'] ?? null
+                            );
+
+                            \Filament\Notifications\Notification::make()
+                                ->title("Purchase Order {$record->no_po} disetujui")
+                                ->body('Tanda tangan digital Anda otomatis aktif pada dokumen PDF.')
+                                ->success()
+                                ->send();
+                        }),
+
+                    Tables\Actions\Action::make('revoke_po_approval')
+                        ->label('Batalkan Approval')
+                        ->icon('heroicon-o-arrow-uturn-left')
+                        ->color('warning')
+                        ->visible(fn (PurchaseOrder $record): bool => $record->isDigitallyApproved()
+                            && app(\App\Services\Signature\DigitalSignatureService::class)->canApprove(auth()->user(), 'approve_purchase::order'))
+                        ->requiresConfirmation()
+                        ->form([
+                            Forms\Components\Textarea::make('revoke_reason')
+                                ->label('Alasan Pembatalan')
+                                ->required()
+                                ->rows(2),
+                        ])
+                        ->action(function (PurchaseOrder $record, array $data): void {
+                            app(\App\Services\Signature\DigitalSignatureService::class)->revoke(
+                                $record,
+                                auth()->user(),
+                                'approve_purchase::order',
+                                $data['revoke_reason'] ?? null
+                            );
+
+                            \Filament\Notifications\Notification::make()
+                                ->title("Approval PO {$record->no_po} dibatalkan")
+                                ->warning()
+                                ->send();
+                        }),
+
                     Tables\Actions\DeleteAction::make()
                         ->disabled(fn ($record) => ! app(PurchaseOrderService::class)->canModify($record))
                         ->tooltip(fn ($record) => ! app(PurchaseOrderService::class)->canModify($record)
@@ -914,7 +963,7 @@ class PurchaseOrderResource extends Resource
 
     public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
     {
-        return parent::getEloquentQuery()->with(['purchaseRequest.departemen', 'supplier', 'items']);
+        return parent::getEloquentQuery()->with(['purchaseRequest.departemen', 'supplier', 'items', 'digitalApprovals']);
     }
 
     public static function getPages(): array

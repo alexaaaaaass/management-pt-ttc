@@ -536,7 +536,7 @@
                                         <div class="sc-num-amber">Rp {{ number_format($row['total_adj'], 0, ',', '.') }}</div>
                                         <div class="sc-sub">@ Rp {{ number_format($row['adj_unit'], 0, ',', '.') }}/pcs</div>
                                     @else
-                                        <span class="sc-dash">—</span>
+                                        <span class="sc-dash">-</span>
                                     @endif
                                 </td>
                                 <td style="text-align: right;" class="sc-num">

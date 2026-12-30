@@ -112,7 +112,7 @@ class CutiResource extends Resource
                         ->dehydrated(),
 
                     Forms\Components\FileUpload::make('lampiran')
-                        ->label('Lampiran (Surat Dokter / Pendukung — PDF/JPG/PNG)')
+                        ->label('Lampiran (Surat Dokter / Pendukung: PDF/JPG/PNG)')
                         ->directory('cuti')
                         ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
                         ->maxSize(5120)

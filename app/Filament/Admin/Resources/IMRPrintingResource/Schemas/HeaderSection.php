@@ -47,7 +47,7 @@ class HeaderSection
                         $prod = $spk->salesOrder?->product_name ?: '-';
                         $taxLabel = TaxType::label($spk->resolved_tax_type);
 
-                        return "{$spk->no_spk} [{$taxLabel}] — {$cust} · {$prod}";
+                        return "{$spk->no_spk} [{$taxLabel}] - {$cust} · {$prod}";
                     })
                     ->afterStateUpdated(function ($state, Set $set) {
                         $plateState = PlateRequestSection::resolvePlateStateForSpk($state ? (int) $state : null);

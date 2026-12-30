@@ -231,6 +231,7 @@
 
     $fmtInt = fn ($v) => number_format((float) $v, 0, ',', '.');
     $fmtDec = fn ($v) => rtrim(rtrim(number_format((float) $v, 4, ',', '.'), '0'), ',');
+    $fmtBomQty = fn ($v) => (float) $v > 0 ? rtrim(rtrim(number_format((float) $v, 6, ',', '.'), '0'), ',') : '0';
     $fmtDate = fn ($d) => $d ? \Carbon\Carbon::parse($d)->format('d-m-Y') : '-';
 
     $statusBadgeClass = $spk->status === 'FINISH' ? 'badge-ok' : 'badge-warn';
@@ -248,35 +249,38 @@
     }
     if ($spk->printings->isNotEmpty()) {
         $unit = $spk->printings->first()?->satuan_unit ?? '';
+        $isDone = $spk->printings->contains('status_laporan', 'selesai');
         $stationRows[] = [
             'stasiun' => 'Printing',
             'batch'   => $spk->printings->count(),
             'baik'    => trim($fmtInt($spk->printings->sum('hasil_baik')) . ' ' . $unit),
             'rusak'   => trim($fmtInt($spk->printings->sum('hasil_rusak')) . ' ' . $unit),
             'waste'   => trim($fmtInt($spk->printings->sum('semi_waste')) . ' ' . $unit),
-            'info'    => $spk->printings->pluck('status_laporan')->filter()->unique()->implode(', ') ?: '-',
+            'info'    => ($isDone ? 'Selesai' : 'Parsial') . ' (' . $spk->printings->count() . ' lap.)',
         ];
     }
     if ($spk->diemakings->isNotEmpty()) {
         $unit = $spk->diemakings->first()?->satuan_unit ?? '';
+        $isDone = $spk->diemakings->contains('status_laporan', 'selesai');
         $stationRows[] = [
             'stasiun' => 'Die Making',
             'batch'   => $spk->diemakings->count(),
             'baik'    => trim($fmtInt($spk->diemakings->sum('hasil_baik')) . ' ' . $unit),
             'rusak'   => trim($fmtInt($spk->diemakings->sum('hasil_rusak')) . ' ' . $unit),
             'waste'   => trim($fmtInt($spk->diemakings->sum('semi_waste')) . ' ' . $unit),
-            'info'    => $spk->diemakings->pluck('status_laporan')->filter()->unique()->implode(', ') ?: '-',
+            'info'    => ($isDone ? 'Selesai' : 'Parsial') . ' (' . $spk->diemakings->count() . ' lap.)',
         ];
     }
     if ($spk->finishings->isNotEmpty()) {
         $unit = $spk->finishings->first()?->satuan_unit ?? '';
+        $isDone = $spk->finishings->contains('status_laporan', 'selesai');
         $stationRows[] = [
             'stasiun' => 'Finishing',
             'batch'   => $spk->finishings->count(),
             'baik'    => trim($fmtInt($spk->finishings->sum('hasil_baik')) . ' ' . $unit),
             'rusak'   => trim($fmtInt($spk->finishings->sum('hasil_rusak')) . ' ' . $unit),
             'waste'   => trim($fmtInt($spk->finishings->sum('semi_waste')) . ' ' . $unit),
-            'info'    => $spk->finishings->pluck('status_laporan')->filter()->unique()->implode(', ') ?: '-',
+            'info'    => ($isDone ? 'Selesai' : 'Parsial') . ' (' . $spk->finishings->count() . ' lap.)',
         ];
     }
     if ($spk->subcountOutItems->isNotEmpty()) {
@@ -430,14 +434,15 @@
 <table>
     <thead>
         <tr class="tbl-head">
-            <th width="5%">No</th>
-            <th width="14%">Kode Item</th>
+            <th width="4%">No</th>
+            <th width="13%">Kode Item</th>
             <th>Nama Material</th>
-            <th width="14%">Departemen</th>
-            <th width="11%">Qty / Unit</th>
-            <th width="13%">Est. Kebutuhan</th>
-            <th width="9%">Satuan</th>
-            <th width="14%">Keterangan</th>
+            <th width="13%">Departemen</th>
+            <th width="11%">Qty / Etiket</th>
+            <th width="8%">Waste</th>
+            <th width="13%">Kebutuhan Bruto</th>
+            <th width="8%">Satuan</th>
+            <th width="13%">Keterangan</th>
         </tr>
     </thead>
     <tbody>
@@ -445,21 +450,23 @@
             @php
                 $mat = $bom->material;
                 $unitQty = (float) ($bom->qty ?? 0);
-                $estTotal = $orderQty * $unitQty;
+                $wastePct = (float) ($bom->waste ?? 0);
+                $estTotal = $bom->calculateGrossRequirement((float) $orderQty);
             @endphp
             <tr>
                 <td class="text-center">{{ $loop->iteration }}</td>
                 <td>{{ $mat?->kode_master_item ?: '-' }}</td>
                 <td class="fw-bold">{{ $mat?->nama_master_item ?: '-' }}</td>
                 <td>{{ $bom->departemen?->nama_departemen ?: '-' }}</td>
-                <td class="text-right">{{ $fmtDec($unitQty) }}</td>
+                <td class="text-right">{{ $fmtBomQty($unitQty) }}</td>
+                <td class="text-right">{{ $wastePct > 0 ? $fmtDec($wastePct) . '%' : '0%' }}</td>
                 <td class="text-right fw-bold">{{ $fmtDec($estTotal) }}</td>
-                <td class="text-center">{{ $mat?->satuan?->nama_satuan ?: '-' }}</td>
+                <td class="text-center">{{ $bom->resolved_satuan_name }}</td>
                 <td>{{ $bom->keterangan ?: '-' }}</td>
             </tr>
         @empty
             <tr>
-                <td colspan="8" class="text-center text-muted">Belum ada rincian Bill of Material terdaftar pada produk ini.</td>
+                <td colspan="9" class="text-center text-muted">Belum ada rincian Bill of Material terdaftar pada produk ini.</td>
             </tr>
         @endforelse
     </tbody>

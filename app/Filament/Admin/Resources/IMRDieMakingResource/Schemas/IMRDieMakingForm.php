@@ -67,7 +67,7 @@ class IMRDieMakingForm
                                 ?: ($spk->salesOrder?->itemable?->nama_barang ?? '-');
                             $taxLabel = TaxType::label($spk->resolved_tax_type);
 
-                            return "{$spk->no_spk} [{$taxLabel}] — {$cust} · {$prod}";
+                            return "{$spk->no_spk} [{$taxLabel}] - {$cust} · {$prod}";
                         }),
 
                     Forms\Components\Select::make('departemen_id')
@@ -135,6 +135,7 @@ class IMRDieMakingForm
                                 $spk = MasterSpk::with([
                                     'salesOrder.itemable.materials.material.satuan',
                                     'salesOrder.itemable.materials.material.stock',
+                                    'salesOrder.itemable.materials.satuan',
                                     'salesOrder.itemable.materials.departemen',
                                 ])->find($spkId);
 
@@ -165,21 +166,24 @@ class IMRDieMakingForm
                                 $taxLabel = TaxType::label($taxType);
                                 $stockService = app(StockService::class);
 
+                                $targetQty = (float) ($spk->order_qty > 0 ? $spk->order_qty : ($spk->salesOrder->qty ?? 0));
+
                                 foreach ($materials as $bom) {
                                     if (! $bom->material) {
                                         continue;
                                     }
 
                                     $available = $stockService->getAvailableStock((int) $bom->master_item_id, $taxType);
-                                    $satuan = $bom->material->satuan?->nama_satuan ?? '-';
+                                    $stockSatuan = $bom->material->satuan?->nama_satuan ?? '-';
+                                    $bomSatuan = $bom->resolved_satuan_name;
 
                                     $items[] = [
                                         'item_id'       => $bom->master_item_id,
                                         'nama_item'     => $bom->material->nama_master_item ?? '-',
                                         'department'    => $bom->departemen?->nama_departemen ?? 'BOM SPK',
-                                        'satuan'        => $satuan,
-                                        'stok_gudang'   => number_format($available, 2, ',', '.') . " {$satuan} ({$taxLabel})",
-                                        'total_pesanan' => round((float) $bom->qty * (float) $spk->salesOrder->qty, 4),
+                                        'satuan'        => $bomSatuan,
+                                        'stok_gudang'   => number_format($available, 2, ',', '.') . " {$stockSatuan} ({$taxLabel})",
+                                        'total_pesanan' => round($bom->calculateGrossRequirement($targetQty), 4),
                                         'qty_approved'  => 0,
                                         'qty_request'   => 0,
                                         'qty_input'     => 0,

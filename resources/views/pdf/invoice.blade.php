@@ -582,13 +582,34 @@
             </table>
         </td>
         <td style="width: 40%; vertical-align: bottom; padding-bottom: 5px;">
+            @php
+                $invSig = $invoice->getDigitalSignatureRenderData('primary');
+            @endphp
             <table style="width: 90%; margin-left: 3%; border-collapse: collapse;">
                 <tr>
                     <td style="width: 50%; text-align: center; vertical-align: bottom; font-size: 9.5px; white-space: nowrap;">
+                        <div style="height: 40px;">&nbsp;</div>
                         (&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;)
                     </td>
-                    <td style="width: 50%; text-align: center; vertical-align: bottom; font-size: 9.5px; white-space: nowrap;">
-                        (&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;)
+                    <td style="width: 50%; text-align: center; vertical-align: bottom; font-size: 9.5px;">
+                        @if($invSig['approved'])
+                            @include('pdf.partials.digital-signature-inline', [
+                                'sig'       => $invSig,
+                                'mode'      => 'cell',
+                                'maxHeight' => 38,
+                                'maxWidth'  => 120,
+                            ])
+                            <div style="font-weight: bold; white-space: nowrap;">( {{ $invSig['name'] }} )</div>
+                            @if(! empty($invSig['title']))
+                                <div style="font-size: 7.5px; color: #334155;">{{ $invSig['title'] }}</div>
+                            @endif
+                            @if(! empty($invSig['approved_at']))
+                                <div style="font-size: 7px; color: #475569;">Disetujui {{ $invSig['approved_at']->format('d/m/Y H:i') }}</div>
+                            @endif
+                        @else
+                            <div style="height: 40px;">&nbsp;</div>
+                            <span style="white-space: nowrap;">(&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;)</span>
+                        @endif
                     </td>
                 </tr>
             </table>

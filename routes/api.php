@@ -24,11 +24,7 @@ use App\Http\Controllers\Api\V1\Warehouse\PenerimaanBarangController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-/*
-|--------------------------------------------------------------------------
-| API Routes (TTC Manufacturing ERP - Decoupled Next.js Backend)
-|--------------------------------------------------------------------------
-*/
+// API routes for TTC Manufacturing ERP.
 
 Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
     return $request->user();
@@ -36,14 +32,10 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
 
 Route::prefix('v1')->name('api.v1.')->group(function () {
 
-    // =========================================================================
-    // PUBLIC AUTH ROUTES
-    // =========================================================================
+    // Public auth routes
     Route::post('/auth/login', [AuthController::class, 'login'])->name('auth.login');
 
-    // =========================================================================
-    // PROTECTED ERP API ROUTES (Sanctum Token / SPA Session)
-    // =========================================================================
+    // Protected ERP API routes (Sanctum token / SPA session)
     Route::middleware('auth:sanctum')->group(function () {
 
         // Auth & RBAC Profile

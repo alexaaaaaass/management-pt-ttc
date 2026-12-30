@@ -314,7 +314,19 @@
                     <tr>
                         <td class="sig-space">&nbsp;</td>
                         <td class="sig-space">
-                            @if($npb->is_approved_status)
+                            @php
+                                $npbSig = $npb->getDigitalSignatureRenderData('primary');
+                            @endphp
+                            @if($npbSig['approved'] && ! empty($npbSig['signature_data_uri']))
+                                <img
+                                    src="{{ $npbSig['signature_data_uri'] }}"
+                                    alt="TTD {{ $npbSig['name'] }}"
+                                    style="max-height: 36px; max-width: 120px; width: auto; height: auto; display: inline-block;"
+                                >
+                                @if(! empty($npbSig['approved_at']))
+                                    <div style="font-size: 7px; color: #475569;">{{ $npbSig['approved_at']->format('d/m/Y H:i') }}</div>
+                                @endif
+                            @elseif($npb->is_approved_status)
                                 <div class="stamp-approved">APPROVED</div>
                                 @if($npb->disetujui_at)
                                     <div style="font-size: 7px; color: #b91c1c; margin-top: 2px;">{{ $npb->disetujui_at->format('d/m/Y') }}</div>

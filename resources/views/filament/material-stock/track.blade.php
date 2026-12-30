@@ -12,7 +12,7 @@ $movements = $stock->item
     ->take(20)
     ->get();
 
-// Status stok — palet semantik konsisten dengan badge tabel di bawah
+// Status stok menggunakan palet semantik konsisten dengan badge tabel di bawah
 $status = 'Aman';
 $statusDot = 'bg-emerald-500';
 $statusBadge = 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-400/10 dark:text-emerald-400 dark:ring-emerald-400/20';
@@ -194,7 +194,7 @@ if ($stock->available <= $stock->item->min_stock) {
                             {{ number_format($move->stock_after, 2) }}
                         </td>
                         <td class="px-6 py-3.5 text-slate-500 dark:text-slate-400 max-w-xs truncate" title="{{ $move->remarks }}">
-                            {{ $move->remarks ?: '—' }}
+                            {{ $move->remarks ?: '-' }}
                         </td>
                     </tr>
                 @empty

@@ -187,6 +187,9 @@
         </div>
     @endif
 
+    @php
+        $prSig = $pr->getDigitalSignatureRenderData('primary');
+    @endphp
     <table class="signature">
         <tr>
             <td width="50%">Dibuat Oleh,</td>
@@ -194,11 +197,32 @@
         </tr>
         <tr>
             <td style="height:48px;"></td>
-            <td style="height:48px;"></td>
+            <td style="height:48px; vertical-align: middle;">
+                @if($prSig['approved'])
+                    @include('pdf.partials.digital-signature-inline', [
+                        'sig'       => $prSig,
+                        'mode'      => 'cell',
+                        'maxHeight' => 42,
+                        'maxWidth'  => 140,
+                    ])
+                @endif
+            </td>
         </tr>
         <tr>
             <td>(........................................)</td>
-            <td>(........................................)</td>
+            <td>
+                @if($prSig['approved'] && $prSig['name'])
+                    <div style="font-weight: bold;">( {{ $prSig['name'] }} )</div>
+                    @if(! empty($prSig['title']))
+                        <div style="font-size: 7.5px; color: #334155;">{{ $prSig['title'] }}</div>
+                    @endif
+                    @if(! empty($prSig['approved_at']))
+                        <div style="font-size: 7px; color: #475569;">Disetujui {{ $prSig['approved_at']->format('d/m/Y H:i') }}</div>
+                    @endif
+                @else
+                    (........................................)
+                @endif
+            </td>
         </tr>
     </table>
 </div>

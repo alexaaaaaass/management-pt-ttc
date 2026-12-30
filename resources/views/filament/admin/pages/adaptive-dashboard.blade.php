@@ -26,10 +26,10 @@
             --ad-text: #0f172a;
             --ad-muted: #64748b;
             --ad-blue: #2563eb;
-            --ad-emerald: #059669;
-            --ad-amber: #d97706;
-            --ad-rose: #e11d48;
-            --ad-violet: #7c3aed;
+            --ad-emerald: #047857;
+            --ad-amber: #b45309;
+            --ad-rose: #b91c1c;
+            --ad-violet: #1e3a5f;
             display: flex;
             flex-direction: column;
             gap: 16px;
@@ -44,13 +44,13 @@
             --ad-blue: #60a5fa;
             --ad-emerald: #34d399;
             --ad-amber: #fbbf24;
-            --ad-rose: #fb7185;
-            --ad-violet: #a78bfa;
+            --ad-rose: #f87171;
+            --ad-violet: #93c5fd;
         }
         .ad-hero {
             background: var(--ad-surface);
             border: 1px solid var(--ad-border);
-            border-radius: 14px;
+            border-radius: 12px;
             padding: 18px 20px;
             display: flex;
             flex-wrap: wrap;
@@ -99,7 +99,7 @@
             align-items: center;
             gap: 6px;
             padding: 7px 13px;
-            border-radius: 9px;
+            border-radius: 8px;
             border: 1px solid var(--ad-border);
             background: var(--ad-surface);
             color: var(--ad-text);
@@ -194,7 +194,6 @@
                             }
                         }"
                     ><span x-text="greeting">{{ $ctx['greeting'] ?? 'Halo' }}</span>, {{ $ctx['user_name'] ?? auth()->user()?->name }}</span>
-                    <span class="ad-pill">{{ $ctx['role_label'] ?? 'Karyawan' }}</span>
                     @if ($ess && $ess['today_check_in'])
                         <span class="ad-pill ad-pill-emerald">● Hadir · Masuk {{ $ess['today_check_in'] }}</span>
                     @endif
@@ -204,23 +203,10 @@
                         </span>
                     @endif
                 </div>
-                <div class="ad-hero-meta">
-                    @if ($k)
-                        <span>NIP: <strong style="color:var(--ad-text);">{{ $k->nip ?: '-' }}</strong></span>
-                        <span>·</span>
-                        <span>{{ $k->jabatan ?: 'Staff' }} — {{ $k->departemen?->nama_departemen ?: 'PT TTC' }}</span>
-                        @if ($k->shift)
-                            <span>·</span>
-                            <span>Shift: {{ $k->shift->nama }} ({{ substr((string) $k->shift->jam_masuk, 0, 5) }}–{{ substr((string) $k->shift->jam_pulang, 0, 5) }})</span>
-                        @endif
-                    @else
-                        <span>{{ auth()->user()?->email }} · {{ now('Asia/Jakarta')->locale('id')->translatedFormat('l, d F Y · H:i') }} WIB</span>
-                    @endif
-                </div>
             </div>
             <div>
                 <a href="{{ \App\Filament\Admin\Pages\PanduanAlurKerjaPage::getUrl() }}" class="ad-chip">
-                    Alur Kerja Divisi →
+                    Alur Kerja Divisi
                 </a>
             </div>
         </div>
@@ -284,7 +270,7 @@
                     <div class="ad-card">
                         <div class="ad-card-head">
                             <span>Riwayat Pengajuan Terakhir Saya</span>
-                            <a href="{{ \App\Filament\Admin\Pages\PortalKaryawanPage::getUrl() }}" style="font-size:12px;color:var(--ad-blue);text-decoration:none;">Lihat Semua &rarr;</a>
+                            <a href="{{ \App\Filament\Admin\Pages\PortalKaryawanPage::getUrl() }}" style="font-size:12px;color:var(--ad-blue);text-decoration:none;">Lihat Semua</a>
                         </div>
                         @forelse ($ess['recent_requests'] as $req)
                             <div class="ad-list-item">
@@ -347,7 +333,7 @@
             @if (! empty($ctx['shortcuts']))
                 <div class="ad-chips">
                     @foreach ($ctx['shortcuts'] as $sc)
-                        <a href="{{ $sc['url'] }}" class="ad-chip">{{ $sc['label'] }} &rarr;</a>
+                        <a href="{{ $sc['url'] }}" class="ad-chip">{{ $sc['label'] }}</a>
                     @endforeach
                 </div>
             @endif

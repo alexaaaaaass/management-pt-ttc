@@ -164,7 +164,7 @@ $statusBadge = $stock->on_hand > 0
                             </span>
                         </td>
                         <td class="px-6 py-3.5 whitespace-nowrap text-slate-600 dark:text-slate-300 font-mono text-xs">
-                            {{ $move->spk?->no_spk ?? '—' }}
+                            {{ $move->spk?->no_spk ?? '-' }}
                         </td>
                         <td class="px-6 py-3.5 whitespace-nowrap text-right font-semibold tabular-nums {{ $move->movement_type === 'OUT' ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400' }}">
                             {{ $move->movement_type === 'OUT' ? '-' : '+' }}{{ number_format($move->qty, 0, ',', '.') }}
@@ -176,7 +176,7 @@ $statusBadge = $stock->on_hand > 0
                             {{ number_format($move->after_stock, 0, ',', '.') }}
                         </td>
                         <td class="px-6 py-3.5 text-slate-500 dark:text-slate-400 max-w-xs truncate" title="{{ $move->remarks }}">
-                            {{ $move->remarks ?: '—' }}
+                            {{ $move->remarks ?: '-' }}
                         </td>
                     </tr>
                 @empty

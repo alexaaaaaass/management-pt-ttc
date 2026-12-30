@@ -85,9 +85,7 @@ class AppCache
         self::$memo = [];
     }
 
-    // =========================================================================
-    // SCHEMA METADATA CACHE (Eliminates repetitive INFORMATION_SCHEMA queries)
-    // =========================================================================
+    // Schema metadata cache to avoid repetitive INFORMATION_SCHEMA queries.
 
     public static function hasTable(string $table): bool
     {
@@ -107,9 +105,7 @@ class AppCache
         );
     }
 
-    // =========================================================================
-    // VERSIONED WIDGET & DASHBOARD CACHE (O(1) instant busting across Redis/File)
-    // =========================================================================
+    // Versioned widget and dashboard cache for instant O(1) invalidation.
 
     public static function widgetCacheVersion(): int
     {
@@ -169,9 +165,7 @@ class AppCache
         }
     }
 
-    // =========================================================================
-    // NAVIGATION BADGES (60s TTL + Event-Driven Auto-Invalidation)
-    // =========================================================================
+    // Navigation badges (60s TTL plus event-driven auto-invalidation).
 
     public static function badgeIssueMaterials(): int
     {
@@ -258,9 +252,7 @@ class AppCache
         );
     }
 
-    // =========================================================================
-    // MASTER DATA (1 Hour TTL + Event-Driven Auto-Invalidation)
-    // =========================================================================
+    // Master data caches (1 hour TTL plus event-driven auto-invalidation).
 
     public static function hrPayrollSetting(): HrPayrollSetting
     {
@@ -432,9 +424,7 @@ class AppCache
         );
     }
 
-    // =========================================================================
-    // INVALIDATION & WARMUP HELPERS
-    // =========================================================================
+    // Invalidation and warmup helpers.
 
     public static function forgetImrBadges(): void
     {

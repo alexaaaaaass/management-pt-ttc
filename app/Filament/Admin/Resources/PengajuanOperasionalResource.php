@@ -239,7 +239,7 @@ class PengajuanOperasionalResource extends Resource
                                 TextInput::make('penerima_nama')
                                     ->label('Toko / Tempat Pembelian')
                                     ->maxLength(150)
-                                    ->placeholder('Opsional — mis. Toko Listrik Jaya, Tokopedia'),
+                                    ->placeholder('Opsional (mis. Toko Listrik Jaya, Tokopedia)'),
 
                                 TextInput::make('gudang')
                                     ->label('Lokasi / Gudang')
@@ -462,7 +462,7 @@ class PengajuanOperasionalResource extends Resource
 
                 Tables\Columns\TextColumn::make('karyawan.nama')
                     ->label('Pemohon')
-                    ->placeholder('—')
+                    ->placeholder('-')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
@@ -554,22 +554,22 @@ class PengajuanOperasionalResource extends Resource
 
                                 Infolists\Components\TextEntry::make('karyawan.nama')
                                     ->label('Pemohon / PIC')
-                                    ->placeholder('—'),
+                                    ->placeholder('-'),
 
                                 Infolists\Components\TextEntry::make('jenis')
                                     ->label('Kategori Kebutuhan')
-                                    ->placeholder('—'),
+                                    ->placeholder('-'),
 
                                 Infolists\Components\TextEntry::make('display_penerima')
                                     ->label('Toko / Penerima')
-                                    ->formatStateUsing(fn (?string $state): string => ($state && $state !== '-') ? $state : '—'),
+                                    ->formatStateUsing(fn (?string $state): string => ($state && $state !== '-') ? $state : '-'),
                             ]),
 
                         Infolists\Components\Grid::make(4)
                             ->schema([
                                 Infolists\Components\TextEntry::make('keterangan')
                                     ->label('Keperluan / Alasan')
-                                    ->placeholder('—')
+                                    ->placeholder('-')
                                     ->columnSpan(3),
 
                                 Infolists\Components\TextEntry::make('bukti_struk')
@@ -601,28 +601,28 @@ class PengajuanOperasionalResource extends Resource
                             ->schema([
                                 Infolists\Components\TextEntry::make('approver.name')
                                     ->label('Disetujui Oleh')
-                                    ->placeholder('—'),
+                                    ->placeholder('-'),
 
                                 Infolists\Components\TextEntry::make('approved_at')
                                     ->label('Waktu ACC')
                                     ->dateTime('d M Y · H:i')
-                                    ->placeholder('—'),
+                                    ->placeholder('-'),
 
                                 Infolists\Components\TextEntry::make('accountKas.nama_akun')
                                     ->label('Sumber Dana (Kredit)')
                                     ->formatStateUsing(fn (OperasionalPay $record): string => $record->accountKas
                                         ? trim($record->accountKas->kode_akun) . ' - ' . $record->accountKas->nama_akun
-                                        : '—'),
+                                        : '-'),
 
                                 Infolists\Components\TextEntry::make('accountBeban.nama_akun')
                                     ->label('Akun Beban / Aset (Debit)')
                                     ->formatStateUsing(fn (OperasionalPay $record): string => $record->accountBeban
                                         ? trim($record->accountBeban->kode_akun) . ' - ' . $record->accountBeban->nama_akun
-                                        : '—'),
+                                        : '-'),
 
                                 Infolists\Components\TextEntry::make('approval_notes')
                                     ->label('Catatan Finance')
-                                    ->placeholder('—')
+                                    ->placeholder('-')
                                     ->columnSpan(2),
                             ]),
 
@@ -631,12 +631,12 @@ class PengajuanOperasionalResource extends Resource
                             ->schema([
                                 Infolists\Components\TextEntry::make('rejector.name')
                                     ->label('Ditolak Oleh')
-                                    ->placeholder('—'),
+                                    ->placeholder('-'),
 
                                 Infolists\Components\TextEntry::make('rejected_at')
                                     ->label('Waktu Penolakan')
                                     ->dateTime('d M Y · H:i')
-                                    ->placeholder('—'),
+                                    ->placeholder('-'),
 
                                 Infolists\Components\TextEntry::make('rejected_reason')
                                     ->label('Alasan Penolakan')

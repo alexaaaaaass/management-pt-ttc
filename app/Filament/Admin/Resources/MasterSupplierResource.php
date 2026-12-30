@@ -284,7 +284,7 @@ class MasterSupplierResource extends Resource
                     ]),
 
                 Section::make('Pengaturan Pajak & Default Finance')
-                    ->description('Opsional — mempercepat pencatatan Bank Keluar, Operasional, dan Tagihan Vendor Barang & Jasa (PPh 23 / TOP).')
+                    ->description('Opsional: mempercepat pencatatan Bank Keluar, Operasional, dan Tagihan Vendor Barang & Jasa (PPh 23 / TOP).')
                     ->collapsed()
                     ->columns(2)
                     ->schema([

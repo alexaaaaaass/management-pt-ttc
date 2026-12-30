@@ -49,7 +49,7 @@ class CustomerResource extends Resource
             TextInput::make('nama_group')
                 ->required(),
 
-            TextInput::make('nama_pic') // field baru
+            TextInput::make('nama_pic')
                 ->label('Nama PIC')
                 ->required(),
 

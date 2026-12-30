@@ -82,9 +82,6 @@ class PracetakProcessResource extends Resource
         return $form->schema([
             Forms\Components\Tabs::make('AlurPraCetak')
                 ->tabs([
-                    // ==========================================
-                    // 1. DATA SPK / PRE-ORDER & DETAIL PESANAN
-                    // ==========================================
                     Forms\Components\Tabs\Tab::make('Data SPK & Pesanan')
                         ->icon('heroicon-o-clipboard-document-list')
                         ->schema([
@@ -228,11 +225,7 @@ class PracetakProcessResource extends Resource
                                 })
                                 ->visible(fn (Get $get) => (bool) $get('is_repeat_order') || filled($get('plate_archive_id'))),
 
-                            // Panel Detail Sales Order & Estimasi
                             Forms\Components\Section::make('Detail Sales Order & Spesifikasi Produk')
-                                ->extraAttributes([
-                                    'style' => 'border-left: 4px solid #3b82f6; border-radius: 10px; padding: 12px; background-color: rgba(59, 130, 246, 0.05);',
-                                ])
                                 ->schema([
                                     Forms\Components\Grid::make(2)->schema([
                                         Forms\Components\Grid::make(1)->schema([
@@ -293,9 +286,6 @@ class PracetakProcessResource extends Resource
                                 ->visible(fn (Get $get) => filled($get('spk_id')) || filled($get('approval_form_id'))),
                         ]),
 
-                    // ==========================================
-                    // (A) TRIAL DESIGN
-                    // ==========================================
                     Forms\Components\Tabs\Tab::make('A. Trial Design')
                         ->icon('heroicon-o-paint-brush')
                         ->schema([
@@ -362,9 +352,6 @@ class PracetakProcessResource extends Resource
                                 ->rows(3),
                         ]),
 
-                    // ==========================================
-                    // (B) PROVE PRINT
-                    // ==========================================
                     Forms\Components\Tabs\Tab::make('B. Prove Print')
                         ->icon('heroicon-o-printer')
                         ->schema([
@@ -408,9 +395,6 @@ class PracetakProcessResource extends Resource
                                 ->visible(fn (Get $get) => (bool) $get('is_prove_print')),
                         ]),
 
-                    // ==========================================
-                    // (C) PLATE MAKING & PEMOTONGAN STOK PREPRESS
-                    // ==========================================
                     Forms\Components\Tabs\Tab::make('C. Plate Making & Stok')
                         ->icon('heroicon-o-cpu-chip')
                         ->schema([
@@ -507,9 +491,6 @@ class PracetakProcessResource extends Resource
                                 ->placeholder('Penyebab kerusakan plate (misal: baret, over-burn, revisi teks dadakan)...')
                                 ->rows(2),
 
-                            // ================================================
-                            // REPEATER PEMAKAIAN BAHAN MENTAH PLATE (POTONG STOK)
-                            // ================================================
                             Forms\Components\Section::make('Pemakaian Material Plate')
                                 ->description('Pilih material plate & qty yang dipakai, lalu simpan dan klik "Posting Potong Stok".')
                                 ->compact()
@@ -703,9 +684,6 @@ class PracetakProcessResource extends Resource
                                 ->columnSpanFull(),
                         ]),
 
-                    // ==========================================
-                    // (D) PENYIMPANAN MATERIAL, ARSIP & SERAH TERIMA
-                    // ==========================================
                     Forms\Components\Tabs\Tab::make('D. Penyimpanan & Serah Terima')
                         ->icon('heroicon-o-archive-box')
                         ->schema([
@@ -990,7 +968,7 @@ class PracetakProcessResource extends Resource
                         ->label('Detail Kerusakan & Biaya Plate')
                         ->icon('heroicon-o-exclamation-triangle')
                         ->color('danger')
-                        ->modalHeading(fn (PracetakProcess $record) => 'Detail Kerusakan & Biaya Plate — ' . ($record->nama_plat ?: 'Pra Cetak'))
+                        ->modalHeading(fn (PracetakProcess $record) => 'Detail Kerusakan & Biaya Plate: ' . ($record->nama_plat ?: 'Pra Cetak'))
                         ->modalWidth('3xl')
                         ->modalSubmitAction(false)
                         ->modalCancelActionLabel('Tutup')

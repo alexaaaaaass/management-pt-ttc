@@ -42,9 +42,6 @@ class SubcountOutResource extends Resource
                     ->description('Pilih vendor maklon/subcount, jenis proses pengerjaan, dan jadwal pengiriman.')
                     ->icon('heroicon-o-truck')
                     ->iconColor('primary')
-                    ->extraAttributes([
-                        'style' => 'border-left: 5px solid #3b82f6 !important;',
-                    ])
                     ->schema([
                         Forms\Components\TextInput::make('surat_jalan_subcount')
                             ->label('No. Surat Jalan Subcount')
@@ -113,9 +110,6 @@ class SubcountOutResource extends Resource
                     ->description('Pilih sumber item dari SPK Subcount/Maklon atau Material Produksi.')
                     ->icon('heroicon-o-cube')
                     ->iconColor('warning')
-                    ->extraAttributes([
-                        'style' => 'border-left: 5px solid #f59e0b !important;',
-                    ])
                     ->schema([
                         Forms\Components\Repeater::make('items')
                             ->label('Item Subcount Out')
@@ -157,7 +151,7 @@ class SubcountOutResource extends Resource
                                                     ?? ($spk->salesOrder?->product_name ?? '-');
                                                 $taxLabel = TaxType::label($spk->resolved_tax_type);
 
-                                                return [$spk->id => "{$spk->no_spk} [{$taxLabel}] — {$cust} · {$prod}"];
+                                                return [$spk->id => "{$spk->no_spk} [{$taxLabel}] - {$cust} · {$prod}"];
                                             })
                                             ->all();
                                     })

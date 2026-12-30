@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasDigitalApprovals;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class OrderConfirmation extends Model
 {
-    use HasFactory;
+    use HasDigitalApprovals, HasFactory;
 
     protected $fillable = [
         'approval_form_id',

@@ -41,11 +41,7 @@ class PracetakPenerimaan extends Model
         'total_nominal' => 0,
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Relations
-    |--------------------------------------------------------------------------
-    */
+    // Relations
 
     public function supplier(): BelongsTo
     {
@@ -67,11 +63,7 @@ class PracetakPenerimaan extends Model
         return $this->belongsTo(User::class, 'posted_by');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Helpers
-    |--------------------------------------------------------------------------
-    */
+    // Helpers
 
     public function isDraft(): bool
     {

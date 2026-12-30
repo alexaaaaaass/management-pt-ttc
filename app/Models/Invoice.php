@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasDigitalApprovals;
 use Illuminate\Database\Eloquent\Model;
 use Carbon\Carbon;
 use App\Services\Finance\InvoiceService;
 
 class Invoice extends Model
 {
+    use HasDigitalApprovals;
     protected $fillable = [
         'kode_invoice',
         'surat_jalan_id',
@@ -54,11 +56,7 @@ class Invoice extends Model
         'approved_at' => 'datetime',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | RELATION
-    |--------------------------------------------------------------------------
-    */
+    // Relations
 
     public function suratJalan()
     {
@@ -336,11 +334,7 @@ class Invoice extends Model
         return preg_replace('/\s+/', ' ', $hasil) . ' Rupiah';
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | BOOTED & MODEL HOOKS
-    |--------------------------------------------------------------------------
-    */
+    // Model hooks
 
     protected static function booted()
     {

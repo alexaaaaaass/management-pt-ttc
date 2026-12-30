@@ -35,9 +35,7 @@ class IMRPrintingTable
 
                     RejectAction::make(),
 
-                    // =============================
-                    // CHANGE STATUS (Aman — tidak boleh bypass Approve!)
-                    // =============================
+                    // Change status without bypassing Approve.
                     Tables\Actions\Action::make('changeStatus')
                         ->label('Ubah Status')
                         ->icon('heroicon-o-arrow-path')

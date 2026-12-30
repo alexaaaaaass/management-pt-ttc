@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Filament\Admin\Concerns\MachineCostingFormSchema;
 use App\Filament\Admin\Resources\MesinFinisResource\Pages;
 use App\Models\MesinFinis;
 use Filament\Forms;
@@ -29,41 +30,48 @@ class MesinFinisResource extends Resource
     {
         return $form
             ->schema([
-                Forms\Components\TextInput::make('nama_mesin')
-                    ->label('Nama Mesin')
-                    ->required()
-                    ->maxLength(255),
+                Forms\Components\Section::make('Identitas Mesin Finishing')
+                    ->schema([
+                        Forms\Components\TextInput::make('nama_mesin')
+                            ->label('Nama Mesin')
+                            ->required()
+                            ->maxLength(255),
 
-                Forms\Components\Select::make('jenis_mesin')
-                    ->label('Jenis Mesin')
-                    ->options([
-                        'manual' => 'Manual',
-                        'semi_otomatis' => 'Semi Otomatis',
-                        'otomatis' => 'Otomatis',
+                        Forms\Components\Select::make('jenis_mesin')
+                            ->label('Jenis Mesin')
+                            ->options([
+                                'manual' => 'Manual',
+                                'semi_otomatis' => 'Semi Otomatis',
+                                'otomatis' => 'Otomatis',
+                            ])
+                            ->searchable()
+                            ->required(),
+
+                        Forms\Components\TextInput::make('kapasitas')
+                            ->label('Kapasitas')
+                            ->numeric()
+                            ->required(),
+
+                        Forms\Components\TextInput::make('proses')
+                            ->label('Proses')
+                            ->required()
+                            ->maxLength(255),
+
+                        Forms\Components\Select::make('status')
+                            ->label('Status')
+                            ->options([
+                                '1' => 'Aktif',
+                                '2' => 'Maintenance',
+                                '0' => 'Non Aktif',
+                            ])
+                            ->default('1')
+                            ->required(),
                     ])
-                    ->searchable()
-                    ->required(),
+                    ->columns(2),
 
-                Forms\Components\TextInput::make('kapasitas')
-                    ->label('Kapasitas')
-                    ->numeric()
-                    ->required(),
-
-                Forms\Components\TextInput::make('proses')
-                    ->label('Proses')
-                    ->required()
-                    ->maxLength(255),
-
-             Forms\Components\Select::make('status')
-    ->label('Status')
-    ->options([
-        '1' => 'Aktif',        // '1' akan disimpan sebagai integer 1
-        '2' => 'Maintenance',  // '2' akan disimpan sebagai integer 2
-        '0' => 'Non Aktif',    // '0' akan disimpan sebagai integer 0
-    ])
-    ->default('1')
-    ->required(),
-            ]);
+                ...MachineCostingFormSchema::formSections('pcs/jam', 'Contoh: 20000'),
+            ])
+            ->columns(1);
     }
 
     public static function table(Table $table): Table
@@ -88,18 +96,21 @@ class MesinFinisResource extends Resource
                     ->label('Proses')
                     ->searchable(),
 
-                Tables\Columns\BadgeColumn::make('status')
-                    ->label('Status')
-                    ->colors([
-                        'success' => 'aktif',
-                        'warning' => 'maintenance',
-                        'danger' => 'nonaktif',
-                    ]),
+                ...MachineCostingFormSchema::tableColumns(),
 
-                Tables\Columns\TextColumn::make('created_at')
-                    ->label('Dibuat')
-                    ->dateTime('d M Y H:i')
-                    ->sortable(),
+                Tables\Columns\TextColumn::make('status')
+                    ->label('Status')
+                    ->badge()
+                    ->formatStateUsing(fn ($state): string => match ((string) $state) {
+                        '1', 'aktif' => 'Aktif',
+                        '2', 'maintenance' => 'Maintenance',
+                        default => 'Non Aktif',
+                    })
+                    ->color(fn ($state): string => match ((string) $state) {
+                        '1', 'aktif' => 'success',
+                        '2', 'maintenance' => 'warning',
+                        default => 'danger',
+                    }),
             ])
             ->filters([
                 //

@@ -39,11 +39,7 @@ class PracetakMaterialMovement extends Model
         'total_nominal' => 'decimal:2',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Relations
-    |--------------------------------------------------------------------------
-    */
+    // Relations
 
     public function plate(): BelongsTo
     {

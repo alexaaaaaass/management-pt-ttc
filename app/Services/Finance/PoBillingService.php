@@ -392,9 +392,7 @@ class PoBillingService
                 return $billing->load('items');
             }
 
-            // =================================================================
-            // SOURCE: PO_LPB (Alur Pembelian Material Reguler via LPB)
-            // =================================================================
+            // Source: PO_LPB (regular material purchasing flow via LPB)
             $lpbId = $data['penerimaan_barang_id'] ?? null;
             if (! $lpbId) {
                 throw ValidationException::withMessages([

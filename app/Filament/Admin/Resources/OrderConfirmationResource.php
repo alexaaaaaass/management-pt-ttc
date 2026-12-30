@@ -82,9 +82,7 @@ class OrderConfirmationResource extends Resource
         return $form->schema([
             Forms\Components\Tabs::make('Order Confirmation Tabs')
                 ->tabs([
-                    // ==========================================
-                    // 📋 TAB 1: INFORMASI DOKUMEN & CUSTOMER
-                    // ==========================================
+                    // Tab 1: Informasi Dokumen & Customer
                     Forms\Components\Tabs\Tab::make('Informasi Dokumen')
                         ->icon('heroicon-o-document-text')
                         ->schema([
@@ -292,9 +290,7 @@ class OrderConfirmationResource extends Resource
                                 ->columnSpanFull(),
                         ]),
 
-                    // ==========================================
-                    // 💰 TAB 2: ITEM PESANAN, HARGA & TOTAL
-                    // ==========================================
+                    // Tab 2: Item Pesanan, Harga & Total
                     Forms\Components\Tabs\Tab::make('Item & Penawaran Harga')
                         ->icon('heroicon-o-currency-dollar')
                         ->schema([
@@ -309,7 +305,7 @@ class OrderConfirmationResource extends Resource
                                     $hargaVal = static::cleanNumeric($state['harga'] ?? 0);
                                     $hppVal = static::cleanNumeric($state['hpp_per_pcs'] ?? 0);
 
-                                    $label = "{$state['item_name']} — " . number_format($qtyVal, 0, '.', ',') . " Pcs";
+                                    $label = "{$state['item_name']} - " . number_format($qtyVal, 0, '.', ',') . " Pcs";
                                     if ($hargaVal > 0) {
                                         $label .= " | Harga: Rp " . (\App\Support\MoneyHelper::format($hargaVal, 2) ?? '0') . "/pcs";
                                     }
@@ -336,7 +332,11 @@ class OrderConfirmationResource extends Resource
                                     Forms\Components\Hidden::make('harga_jual_indikatif'),
                                     Forms\Components\Hidden::make('total_biaya_order'),
                                     Forms\Components\Hidden::make('biaya_bahan'),
+                                    Forms\Components\Hidden::make('biaya_bom_pendukung')->default(0),
                                     Forms\Components\Hidden::make('biaya_proses'),
+                                    Forms\Components\Hidden::make('biaya_mesin')->default(0),
+                                    Forms\Components\Hidden::make('biaya_penyusutan')->default(0),
+                                    Forms\Components\Hidden::make('biaya_overhead')->default(0),
                                     Forms\Components\Hidden::make('plate_charge_mode')->default('include_in_hpp'),
                                     Forms\Components\Hidden::make('biaya_plate_terpisah')->default(0),
                                     Forms\Components\Hidden::make('plate_archive_id'),
@@ -350,6 +350,7 @@ class OrderConfirmationResource extends Resource
                                         Forms\Components\Select::make('finish_good_item_id')
                                             ->label('Pilih dari Finish Good (opsional)')
                                             ->relationship('finishGoodItem', 'nama_barang')
+                                            ->getOptionLabelFromRecordUsing(fn (FinishGoodItem $record): string => $record->nama_barang . ' [' . \App\Support\TaxType::label($record->resolved_tax_type) . ']')
                                             ->searchable()
                                             ->preload()
                                             ->live()
@@ -357,6 +358,9 @@ class OrderConfirmationResource extends Resource
                                                 if (!$state) return;
                                                 $fg = FinishGoodItem::find($state);
                                                 if ($fg) {
+                                                    if (empty($get('../../approval_form_id'))) {
+                                                        $set('../../tax_type', $fg->resolved_tax_type);
+                                                    }
                                                     $currentItemName = trim((string) ($get('item_name') ?? ''));
                                                     if ($currentItemName === '' && strtoupper(trim((string) $fg->nama_barang)) !== 'KERTAS IVORY') {
                                                         $set('item_name', $fg->nama_barang);
@@ -390,7 +394,7 @@ class OrderConfirmationResource extends Resource
                                                         }
                                                     }
 
-                                                    // Hitung otomatis kalkulasi HPP awal berdasarkan spesifikasi produk
+                                                    // Hitung otomatis kalkulasi HPP awal berdasarkan spesifikasi produk, BOM, dan mesin default
                                                     $targetQty = (float) static::cleanNumeric($get('qty') ?? 100000);
                                                     if ($targetQty <= 0) $targetQty = 100000;
 
@@ -400,20 +404,42 @@ class OrderConfirmationResource extends Resource
                                                     if ($lebar > 50) $lebar /= 10.0;
                                                     $gramatur = $fg->gramasi ? (float) $fg->gramasi : FlexoHppCalculatorService::DEFAULT_GRAMATUR;
 
+                                                    $bomPayload = FlexoHppCalculatorService::buildBomMaterialsPayload($fg);
+                                                    $defaultMesin = FlexoHppCalculatorService::resolveDefaultPrintingMachine();
+
                                                     $calculator = app(FlexoHppCalculatorService::class);
-                                                    $calc = $calculator->calculate([
+                                                    $initInput = [
                                                         'panjang_etiket_jadi' => $panjang,
                                                         'lebar_etiket_jadi' => $lebar,
                                                         'gramatur_kertas' => $gramatur,
-                                                    ], $targetQty);
+                                                        'bom_materials' => $bomPayload,
+                                                        'master_printing_id' => $defaultMesin?->id,
+                                                        'kecepatan_cetak' => ($defaultMesin && (float) $defaultMesin->kecepatan_standar > 0)
+                                                            ? (float) $defaultMesin->kecepatan_standar
+                                                            : FlexoHppCalculatorService::DEFAULT_KECEPATAN_CETAK,
+                                                        'waktu_setup' => ($defaultMesin && (float) $defaultMesin->waktu_setup_default > 0)
+                                                            ? (float) $defaultMesin->waktu_setup_default
+                                                            : FlexoHppCalculatorService::DEFAULT_WAKTU_SETUP,
+                                                        'tarif_mesin_per_jam' => $defaultMesin ? (float) $defaultMesin->tarif_operasional_per_jam : 0,
+                                                        'tarif_penyusutan_per_jam' => $defaultMesin ? (float) $defaultMesin->penyusutan_per_jam : 0,
+                                                    ];
 
+                                                    $calc = $calculator->calculate($initInput, $targetQty);
                                                     $calc['target_order'] = $targetQty;
+                                                    $calc['finish_good_item_id'] = $fg->id;
+                                                    $calc['bom_materials'] = $bomPayload;
+                                                    $calc['extra_machines'] = [];
+
                                                     $set('kalkulasi_hpp_data', json_encode($calc));
                                                     $set('hpp_per_pcs', $calc['hpp_per_etiket']);
                                                     $set('harga_jual_indikatif', $calc['harga_jual_indikatif']);
                                                     $set('total_biaya_order', $calc['total_biaya_order']);
                                                     $set('biaya_bahan', $calc['biaya_bahan']);
+                                                    $set('biaya_bom_pendukung', $calc['biaya_bom_pendukung']);
                                                     $set('biaya_proses', $calc['biaya_proses_cetak_total']);
+                                                    $set('biaya_mesin', $calc['biaya_mesin']);
+                                                    $set('biaya_penyusutan', $calc['biaya_penyusutan']);
+                                                    $set('biaya_overhead', $calc['biaya_overhead']);
                                                     $set('kebutuhan_kertas_kg', $calc['berat_bahan_teoritis']);
                                                     $set('kebutuhan_kertas_meter', $calc['total_panjang_bahan']);
 
@@ -462,14 +488,17 @@ class OrderConfirmationResource extends Resource
                                         Forms\Components\Actions\Action::make('open_hpp_calculator')
                                             ->label(function (Get $get) {
                                                 $name = trim((string) $get('item_name'));
-                                                return $name !== '' ? "HPP Produk ( {$name} )" : 'HPP Produk';
+                                                return $name !== '' ? "Kalkulasi HPP ({$name})" : 'Kalkulasi HPP';
                                             })
+                                            ->icon('heroicon-o-calculator')
                                             ->button()
-                                            ->color('warning')
+                                            ->outlined()
+                                            ->color('primary')
                                             ->modalHeading(fn (Get $get) => 'Kalkulasi HPP & Kertas: ' . ($get('item_name') ?: 'Item Penawaran'))
-                                            ->modalDescription('Kalkulasi spesifikasi layout repeat cylinder (cm), kebutuhan bahan kertas (meter & kg), biaya proses cetak flexo, dan rekomendasi harga jual berdasarkan standar mesin Flexo Zonten TTC.')
-                                            ->modalWidth('7xl')
+                                            ->modalDescription('Atur layout cetak (cm), kertas & BOM, mesin, plate, serta margin untuk menghitung HPP dan harga jual.')
+                                            ->modalWidth('6xl')
                                             ->modalSubmitActionLabel('Simpan & Terapkan')
+                                            ->modalSubmitAction(fn ($action) => $action->color('primary'))
                                             ->fillForm(function (Get $get): array {
                                                 $existing = static::parseHppData($get('kalkulasi_hpp_data'));
                                                 $targetOrder = (float) static::cleanNumeric($get('qty') ?? 100000);
@@ -509,6 +538,34 @@ class OrderConfirmationResource extends Resource
                                                     }
 
                                                     $existing['target_order'] = $targetOrder;
+                                                    $fgId = $get('finish_good_item_id');
+                                                    $existing['finish_good_item_id'] = $fgId;
+
+                                                    if (! isset($existing['bom_materials']) || ! is_array($existing['bom_materials'])) {
+                                                        $fg = $fgId ? FinishGoodItem::with('materials.material.satuan')->find($fgId) : null;
+                                                        $existing['bom_materials'] = FlexoHppCalculatorService::buildBomMaterialsPayload($fg);
+                                                    }
+                                                    if (! isset($existing['extra_machines']) || ! is_array($existing['extra_machines'])) {
+                                                        $existing['extra_machines'] = [];
+                                                    }
+                                                    if (! isset($existing['tarif_penyusutan_per_jam'])) {
+                                                        $existing['tarif_penyusutan_per_jam'] = 0;
+                                                    }
+                                                    if (! isset($existing['overhead_mode'])) {
+                                                        $existing['overhead_mode'] = 'nominal';
+                                                    }
+                                                    if (! isset($existing['overhead_persen'])) {
+                                                        $existing['overhead_persen'] = 0;
+                                                    }
+                                                    if (! isset($existing['biaya_bom_pendukung'])) {
+                                                        $existing['biaya_bom_pendukung'] = 0;
+                                                    }
+                                                    if (! isset($existing['biaya_bom_per_etiket'])) {
+                                                        $existing['biaya_bom_per_etiket'] = 0;
+                                                    }
+                                                    if (! isset($existing['biaya_penyusutan'])) {
+                                                        $existing['biaya_penyusutan'] = 0;
+                                                    }
                                                     if (!isset($existing['apply_harga_to_item'])) {
                                                         $existing['apply_harga_to_item'] = true;
                                                     }
@@ -527,7 +584,7 @@ class OrderConfirmationResource extends Resource
                                                 }
 
                                                 $fgId = $get('finish_good_item_id');
-                                                $fg = $fgId ? FinishGoodItem::find($fgId) : null;
+                                                $fg = $fgId ? FinishGoodItem::with('materials.material.satuan')->find($fgId) : null;
 
                                                 $panjang = $fg?->panjang ? (float) $fg->panjang : 17.8;
                                                 if ($panjang > 50) $panjang /= 10.0;
@@ -549,6 +606,8 @@ class OrderConfirmationResource extends Resource
                                                     : null;
 
                                                 $defaultPlate = \App\Models\MasterMaterialPlate::where('status', 'aktif')->orderBy('id')->first();
+                                                $defaultMesin = FlexoHppCalculatorService::resolveDefaultPrintingMachine();
+                                                $bomPayload = FlexoHppCalculatorService::buildBomMaterialsPayload($fg);
 
                                                 $calculator = app(FlexoHppCalculatorService::class);
                                                 $initialCalc = $calculator->calculate([
@@ -564,9 +623,17 @@ class OrderConfirmationResource extends Resource
                                                     'waste_tambahan_persen' => FlexoHppCalculatorService::DEFAULT_WASTE_PERSEN,
                                                     'gramatur_kertas' => $gramatur,
                                                     'harga_bahan_per_kg' => FlexoHppCalculatorService::DEFAULT_HARGA_BAHAN,
-                                                    'kecepatan_cetak' => FlexoHppCalculatorService::DEFAULT_KECEPATAN_CETAK,
-                                                    'waktu_setup' => FlexoHppCalculatorService::DEFAULT_WAKTU_SETUP,
-                                                    'tarif_mesin_per_jam' => 0,
+                                                    'bom_materials' => $bomPayload,
+                                                    'master_printing_id' => $defaultMesin?->id,
+                                                    'kecepatan_cetak' => ($defaultMesin && (float) $defaultMesin->kecepatan_standar > 0)
+                                                        ? (float) $defaultMesin->kecepatan_standar
+                                                        : FlexoHppCalculatorService::DEFAULT_KECEPATAN_CETAK,
+                                                    'waktu_setup' => ($defaultMesin && (float) $defaultMesin->waktu_setup_default > 0)
+                                                        ? (float) $defaultMesin->waktu_setup_default
+                                                        : FlexoHppCalculatorService::DEFAULT_WAKTU_SETUP,
+                                                    'tarif_mesin_per_jam' => $defaultMesin ? (float) $defaultMesin->tarif_operasional_per_jam : 0,
+                                                    'tarif_penyusutan_per_jam' => $defaultMesin ? (float) $defaultMesin->penyusutan_per_jam : 0,
+                                                    'extra_machines' => [],
                                                     'biaya_tinta_total' => 0,
                                                     'biaya_plate' => 0,
                                                     'plate_mode' => $activeArchive ? 'repeat' : ($defaultPlate ? 'new' : 'manual'),
@@ -575,11 +642,16 @@ class OrderConfirmationResource extends Resource
                                                     'plate_jumlah_warna' => $warnaCount,
                                                     'plate_charge_mode' => 'include_in_hpp',
                                                     'biaya_tenaga_kerja' => 0,
+                                                    'overhead_mode' => 'nominal',
+                                                    'overhead_persen' => 0,
                                                     'biaya_overhead' => 0,
                                                     'margin_persen' => 0,
                                                 ], $targetOrder);
 
                                                 $initialCalc['target_order'] = $targetOrder;
+                                                $initialCalc['finish_good_item_id'] = $fgId;
+                                                $initialCalc['bom_materials'] = $bomPayload;
+                                                $initialCalc['extra_machines'] = [];
                                                 $initialCalc['apply_harga_to_item'] = true;
                                                 $initialCalc['basis_harga_bahan'] = 'kg';
                                                 return $initialCalc;
@@ -615,7 +687,11 @@ class OrderConfirmationResource extends Resource
                                                 $set('harga_jual_indikatif', $calc['harga_jual_indikatif']);
                                                 $set('total_biaya_order', $calc['total_biaya_order']);
                                                 $set('biaya_bahan', $calc['biaya_bahan']);
+                                                $set('biaya_bom_pendukung', $calc['biaya_bom_pendukung']);
                                                 $set('biaya_proses', $calc['biaya_proses_cetak_total']);
+                                                $set('biaya_mesin', $calc['biaya_mesin']);
+                                                $set('biaya_penyusutan', $calc['biaya_penyusutan']);
+                                                $set('biaya_overhead', $calc['biaya_overhead']);
                                                 $set('plate_charge_mode', $calc['plate_charge_mode']);
                                                 $set('biaya_plate_terpisah', $calc['biaya_plate_terpisah']);
                                                 $set('plate_archive_id', $calc['plate_archive_id']);
@@ -735,35 +811,39 @@ class OrderConfirmationResource extends Resource
                                             $plateChargeMode = $get('plate_charge_mode') ?: ($hppData['plate_charge_mode'] ?? 'include_in_hpp');
                                             $plateSep = (float) ($get('biaya_plate_terpisah') ?? $hppData['biaya_plate_terpisah'] ?? 0);
                                             $plateHpp = (float) ($hppData['biaya_plate'] ?? 0);
+                                            $biayaMesin = (float) ($get('biaya_mesin') ?? $hppData['biaya_mesin'] ?? 0);
+                                            $biayaSusut = (float) ($get('biaya_penyusutan') ?? $hppData['biaya_penyusutan'] ?? 0);
+                                            $biayaBom = (float) ($get('biaya_bom_pendukung') ?? $hppData['biaya_bom_pendukung'] ?? 0);
+
+                                            $extraSnippets = '';
+                                            if ($biayaBom > 0) {
+                                                $extraSnippets .= '<span>BOM Pendukung: <strong>Rp ' . number_format($biayaBom, 0, ',', '.') . '</strong></span>';
+                                            }
+                                            if ($biayaMesin > 0 || $biayaSusut > 0) {
+                                                $extraSnippets .= '<span>Mesin + Penyusutan: <strong>Rp ' . number_format($biayaMesin + $biayaSusut, 0, ',', '.') . '</strong></span>';
+                                            }
 
                                             $plateSnippet = '';
                                             if ($plateMode === 'repeat') {
-                                                $plateSnippet = '<span style="font-weight: 600; color: #8b5cf6;">Plate: <strong>Repeat Order (Rp 0)</strong></span>';
+                                                $plateSnippet = '<span style="color: #3b82f6;">Plate: <strong>Repeat Order (Rp 0)</strong></span>';
                                             } elseif ($plateChargeMode === 'separate_charge' && $plateSep > 0) {
-                                                $plateSnippet = '<span style="font-weight: 600; color: #8b5cf6;">Plate Terpisah: <strong>Rp ' . number_format($plateSep, 0, ',', '.') . '</strong></span>';
+                                                $plateSnippet = '<span style="color: #3b82f6;">Plate Terpisah: <strong>Rp ' . number_format($plateSep, 0, ',', '.') . '</strong></span>';
                                             } elseif ($plateHpp > 0) {
-                                                $plateSnippet = '<span style="font-weight: 600; color: #8b5cf6;">Plate (Include HPP): <strong>Rp ' . number_format($plateHpp, 0, ',', '.') . '</strong></span>';
+                                                $plateSnippet = '<span style="color: #3b82f6;">Plate (Include HPP): <strong>Rp ' . number_format($plateHpp, 0, ',', '.') . '</strong></span>';
                                             }
 
-                                            return new \Illuminate\Support\HtmlString('
-                                                <div style="margin-top: 4px; padding: 8px 14px; background: rgba(16, 185, 129, 0.06); border: 1px solid rgba(16, 185, 129, 0.25); border-left: 3px solid #10b981; border-radius: 6px; font-size: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
-                                                    <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
-                                                        <span style="font-weight: 600; color: #10b981;">
-                                                            Kebutuhan Kertas: <strong>' . number_format($kertasKg, 2) . ' kg (' . number_format($kertasMeter, 0, '.', ',') . ' m)</strong>
-                                                        </span>
-                                                        <span style="font-weight: 600; color: #f59e0b;">
-                                                            HPP Pokok: <strong>Rp ' . number_format($hpp, 2) . ' / pcs</strong>
-                                                        </span>
-                                                        <span style="font-weight: 600; color: #3b82f6;">
-                                                            Rekomendasi Jual: <strong>Rp ' . number_format($hargaIndikatif, 2) . ' / pcs</strong>
-                                                        </span>
-                                                        ' . $plateSnippet . '
-                                                    </div>
-                                                    <span style="font-size: 10px; color: #10b981; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;">
-                                                        Terkalkulasi Flexo
-                                                    </span>
-                                                </div>
-                                            ');
+                                            return new \Illuminate\Support\HtmlString(
+                                                '<div style="margin-top: 4px; padding: 8px 14px; border-radius: 8px; border: 1px solid rgba(16,185,129,0.3); background: rgba(16,185,129,0.08); font-size: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums;">'
+                                                . '<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px;">'
+                                                . '<span style="color: #10b981;">Kertas: <strong>' . number_format($kertasKg, 2, ',', '.') . ' kg (' . number_format($kertasMeter, 0, ',', '.') . ' m)</strong></span>'
+                                                . $extraSnippets
+                                                . '<span style="color: #f59e0b;">HPP Pokok: <strong>Rp ' . number_format($hpp, 2, ',', '.') . ' / pcs</strong></span>'
+                                                . '<span style="color: #3b82f6;">Indikatif Jual: <strong>Rp ' . number_format($hargaIndikatif, 2, ',', '.') . ' / pcs</strong></span>'
+                                                . $plateSnippet
+                                                . '</div>'
+                                                . '<span style="font-size: 11px; font-weight: 600; color: #10b981;">HPP Terkalkulasi</span>'
+                                                . '</div>'
+                                            );
                                         })
                                         ->columnSpanFull(),
 
@@ -902,9 +982,7 @@ class OrderConfirmationResource extends Resource
                                 ->compact(),
                         ]),
 
-                    // ==========================================
-                    // 📜 TAB 3: TERMS & KESEPAKATAN
-                    // ==========================================
+                    // Tab 3: Terms & Kesepakatan
                     Forms\Components\Tabs\Tab::make('Terms & Conditions')
                         ->icon('heroicon-o-scale')
                         ->schema([
@@ -1006,6 +1084,8 @@ class OrderConfirmationResource extends Resource
                     ->badge()
                     ->getStateUsing(fn (OrderConfirmation $record) => $record->so_conversion_status['label'])
                     ->color(fn (OrderConfirmation $record) => $record->so_conversion_status['color']),
+
+                \App\Support\Filament\DigitalApprovalUi::approvalBadgeColumn('primary', 'Approval'),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('customer_id')
@@ -1040,6 +1120,75 @@ class OrderConfirmationResource extends Resource
                         ->icon('heroicon-o-arrow-down-tray')
                         ->color('primary')
                         ->url(fn (OrderConfirmation $record) => route('order-confirmation.download', $record)),
+
+                    Tables\Actions\Action::make('approve_oc')
+                        ->label('Approve OC (TTD)')
+                        ->icon('heroicon-o-check-badge')
+                        ->color('success')
+                        ->visible(fn (OrderConfirmation $record): bool => ! $record->isDigitallyApproved()
+                            && app(\App\Services\Signature\DigitalSignatureService::class)->canApprove(auth()->user(), 'approve_order::confirmation'))
+                        ->modalHeading(fn (OrderConfirmation $record): string => "Approve Order Confirmation ({$record->doc_no})")
+                        ->modalDescription('Persetujuan ini otomatis memasang tanda tangan digital Anda pada kotak "Diketahui" di PDF Order Confirmation.')
+                        ->modalSubmitActionLabel('Setujui & Pasang TTD')
+                        ->modalSubmitAction(fn ($action) => $action->color('primary'))
+                        ->form([
+                            \App\Support\Filament\DigitalApprovalUi::signaturePreviewPlaceholder(),
+                            Forms\Components\Textarea::make('approval_note')
+                                ->label('Catatan Approval (Opsional)')
+                                ->rows(2)
+                                ->maxLength(500),
+                        ])
+                        ->action(function (OrderConfirmation $record, array $data): void {
+                            app(\App\Services\Signature\DigitalSignatureService::class)->approve(
+                                $record,
+                                auth()->user(),
+                                'approve_order::confirmation',
+                                $data['approval_note'] ?? null,
+                                'primary'
+                            );
+
+                            if (blank($record->diketahui_ttc)) {
+                                $record->updateQuietly(['diketahui_ttc' => 'PT. Teknografi Tri Cawanaska']);
+                            }
+
+                            Notification::make()
+                                ->title("Order Confirmation {$record->doc_no} disetujui")
+                                ->body('Tanda tangan digital Anda otomatis aktif pada dokumen PDF.')
+                                ->success()
+                                ->send();
+                        }),
+
+                    Tables\Actions\Action::make('revoke_oc_approval')
+                        ->label('Batalkan Approval')
+                        ->icon('heroicon-o-arrow-uturn-left')
+                        ->color('warning')
+                        ->visible(fn (OrderConfirmation $record): bool => $record->isDigitallyApproved()
+                            && app(\App\Services\Signature\DigitalSignatureService::class)->canApprove(auth()->user(), 'approve_order::confirmation'))
+                        ->requiresConfirmation()
+                        ->modalHeading('Batalkan Approval Order Confirmation')
+                        ->modalDescription('Tanda tangan digital akan dicabut dari dokumen PDF sampai disetujui ulang.')
+                        ->form([
+                            Forms\Components\Textarea::make('revoke_reason')
+                                ->label('Alasan Pembatalan')
+                                ->required()
+                                ->rows(2)
+                                ->maxLength(500),
+                        ])
+                        ->action(function (OrderConfirmation $record, array $data): void {
+                            app(\App\Services\Signature\DigitalSignatureService::class)->revoke(
+                                $record,
+                                auth()->user(),
+                                'approve_order::confirmation',
+                                $data['revoke_reason'] ?? null,
+                                'primary'
+                            );
+
+                            Notification::make()
+                                ->title("Approval OC {$record->doc_no} dibatalkan")
+                                ->body('TTD digital pada dokumen PDF telah dicabut.')
+                                ->warning()
+                                ->send();
+                        }),
 
                     // ACTION DEAL -> LANJUT KE CREATE SALES ORDER
                     Tables\Actions\Action::make('deal_convert')
@@ -1100,6 +1249,7 @@ class OrderConfirmationResource extends Resource
                 'customer',
                 'items',
                 'salesOrders',
+                'digitalApprovals',
             ]);
     }
 

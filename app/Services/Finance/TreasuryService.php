@@ -31,11 +31,7 @@ use Illuminate\Validation\ValidationException;
 
 class TreasuryService
 {
-    /*
-    |--------------------------------------------------------------------------
-    | DEFAULT COA RESOLVER (INTEGRASI AKUNTANSI DOUBLE-ENTRY TTC)
-    |--------------------------------------------------------------------------
-    */
+    // Default COA resolver for double-entry accounting.
 
     /**
      * Cari akun MasterCOA berdasarkan prioritas kode_akun atau nama_akun,
@@ -546,11 +542,7 @@ class TreasuryService
             ]
         );
     }
-    /*
-    |--------------------------------------------------------------------------
-    | RUNNING BALANCE & MOVEMENT ENGINE
-    |--------------------------------------------------------------------------
-    */
+    // Running balance and movement engine.
 
     /**
      * Dapatkan saldo berjalan terkini untuk akun COA
@@ -720,11 +712,7 @@ class TreasuryService
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | KODE TRANSAKSI GENERATORS
-    |--------------------------------------------------------------------------
-    */
+    // Transaction code generators.
 
     /**
      * Generate Kode Transaksi Kas: TRK-Ym-0001
@@ -809,11 +797,7 @@ class TreasuryService
         return $prefix . str_pad((string) $nextNumber, 4, '0', STR_PAD_LEFT);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | TRANSAKSI KAS (TransKas)
-    |--------------------------------------------------------------------------
-    */
+    // Cash transactions (TransKas).
 
     public function recordKas(array $data): TransKas
     {
@@ -1005,11 +989,7 @@ class TreasuryService
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | TRANSAKSI BANK (TransKasBank)
-    |--------------------------------------------------------------------------
-    */
+    // Bank transactions (TransKasBank).
 
     public function recordBank(array $data): TransKasBank
     {
@@ -1179,11 +1159,7 @@ class TreasuryService
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | AUTO-MIRROR 2 ARAH KAS <-> BANK & ANTAR BANK (TANPA DOUBLE-POSTING JURNAL)
-    |--------------------------------------------------------------------------
-    */
+    // Two-way auto-mirror between cash and bank without double-posting journals.
 
     public function isBankAccountCoa(?MasterCOA $coa): bool
     {
@@ -1485,11 +1461,7 @@ class TreasuryService
         return ['kas_mirrored' => $kasMirrored, 'bank_mirrored' => $bankMirrored];
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | TRANSAKSI OPERASIONAL & PENGAJUAN DIVISI (OperasionalPay)
-    |--------------------------------------------------------------------------
-    */
+    // Operational expenses and division requests (OperasionalPay).
 
     /**
      * Pengajuan operasional oleh divisi (tanpa COA akuntansi, status PENDING, 0 mutasi jurnal).
@@ -1947,11 +1919,7 @@ class TreasuryService
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | AR INVOICE ACCRUAL HOOKS (Invoice)
-    |--------------------------------------------------------------------------
-    */
+    // AR invoice accrual hooks (Invoice).
 
     public function postInvoice(Invoice $invoice): void
     {
@@ -2046,11 +2014,7 @@ class TreasuryService
         $this->deleteMovementsFor('INVOICE', $invoice->id);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | AR INVOICE PAYMENT HOOKS (InvPayment)
-    |--------------------------------------------------------------------------
-    */
+    // AR invoice payment hooks (InvPayment).
 
     public function postInvPayment(InvPayment $payment): void
     {
@@ -2112,11 +2076,7 @@ class TreasuryService
         $this->deleteMovementsFor('INV_PAYMENT', $payment->id);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | AP SUPPLIER BILLING ACCRUAL HOOKS (PoBilling)
-    |--------------------------------------------------------------------------
-    */
+    // AP supplier billing accrual hooks (PoBilling).
 
     public function postPoBilling(PoBilling $billing): void
     {
@@ -2375,11 +2335,7 @@ class TreasuryService
         $this->deleteMovementsFor('PO_BILLING', $billing->id);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | AP SUPPLIER PAYMENT HOOKS (PoBillPay)
-    |--------------------------------------------------------------------------
-    */
+    // AP supplier payment hooks (PoBillPay).
 
     public function postPoBillPay(PoBillPay $payment): void
     {
@@ -2444,11 +2400,7 @@ class TreasuryService
         $this->deleteMovementsFor('PO_BILL_PAY', $payment->id);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | PAYROLL HOOKS — JURNAL MULTI-LINE PSAK (Gaji, BPJS, Kasbon, PPh 21)
-    |--------------------------------------------------------------------------
-    */
+    // Payroll multi-line journal hooks (Gaji, BPJS, Kasbon, PPh 21).
 
     public function postPayroll(Gaji $gaji): void
     {
@@ -2688,11 +2640,7 @@ class TreasuryService
         $this->deleteMovementsFor('PAYROLL_BORONGAN', $pb->id);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | PINJAMAN / KASBON KARYAWAN & SETORAN BPJS HOOKS
-    |--------------------------------------------------------------------------
-    */
+    // Employee loans and BPJS remittance hooks.
 
     public function postPinjamanDisbursement(PengPinjaman $pinjaman): void
     {
@@ -2863,11 +2811,7 @@ class TreasuryService
         return $refId;
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | JURNAL MEMORIAL / PENYESUAIAN (JournalEntry - Double-Entry General Journal)
-    |--------------------------------------------------------------------------
-    */
+    // Memorial and adjustment journals (JournalEntry).
 
     /**
      * Validasi dan hitung total Debit & Kredit dari rincian baris jurnal
@@ -3071,11 +3015,7 @@ class TreasuryService
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | MASTER COA GUARDS
-    |--------------------------------------------------------------------------
-    */
+    // Master COA guards.
 
     public function coaDeletionBlocker(MasterCOA $coa): ?string
     {

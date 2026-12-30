@@ -14,12 +14,12 @@ class EditPenerimaanBarang extends EditRecord
 {
     parent::mount($record);
 
-    // 🔥 ambil dari penerimaan (bukan PO)
+    // Load existing receipt items rather than PO items.
     $items = $this->record->items()
         ->with(['purchaseOrderItem.item.satuan', 'purchaseOrderItem.item.materialPlate'])
         ->get();
 
-    // 🔥 kalau BELUM ADA (misal data lama)
+    // Fallback to PO items for legacy records without saved receipt items.
     if ($items->isEmpty() && $this->record->purchase_order_id) {
 
         $po = PurchaseOrder::with([

@@ -159,11 +159,11 @@ class BeritaAcaraResource extends Resource
                         Forms\Components\Select::make('jenis_penyelesaian')
                             ->label('Pilihan Solusi / Tindakan')
                             ->options([
-                                'sortir_ulang'   => '🔍 Sortir Ulang / Perbaikan di Pabrik (Sorting & Touch Up)',
-                                'ganti_barang'   => '🔄 Cetak Ulang / Ganti Barang Baru (Reprint / Rework)',
-                                'potong_tagihan' => '💰 Potong Tagihan / Credit Note (Bayar Sesuai Penerimaan Saja)',
-                                'retur_total'    => '📦 Retur Total (Batal Pengiriman / Kembali Semua)',
-                                'lainnya'        => '📝 Lainnya / Kesepakatan Khusus',
+                                'sortir_ulang'   => 'Sortir Ulang / Perbaikan di Pabrik (Sorting & Touch Up)',
+                                'ganti_barang'   => 'Cetak Ulang / Ganti Barang Baru (Reprint / Rework)',
+                                'potong_tagihan' => 'Potong Tagihan / Credit Note (Bayar Sesuai Penerimaan Saja)',
+                                'retur_total'    => 'Retur Total (Batal Pengiriman / Kembali Semua)',
+                                'lainnya'        => 'Lainnya / Kesepakatan Khusus',
                             ])
                             ->placeholder('-- Pilih Bentuk Penyelesaian --')
                             ->required()

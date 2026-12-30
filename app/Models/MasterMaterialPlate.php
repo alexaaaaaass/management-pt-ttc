@@ -38,11 +38,7 @@ class MasterMaterialPlate extends Model
         'status' => 'aktif',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Relations
-    |--------------------------------------------------------------------------
-    */
+    // Relations
 
     public function supplier(): BelongsTo
     {
@@ -87,11 +83,7 @@ class MasterMaterialPlate extends Model
         return $this->hasMany(PracetakPenerimaanItem::class, 'master_material_plate_id');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Helpers
-    |--------------------------------------------------------------------------
-    */
+    // Helpers
 
     /**
      * Penanda apakah material sudah dipakai di transaksi Pra Cetak.

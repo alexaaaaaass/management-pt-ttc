@@ -52,12 +52,6 @@ class IssueMaterialTable
 
                     ->color(fn ($record): string => $record->stasiun === \App\Models\IMRPrinting::STASIUN_DIEMAKING ? 'info' : 'primary'),
 
-                /*
-                |--------------------------------------------------------------------------
-                | Total Disetujui
-                |--------------------------------------------------------------------------
-                */
-
                 Tables\Columns\TextColumn::make('approved')
 
                     ->label('Disetujui')
@@ -80,12 +74,6 @@ class IssueMaterialTable
 
                     ),
 
-                /*
-                |--------------------------------------------------------------------------
-                | Sudah Dikeluarkan
-                |--------------------------------------------------------------------------
-                */
-
                 Tables\Columns\TextColumn::make('issued')
 
                     ->label('Dikeluarkan')
@@ -107,12 +95,6 @@ class IssueMaterialTable
                         )
 
                     ),
-
-                /*
-                |--------------------------------------------------------------------------
-                | Sisa Pengeluaran
-                |--------------------------------------------------------------------------
-                */
 
                 Tables\Columns\TextColumn::make('remaining')
 
@@ -165,12 +147,6 @@ class IssueMaterialTable
                             : 'success';
 
                     }),
-
-                /*
-                |--------------------------------------------------------------------------
-                | Progress
-                |--------------------------------------------------------------------------
-                */
 
                 Tables\Columns\TextColumn::make('plate_issue_status')
                     ->label('Plate Cetak')
@@ -227,12 +203,6 @@ class IssueMaterialTable
                             . round(($issued / $approved) * 100, 1)
                             . '%)';
                     }),
-
-                /*
-                |--------------------------------------------------------------------------
-                | Status
-                |--------------------------------------------------------------------------
-                */
 
                 Tables\Columns\TextColumn::make('status')
 

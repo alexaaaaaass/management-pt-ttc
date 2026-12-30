@@ -23,9 +23,10 @@ class RoleAndPermissionSeeder extends Seeder
         $crud = ['view', 'view_any', 'create', 'update', 'delete', 'delete_any'];
         $coaCrudWithTrash = ['view', 'view_any', 'create', 'update', 'delete', 'delete_any', 'restore', 'restore_any', 'force_delete', 'force_delete_any'];
 
-        // 1. Pastikan seluruh permission halaman & widget selalu tersedia
+        // 1. Pastikan seluruh permission halaman, widget & approval digital selalu tersedia
         $allPagePermissions = [
             'page_PortalKaryawanPage',
+            'page_MySignaturePage',
             'page_HrdDashboardPage',
             'page_HrdApprovalPage',
             'page_HrPayrollSettingPage',
@@ -37,7 +38,10 @@ class RoleAndPermissionSeeder extends Seeder
             'page_LaporanNeraca',
             'page_LaporanHutangPiutang',
             'page_SalesCommissionPage',
+            'page_LaporanProduksiHarianPage',
         ];
+
+        $allApprovalPermissions = \App\Services\Signature\DigitalSignatureService::PERMISSIONS;
 
         $allWidgetPermissions = [
             'widget_OrderOperationsOverview',
@@ -46,7 +50,7 @@ class RoleAndPermissionSeeder extends Seeder
             'widget_StatistikPenjualanChart',
         ];
 
-        foreach (array_merge($allPagePermissions, $allWidgetPermissions) as $permName) {
+        foreach (array_merge($allPagePermissions, $allWidgetPermissions, $allApprovalPermissions) as $permName) {
             Permission::firstOrCreate(['name' => $permName, 'guard_name' => 'web']);
         }
 
@@ -219,28 +223,32 @@ class RoleAndPermissionSeeder extends Seeder
             ],
         ];
 
-        // 3. Definisi Page Permissions per Role
+        // 3. Definisi Page & Approval Permissions per Role
         $rolePageMap = [
-            'karyawan'   => ['page_PortalKaryawanPage'],
-            'marketing'  => ['page_PortalKaryawanPage', 'page_SalesCommissionPage'],
-            'purchasing' => ['page_PortalKaryawanPage'],
-            'ppic'       => ['page_PortalKaryawanPage'],
-            'pracetak'   => ['page_PortalKaryawanPage'],
-            'printing'   => ['page_PortalKaryawanPage'],
-            'die_making' => ['page_PortalKaryawanPage'],
-            'finishing'  => ['page_PortalKaryawanPage'],
-            'warehouse'  => ['page_PortalKaryawanPage'],
+            'karyawan'   => ['page_PortalKaryawanPage', 'page_MySignaturePage'],
+            'marketing'  => ['page_PortalKaryawanPage', 'page_MySignaturePage', 'page_SalesCommissionPage', 'approve_approval::form'],
+            'purchasing' => ['page_PortalKaryawanPage', 'page_MySignaturePage', 'approve_purchase::request', 'approve_purchase::order'],
+            'ppic'       => ['page_PortalKaryawanPage', 'page_MySignaturePage', 'page_LaporanProduksiHarianPage', 'approve_approval::form'],
+            'pracetak'   => ['page_PortalKaryawanPage', 'page_MySignaturePage'],
+            'printing'   => ['page_PortalKaryawanPage', 'page_MySignaturePage', 'page_LaporanProduksiHarianPage'],
+            'die_making' => ['page_PortalKaryawanPage', 'page_MySignaturePage', 'page_LaporanProduksiHarianPage'],
+            'finishing'  => ['page_PortalKaryawanPage', 'page_MySignaturePage', 'page_LaporanProduksiHarianPage'],
+            'warehouse'  => ['page_PortalKaryawanPage', 'page_MySignaturePage'],
             'finance'    => [
                 'page_PortalKaryawanPage',
+                'page_MySignaturePage',
                 'page_LaporanLabaRugi',
                 'page_LaporanLabaRugiMesin',
                 'page_LaporanNeraca',
                 'page_LaporanHutangPiutang',
                 'page_FinanceHrdSyncPage',
                 'page_SalesCommissionPage',
+                'approve_npb::request',
+                'approve_npb::settlement',
             ],
             'hrd' => [
                 'page_PortalKaryawanPage',
+                'page_MySignaturePage',
                 'page_HrdDashboardPage',
                 'page_HrdApprovalPage',
                 'page_HrPayrollSettingPage',
@@ -275,13 +283,14 @@ class RoleAndPermissionSeeder extends Seeder
             $role->syncPermissions(array_values(array_unique($grantedIds)));
         }
 
-        // 4. Role `direktur`: Read-Only semua resource + semua halaman & widget monitoring + ESS
+        // 4. Role `direktur`: Read-Only semua resource + semua halaman & widget monitoring + seluruh hak approval dokumen
         $direktur = Role::firstOrCreate(['name' => 'direktur', 'guard_name' => 'web']);
         $direkturPermIds = Permission::where('guard_name', 'web')
             ->where(function ($q) {
                 $q->where('name', 'like', 'view_%')
                     ->orWhere('name', 'like', 'page_%')
-                    ->orWhere('name', 'like', 'widget_%');
+                    ->orWhere('name', 'like', 'widget_%')
+                    ->orWhere('name', 'like', 'approve_%');
             })
             ->where('name', 'not like', '%_role')
             ->pluck('id')

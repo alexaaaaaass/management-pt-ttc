@@ -40,6 +40,9 @@ class User extends Authenticatable implements FilamentUser
         'name',
         'email',
         'password',
+        'signature_path',
+        'signature_title',
+        'signature_updated_at',
     ];
 
     public function canAccessPanel(Panel $panel): bool
@@ -125,7 +128,41 @@ class User extends Authenticatable implements FilamentUser
      * @var array<string, string>
      */
     protected $casts = [
-        'email_verified_at' => 'datetime',
-        'password' => 'hashed',
+        'email_verified_at'    => 'datetime',
+        'password'             => 'hashed',
+        'signature_updated_at' => 'datetime',
     ];
+
+    public function hasSignature(): bool
+    {
+        return app(\App\Services\Signature\DigitalSignatureService::class)
+            ->resolveAbsolutePath($this->signature_path) !== null;
+    }
+
+    public function getSignatureDataUriAttribute(): ?string
+    {
+        return app(\App\Services\Signature\DigitalSignatureService::class)
+            ->toDataUri($this->signature_path);
+    }
+
+    public function getEffectiveSignatureTitleAttribute(): ?string
+    {
+        if (filled($this->signature_title)) {
+            return trim((string) $this->signature_title);
+        }
+
+        if (filled($this->karyawan?->jabatan)) {
+            return trim((string) $this->karyawan->jabatan);
+        }
+
+        return match ($this->getPrimaryDashboardRole()) {
+            'direktur'   => 'Direktur',
+            'finance'    => 'Finance',
+            'marketing'  => 'Marketing',
+            'purchasing' => 'Purchasing',
+            'ppic'       => 'PPIC',
+            'hrd'        => 'HRD',
+            default      => null,
+        };
+    }
 }

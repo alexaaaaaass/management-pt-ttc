@@ -159,7 +159,7 @@ th {
                 @php
                     $originLabel = $item->itemAsal?->nama_master_item
                         ?? ($item->spk
-                            ? trim($item->spk->no_spk . ' — ' . ($item->spk->salesOrder?->itemable?->nama_barang ?? $item->spk->salesOrder?->product_name ?? ''), ' —')
+                            ? trim($item->spk->no_spk . ' - ' . ($item->spk->salesOrder?->itemable?->nama_barang ?? $item->spk->salesOrder?->product_name ?? ''), ' -')
                             : '-');
 
                     if (($item->tipe_hasil ?: 'material') === 'finish_good') {

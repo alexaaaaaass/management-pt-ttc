@@ -122,7 +122,7 @@ class MaterialStockResource extends Resource
 
                             Forms\Components\Textarea::make('reason')
                                 ->label('Alasan Reklasifikasi (Wajib)')
-                                ->placeholder('Contoh: Kebutuhan darurat SPK NPN #SPK-2026-014 — disetujui Finance')
+                                ->placeholder('Contoh: Kebutuhan darurat SPK NPN #SPK-2026-014 (disetujui Finance)')
                                 ->required()
                                 ->minLength(5)
                                 ->rows(3),

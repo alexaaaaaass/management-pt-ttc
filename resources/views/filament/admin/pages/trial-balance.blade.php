@@ -123,24 +123,24 @@
                                     <span class="fr-pill {{ $row['group_pill'] }}">{{ $row['group_label'] }}</span>
                                 </td>
                                 <td style="text-align: right;" class="{{ $openVal > 0 ? '' : 'fr-t-muted' }}">
-                                    {{ $openVal > 0 ? $fmt($openVal, 2) : '—' }}
+                                    {{ $openVal > 0 ? $fmt($openVal, 2) : '-' }}
                                 </td>
                                 <td style="text-align: right;" class="{{ $row['mut_debit'] > 0 ? 'fr-t-blue' : 'fr-t-muted' }}">
-                                    {{ $row['mut_debit'] > 0 ? $fmt($row['mut_debit'], 2) : '—' }}
+                                    {{ $row['mut_debit'] > 0 ? $fmt($row['mut_debit'], 2) : '-' }}
                                 </td>
                                 <td style="text-align: right;" class="{{ $row['mut_kredit'] > 0 ? 'fr-t-violet' : 'fr-t-muted' }}">
-                                    {{ $row['mut_kredit'] > 0 ? $fmt($row['mut_kredit'], 2) : '—' }}
+                                    {{ $row['mut_kredit'] > 0 ? $fmt($row['mut_kredit'], 2) : '-' }}
                                 </td>
                                 <td style="text-align: right;" class="{{ $endVal > 0 ? 'fr-t-emerald' : 'fr-t-muted' }}">
-                                    {{ $endVal > 0 ? $fmt($endVal, 2) : '—' }}
+                                    {{ $endVal > 0 ? $fmt($endVal, 2) : '-' }}
                                 </td>
                                 <td style="text-align: right; white-space: nowrap;" class="fr-hide-print">
                                     @if ($row['tx_count'] > 0)
                                         <a href="{{ url('/admin/coa-ledgers?coa_id=' . $row['id']) }}" class="fr-act-link">
-                                            {{ $row['tx_count'] }}x &rarr;
+                                            {{ $row['tx_count'] }}x
                                         </a>
                                     @else
-                                        <span class="fr-t-muted">—</span>
+                                        <span class="fr-t-muted">-</span>
                                     @endif
                                 </td>
                             </tr>
@@ -153,7 +153,7 @@
                     <tfoot>
                         <tr>
                             <td colspan="3" style="color: var(--fr-text-secondary);">Total Neraca Saldo ({{ $data['shown_count'] }} akun)</td>
-                            <td style="text-align: right;">{{ ($data['grand_open_debit'] ?: $data['grand_open_kredit']) > 0 ? $fmt($data['grand_open_debit'] ?: $data['grand_open_kredit'], 2) : '—' }}</td>
+                            <td style="text-align: right;">{{ ($data['grand_open_debit'] ?: $data['grand_open_kredit']) > 0 ? $fmt($data['grand_open_debit'] ?: $data['grand_open_kredit'], 2) : '-' }}</td>
                             <td style="text-align: right;" class="fr-t-blue">{{ $fmt($data['grand_mut_debit'], 2) }}</td>
                             <td style="text-align: right;" class="fr-t-violet">{{ $fmt($data['grand_mut_kredit'], 2) }}</td>
                             <td style="text-align: right;" class="fr-t-emerald">{{ $fmt($data['grand_end_debit'] ?: $data['grand_end_kredit'], 2) }}</td>

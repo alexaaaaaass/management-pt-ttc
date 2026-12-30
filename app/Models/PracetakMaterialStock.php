@@ -29,11 +29,7 @@ class PracetakMaterialStock extends Model
         'last_movement_at' => 'datetime',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Relations
-    |--------------------------------------------------------------------------
-    */
+    // Relations
 
     protected $attributes = [
         'tax_type' => \App\Support\TaxType::PPN,
@@ -49,11 +45,7 @@ class PracetakMaterialStock extends Model
         return $this->belongsTo(MasterMaterialPlate::class, 'master_material_plate_id');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Accessors & Helpers
-    |--------------------------------------------------------------------------
-    */
+    // Accessors and helpers
 
     /**
      * Estimasi harga per sheet rata-rata berjalan (Weighted Average)

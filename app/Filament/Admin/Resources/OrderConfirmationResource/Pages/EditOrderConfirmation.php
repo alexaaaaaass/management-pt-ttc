@@ -10,9 +10,44 @@ class EditOrderConfirmation extends EditRecord
 {
     protected static string $resource = OrderConfirmationResource::class;
 
+    protected ?float $previousGrandTotal = null;
+
     protected function getHeaderActions(): array
     {
         return [
+            Actions\Action::make('approve_oc')
+                ->label('Approve OC (TTD)')
+                ->icon('heroicon-o-check-badge')
+                ->color('success')
+                ->visible(fn (): bool => ! $this->record->isDigitallyApproved()
+                    && app(\App\Services\Signature\DigitalSignatureService::class)->canApprove(auth()->user(), 'approve_order::confirmation'))
+                ->modalHeading(fn (): string => "Approve Order Confirmation ({$this->record->doc_no})")
+                ->modalDescription('Persetujuan ini otomatis memasang tanda tangan digital Anda pada kotak "Diketahui" di PDF Order Confirmation.')
+                ->modalSubmitActionLabel('Setujui & Pasang TTD')
+                ->modalSubmitAction(fn ($action) => $action->color('primary'))
+                ->form([
+                    \App\Support\Filament\DigitalApprovalUi::signaturePreviewPlaceholder(),
+                    \Filament\Forms\Components\Textarea::make('approval_note')
+                        ->label('Catatan Approval (Opsional)')
+                        ->rows(2)
+                        ->maxLength(500),
+                ])
+                ->action(function (array $data): void {
+                    app(\App\Services\Signature\DigitalSignatureService::class)->approve(
+                        $this->record,
+                        auth()->user(),
+                        'approve_order::confirmation',
+                        $data['approval_note'] ?? null,
+                        'primary'
+                    );
+
+                    \Filament\Notifications\Notification::make()
+                        ->title("Order Confirmation {$this->record->doc_no} disetujui")
+                        ->body('Tanda tangan digital Anda otomatis aktif pada dokumen PDF.')
+                        ->success()
+                        ->send();
+                }),
+
             Actions\Action::make('preview_pdf')
                 ->label('Preview PDF')
                 ->icon('heroicon-o-eye')
@@ -73,9 +108,38 @@ class EditOrderConfirmation extends EditRecord
         return $data;
     }
 
+    protected function beforeSave(): void
+    {
+        $this->previousGrandTotal = (float) ($this->record->grand_total ?? 0);
+    }
+
     protected function afterSave(): void
     {
         $this->record->recalculateTotals();
+        $this->record->refresh();
+
+        $newGrandTotal = (float) ($this->record->grand_total ?? 0);
+        if (
+            $this->previousGrandTotal !== null
+            && abs($this->previousGrandTotal - $newGrandTotal) >= 0.01
+            && $this->record->isDigitallyApproved()
+        ) {
+            app(\App\Services\Signature\DigitalSignatureService::class)->resetOnEdit(
+                $this->record,
+                auth()->user(),
+                sprintf(
+                    'Total Order Confirmation berubah dari Rp %s menjadi Rp %s sehingga approval direset.',
+                    number_format($this->previousGrandTotal, 0, ',', '.'),
+                    number_format($newGrandTotal, 0, ',', '.')
+                )
+            );
+
+            \Filament\Notifications\Notification::make()
+                ->title('Approval OC Direset Otomatis')
+                ->body('Karena nilai penawaran berubah, TTD digital dilepas dan OC perlu di-approve ulang.')
+                ->warning()
+                ->send();
+        }
     }
 
     protected function getRedirectUrl(): string

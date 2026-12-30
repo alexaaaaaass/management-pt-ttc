@@ -32,6 +32,7 @@ class LoadBomAction
                     $spk = MasterSpk::with([
 
                         'salesOrder.itemable.materials.material.satuan',
+                        'salesOrder.itemable.materials.satuan',
 
                         'salesOrder.itemable.materials.departemen',
 
@@ -46,48 +47,23 @@ class LoadBomAction
                     }
 
                     $items = [];
+                    $targetQty = (float) ($spk->order_qty > 0 ? $spk->order_qty : ($spk->salesOrder->qty ?? 0));
 
-                    foreach (
-                        $spk
-                            ->salesOrder
-                            ->itemable
-                            ->materials as $bom
-                    ) {
+                    foreach ($spk->salesOrder->itemable->materials as $bom) {
+                        if (! $bom->material) {
+                            continue;
+                        }
 
                         $items[] = [
-
                             'item_id' => $bom->master_item_id,
-
-                            'nama_item' =>
-                                $bom->material->nama_master_item,
-
-                            'department' =>
-                                optional(
-                                    $bom->departemen
-                                )->nama_departemen,
-
-                            'satuan' =>
-                                optional(
-                                    $bom
-                                        ->material
-                                        ->satuan
-                                )->nama_satuan,
-
-                            'total_pesanan' =>
-                                (float) $bom->qty
-                                *
-                                (float) $spk
-                                    ->salesOrder
-                                    ->qty,
-
+                            'nama_item' => $bom->material->nama_master_item,
+                            'department' => optional($bom->departemen)->nama_departemen,
+                            'satuan' => $bom->resolved_satuan_name,
+                            'total_pesanan' => round($bom->calculateGrossRequirement($targetQty), 4),
                             'qty_request' => 0,
-
                             'qty_approved' => 0,
-
                             'qty_input' => 0,
-
                             'catatan' => null,
-
                         ];
                     }
 

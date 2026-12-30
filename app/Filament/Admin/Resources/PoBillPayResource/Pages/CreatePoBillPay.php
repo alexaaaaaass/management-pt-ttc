@@ -49,7 +49,7 @@ class CreatePoBillPay extends CreateRecord
                 'nama_bank'          => $supplier?->nama_bank ?: null,
                 'no_rekening'        => $supplier?->no_rekening ?: null,
                 'atas_nama'          => $supplier?->atas_nama_rekening ?: null,
-                'memo'               => 'Pelunasan sisa tagihan ' . $bill->kode_tagihan . ($supplier ? ' — ' . $supplier->nama_supplier : ''),
+                'memo'               => 'Pelunasan sisa tagihan ' . $bill->kode_tagihan . ($supplier ? ' - ' . $supplier->nama_supplier : ''),
             ],
         ];
 

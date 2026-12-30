@@ -579,7 +579,7 @@ class ProductionService
             'suratJalans',
         ]);
 
-        $orderQty = (int) ($spk->salesOrder?->qty ?? 0);
+        $orderQty = (int) $spk->order_qty;
         $totalGoodPacked = (int) $spk->packagings
             ->where('jenis_transfer', '!=', 'blokir')
             ->sum('grand_total');
@@ -591,17 +591,14 @@ class ProductionService
         $totalShipped = (int) $spk->suratJalans->sum('qty_pengiriman');
         $onHandStock = max(0, $totalGoodPacked - $totalShipped);
 
-        // Agregasi Printing
-        $totalPrintingGood = (int) $spk->printings->sum('hasil_baik');
-        $totalPrintingWaste = (int) $spk->printings->sum('hasil_rusak') + (int) $spk->printings->sum('semi_waste');
-
-        // Agregasi Die Making
-        $totalDiemakingGood = (int) $spk->diemakings->sum('hasil_baik');
-        $totalDiemakingWaste = (int) $spk->diemakings->sum('hasil_rusak') + (int) $spk->diemakings->sum('semi_waste');
-
-        // Agregasi Finishing
-        $totalFinishingGood = (int) $spk->finishings->sum('hasil_baik');
-        $totalFinishingWaste = (int) $spk->finishings->sum('hasil_rusak') + (int) $spk->finishings->sum('semi_waste');
+        // Agregasi Printing, Die Making & Finishing (termasuk status parsial/selesai)
+        $stationSummary = app(DailyProductionReportService::class)->getSpkStationSummary($spk);
+        $totalPrintingGood = (int) $stationSummary[DailyProductionReportService::STATION_PRINTING]['good'];
+        $totalPrintingWaste = (int) $stationSummary[DailyProductionReportService::STATION_PRINTING]['waste'];
+        $totalDiemakingGood = (int) $stationSummary[DailyProductionReportService::STATION_DIEMAKING]['good'];
+        $totalDiemakingWaste = (int) $stationSummary[DailyProductionReportService::STATION_DIEMAKING]['waste'];
+        $totalFinishingGood = (int) $stationSummary[DailyProductionReportService::STATION_FINISHING]['good'];
+        $totalFinishingWaste = (int) $stationSummary[DailyProductionReportService::STATION_FINISHING]['waste'];
 
         // Status Pra-Cetak
         $pracetakCount = $spk->pracetaks->count();
@@ -625,10 +622,16 @@ class ProductionService
             'pracetak_count'       => $pracetakCount,
             'printing_good'        => $totalPrintingGood,
             'printing_waste'       => $totalPrintingWaste,
+            'printing_status'      => $stationSummary[DailyProductionReportService::STATION_PRINTING]['status'],
+            'printing_entries'     => $stationSummary[DailyProductionReportService::STATION_PRINTING]['count'],
             'diemaking_good'       => $totalDiemakingGood,
             'diemaking_waste'      => $totalDiemakingWaste,
+            'diemaking_status'     => $stationSummary[DailyProductionReportService::STATION_DIEMAKING]['status'],
+            'diemaking_entries'    => $stationSummary[DailyProductionReportService::STATION_DIEMAKING]['count'],
             'finishing_good'       => $totalFinishingGood,
             'finishing_waste'      => $totalFinishingWaste,
+            'finishing_status'     => $stationSummary[DailyProductionReportService::STATION_FINISHING]['status'],
+            'finishing_entries'    => $stationSummary[DailyProductionReportService::STATION_FINISHING]['count'],
             'packed_good'          => $totalGoodPacked,
             'packed_blocked'       => $totalBlockedPacked,
             'total_shipped'        => $totalShipped,

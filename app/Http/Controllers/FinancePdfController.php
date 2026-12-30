@@ -86,11 +86,7 @@ class FinancePdfController extends Controller
         return preg_replace('/\s+/', ' ', $hasil);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | 1. VOUCHER KAS (KAS MASUK / KAS KELUAR)
-    |--------------------------------------------------------------------------
-    */
+    // Voucher kas (kas masuk / kas keluar)
 
     protected function buildKasPdf(TransKas $transKas)
     {
@@ -168,11 +164,7 @@ class FinancePdfController extends Controller
         return $this->buildKasPdf($transKas)->download('Voucher_Kas_' . $transKas->kode_transaksi . '.pdf');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | 1B. VOUCHER PEMBAYARAN TAGIHAN SUPPLIER (PO BILL PAY)
-    |--------------------------------------------------------------------------
-    */
+    // Voucher pembayaran tagihan supplier (PoBillPay)
 
     protected function buildPoBillPayPdf(PoBillPay $poBillPay)
     {
@@ -259,11 +251,7 @@ class FinancePdfController extends Controller
         return $this->buildPoBillPayPdf($poBillPay)->download("Bukti_Pembayaran_{$code}.pdf");
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | 2. VOUCHER BANK (BANK MASUK / BANK KELUAR)
-    |--------------------------------------------------------------------------
-    */
+    // Voucher bank (bank masuk / bank keluar)
 
     protected function buildBankPdf(TransKasBank $transKasBank)
     {
@@ -348,11 +336,7 @@ class FinancePdfController extends Controller
         return $this->buildBankPdf($transKasBank)->download('Voucher_Bank_' . $transKasBank->kode_transaksi . '.pdf');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | 3. VOUCHER PENGELUARAN OPERASIONAL & COMMISSION REQUEST (DOC_Comm)
-    |--------------------------------------------------------------------------
-    */
+    // Voucher operasional & commission request (DOC_Comm)
 
     protected function getMacroCommissionCatalog(): array
     {
@@ -594,11 +578,7 @@ class FinancePdfController extends Controller
         return $this->buildOperasionalPdf($operasionalPay)->download('Voucher_Operasional_' . $operasionalPay->kode_transaksi . '.pdf');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | 4. BUKTI JURNAL MEMORIAL / PENYESUAIAN
-    |--------------------------------------------------------------------------
-    */
+    // Bukti jurnal memorial / penyesuaian
 
     protected function buildMemorialPdf(JournalEntry $journalEntry)
     {
@@ -640,11 +620,7 @@ class FinancePdfController extends Controller
         return $this->buildMemorialPdf($journalEntry)->download('Bukti_Memorial_' . $journalEntry->kode_jurnal . '.pdf');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | 5. LAPORAN LABA RUGI, LABA RUGI MESIN & NERACA (PDF)
-    |--------------------------------------------------------------------------
-    */
+    // Laporan laba rugi, laba rugi mesin & neraca (PDF)
 
     public function previewLabaRugi(Request $request, FinancialReportService $service)
     {
@@ -766,11 +742,7 @@ class FinancePdfController extends Controller
         return $pdf->download('Laporan_Neraca_' . $data['as_of_date'] . '.pdf');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | HUTANG, PIUTANG & PINJAMAN (AR / AP / PINJAMAN INDIGAMA)
-    |--------------------------------------------------------------------------
-    */
+    // Hutang, piutang & pinjaman (AR / AP / Pinjaman Indigama)
 
     public function previewHutangPiutang(Request $request, FinancialReportService $service)
     {
@@ -800,11 +772,7 @@ class FinancePdfController extends Controller
         return $pdf->download('Laporan_Hutang_Piutang_' . $data['as_of_date'] . '.pdf');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | NOTA PENGAJUAN BIAYA (NPB) & PENYELESAIAN NPB (LPJ)
-    |--------------------------------------------------------------------------
-    */
+    // Nota Pengajuan Biaya (NPB) & Penyelesaian NPB (LPJ)
 
     public function previewNpb(NpbRequest $npbRequest)
     {
@@ -862,11 +830,7 @@ class FinancePdfController extends Controller
         return $pdf->download("LPJ_NPB_{$safeName}.pdf");
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | GENERAL LEDGER (BUKU BESAR & JURNAL UMUM)
-    |--------------------------------------------------------------------------
-    */
+    // General Ledger (Buku Besar & Jurnal Umum)
 
     public function previewGeneralLedger(Request $request, FinancialReportService $service)
     {
@@ -908,11 +872,7 @@ class FinancePdfController extends Controller
         return $pdf->download('General_Ledger_' . $data['start_date'] . '_' . $data['end_date'] . '.pdf');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | TRIAL BALANCE (NERACA SALDO)
-    |--------------------------------------------------------------------------
-    */
+    // Trial Balance (Neraca Saldo)
 
     public function previewTrialBalance(Request $request, FinancialReportService $service)
     {

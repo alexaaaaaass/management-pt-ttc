@@ -68,11 +68,7 @@ class SuratJalan extends Model
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | BOOTED & MODEL HOOKS
-    |--------------------------------------------------------------------------
-    */
+    // Model hooks
     public function getResolvedTaxTypeAttribute(): string
     {
         if (! empty($this->attributes['tax_type'])) {

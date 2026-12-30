@@ -48,7 +48,7 @@ class PenerimaanBarangResource extends Resource
         $supplier = $record->supplier?->nama_supplier ?? 'Tanpa Supplier';
         $prNo = $record->purchaseRequest?->nomor_pr;
 
-        return $record->no_po . ' — ' . $supplier . ($prNo ? " ({$prNo})" : '');
+        return $record->no_po . ' - ' . $supplier . ($prNo ? " ({$prNo})" : '');
     })
     ->searchable()
     ->preload()
@@ -136,13 +136,6 @@ class PenerimaanBarangResource extends Resource
                     ])->columns(3),
 
             Forms\Components\Section::make('Data Item Purchase Order')
-             ->extraAttributes([
-        'style' => '
-            border-left: 5px solid #3b82f6;
-            border-radius: 10px;
-            padding: 12px;
-        ',
-    ])
     ->schema([
 
       Forms\Components\Repeater::make('items')

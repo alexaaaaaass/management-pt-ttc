@@ -162,12 +162,12 @@ body {
 }
 
 .sig-box {
-    width: 200px;
-    height: 72px;
+    width: 210px;
+    min-height: 82px;
     border: 2px solid #000;
     text-align: center;
     position: relative;
-    padding: 3px;
+    padding: 4px 6px;
 }
 
 .sig-title {
@@ -368,12 +368,16 @@ body {
 </table>
 
 <!-- SIGNATURES -->
+@php
+    $ocSig = $orderConfirmation->getDigitalSignatureRenderData('primary');
+@endphp
 <table class="signature-table">
 <tr>
     <td width="50%" align="center">
         <div class="sig-box" style="margin: 0 auto;">
             <div class="sig-title">Disetujui</div>
-            <div style="position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; font-size: 10px;">
+            <div style="height: 44px;">&nbsp;</div>
+            <div style="text-align: center; font-size: 9.5px;">
                 ( {{ $orderConfirmation->disetujui_customer ?: '                           ' }} )
             </div>
         </div>
@@ -382,9 +386,12 @@ body {
         <div class="sig-box" style="margin: 0 auto;">
             <div class="sig-title">Diketahui</div>
             <div class="sig-company">{{ $orderConfirmation->diketahui_ttc ?: 'PT. Teknografi Tri Cawanaska' }}</div>
-            <div style="position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; font-size: 10px;">
-                (                                 )
-            </div>
+            @include('pdf.partials.digital-signature-inline', [
+                'sig'       => $ocSig,
+                'mode'      => 'box',
+                'maxHeight' => 36,
+                'maxWidth'  => 145,
+            ])
         </div>
     </td>
 </tr>

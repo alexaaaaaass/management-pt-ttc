@@ -35,9 +35,9 @@ class ListMaterialStocks extends ListRecords
     {
         return [
             Actions\CreateAction::make()
-                ->label('Update IMR') // Ubah tulisan di sini
-                ->icon('heroicon-o-plus-circle') // Bisa juga ganti icon
-                ->color('success'), // Bisa ganti warna (primary, danger, success, dsb)
+                ->label('Update IMR')
+                ->icon('heroicon-o-plus-circle')
+                ->color('success'),
         ];
     }
 

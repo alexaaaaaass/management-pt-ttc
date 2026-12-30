@@ -19,7 +19,6 @@ class MasterSpk extends Model
     'tanggal_estimasi_selesai',
     'tanggal_po',
 
-    // 🔥 tambahan
     'up_satu',
     'up_dua',
     'up_tiga',
@@ -28,7 +27,6 @@ class MasterSpk extends Model
     'spesifikasi_kertas',
 ];
 
-    // 🔥 RELASI LENGKAP STASIUN PRODUKSI
     public function salesOrder()
     {
         return $this->belongsTo(SalesOrder::class);
@@ -115,11 +113,7 @@ class MasterSpk extends Model
         return 'PRODUKSI INTERNAL';
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | ACCESSORS & HITUNGAN STOK
-    |--------------------------------------------------------------------------
-    */
+    // Stock and progress accessors
 
     public function getOrderQtyAttribute(): int
     {
@@ -198,7 +192,6 @@ class MasterSpk extends Model
         return app(\App\Services\Production\ProductionService::class)->getProductionProgress($this);
     }
 
-    // 🔥 MODEL HOOKS & VALIDASI PROTEKSI
     protected static function booted()
     {
         static::creating(function ($model) {

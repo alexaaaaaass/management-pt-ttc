@@ -30,9 +30,6 @@ public static function form(Form $form): Form
         ->schema([
             Wizard::make([
 
-                // ==========================================
-                // 🔥 TAHAP 1: REFERENSI SALES ORDER
-                // ==========================================
                 Wizard\Step::make('Referensi Sales Order')
                     ->icon('heroicon-o-document-magnifying-glass')
                     ->description('Pilih Sales Order acuan dan tinjau ringkasan pesanan')
@@ -68,7 +65,7 @@ public static function form(Form $form): Form
                                 $qty = number_format((float) ($so->qty ?? 0), 0, ',', '.');
                                 $taxLabel = TaxType::label($so->resolved_tax_type);
 
-                                return "{$so->no_sales_order} [{$taxLabel}] — {$cust} · {$prod} ({$qty} pcs)";
+                                return "{$so->no_sales_order} [{$taxLabel}] - {$cust} · {$prod} ({$qty} pcs)";
                             })
                             ->searchable(['no_sales_order', 'no_po_customer', 'product_name'])
                             ->preload()
@@ -85,7 +82,6 @@ public static function form(Form $form): Form
                                     ? (float) $so->qty_to_produce
                                     : (float) $so->qty;
 
-                                // 🔹 data SO
                                 $set('tanggal_po', $so->tanggal_po);
                                 $set('qty', $qtyToProduce);
                                 $set('customer_name', $so->customer->nama_customer ?? '-');
@@ -93,7 +89,7 @@ public static function form(Form $form): Form
                                 $set('tipe_pesanan', $so->tipe_pesanan);
                                 $set('tax_type', $so->resolved_tax_type);
 
-                                // 🔥 Spesifikasi Teknis Cetak: Prioritas 1 dari Kalkulasi HPP Order Confirmation, Fallback ke FinishGoodItem
+                                // Technical print specs: prefer Order Confirmation HPP calculation, fallback to FinishGoodItem.
                                 $specs = app(\App\Services\Production\ProductionService::class)
                                     ->resolveTechnicalSpecsFromSalesOrder($so);
 
@@ -114,13 +110,9 @@ public static function form(Form $form): Form
 
                         // Detail Sales Order Card
                         Forms\Components\Section::make('Ringkasan Detail Sales Order')
-                            ->extraAttributes([
-                                'style' => 'border-left: 5px solid #3b82f6; border-radius: 10px; padding: 12px;',
-                            ])
                             ->visible(fn (Get $get) => filled($get('sales_order_id')))
                             ->schema([
                                 Forms\Components\Grid::make(2)->schema([
-                                    // 🔹 KIRI
                                     Forms\Components\Grid::make(1)->schema([
                                         Forms\Components\Placeholder::make('so_number')
                                             ->label('No Sales Order')
@@ -159,7 +151,6 @@ public static function form(Form $form): Form
                                             }),
                                     ]),
 
-                                    // 🔹 KANAN
                                     Forms\Components\Grid::make(1)->schema([
                                         Forms\Components\Placeholder::make('qty_display')
                                             ->label('Jumlah Wajib Produksi SPK')
@@ -204,7 +195,7 @@ public static function form(Form $form): Form
                                                     ? 'Hanya boleh menggunakan material stok NPN'
                                                     : 'Hanya boleh menggunakan material stok PPN';
 
-                                                return "{$label} — {$note}";
+                                                return "{$label}: {$note}";
                                             }),
 
                                         Forms\Components\Placeholder::make('tanggal')
@@ -217,9 +208,6 @@ public static function form(Form $form): Form
                             ]),
                     ]),
 
-                // ==========================================
-                // 🔥 TAHAP 2: RENCANA & PARAMETER SPK
-                // ==========================================
                 Wizard\Step::make('Rencana & Parameter SPK')
                     ->icon('heroicon-o-clipboard-document-check')
                     ->description('Nomor SPK, instruksi kerja, target tanggal, dan status')
@@ -260,9 +248,6 @@ public static function form(Form $form): Form
                         ]),
                     ]),
 
-                // ==========================================
-                // 🔥 TAHAP 3: SPESIFIKASI TEKNIS CETAK
-                // ==========================================
                 Wizard\Step::make('Spesifikasi Teknis Cetak')
                     ->icon('heroicon-o-wrench-screwdriver')
                     ->description('Susunan UP (Repeat × Lane), ukuran potong die-cut, area cetak, dan spesifikasi kertas')
@@ -282,7 +267,7 @@ public static function form(Form $form): Form
                                     $docNo = e($specs['oc_doc_no'] ?: '-');
 
                                     return new \Illuminate\Support\HtmlString(
-                                        '<div style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); border-left: 4px solid #10b981; border-radius: 8px; padding: 10px 14px; font-size: 12px;">'
+                                        '<div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; padding: 10px 14px; font-size: 12px;">'
                                         . '<strong style="color: #10b981;">Terisi Otomatis dari Kalkulasi HPP Order Confirmation (' . $docNo . ')</strong><br>'
                                         . '<span style="opacity: 0.85;">Nilai UP, Ukuran Potong (Die-Cut), Ukuran Cetak (Web × Repeat), dan Spesifikasi Kertas ditarik dari hasil kalkulasi Flexo OC. Anda tetap dapat menyesuaikan secara manual bila diperlukan.</span>'
                                         . '</div>'
@@ -290,7 +275,7 @@ public static function form(Form $form): Form
                                 }
 
                                 return new \Illuminate\Support\HtmlString(
-                                    '<div style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); border-left: 4px solid #f59e0b; border-radius: 8px; padding: 10px 14px; font-size: 12px;">'
+                                    '<div style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 8px; padding: 10px 14px; font-size: 12px;">'
                                     . '<strong style="color: #f59e0b;">Sales Order belum terhubung dengan Kalkulasi HPP Order Confirmation</strong><br>'
                                     . '<span style="opacity: 0.85;">Data menggunakan fallback dari Master Finish Good (jika ada). Silakan isi atau sesuaikan spesifikasi teknis cetak di bawah ini secara manual.</span>'
                                     . '</div>'
@@ -300,19 +285,19 @@ public static function form(Form $form): Form
 
                         Forms\Components\Grid::make(3)->schema([
                             Forms\Components\TextInput::make('up_satu')
-                                ->label('UP 1 — Total UP / Repeat')
+                                ->label('UP 1 (Total UP / Repeat)')
                                 ->numeric()
                                 ->placeholder('Contoh: 4')
                                 ->helperText('Total etiket per 1 putaran cylinder (UP Repeat × UP Lebar).'),
 
                             Forms\Components\TextInput::make('up_dua')
-                                ->label('UP 2 — Arah Repeat (Keliling)')
+                                ->label('UP 2 (Arah Repeat / Keliling)')
                                 ->numeric()
                                 ->placeholder('Contoh: 2')
                                 ->helperText('Jumlah susunan etiket sepanjang keliling repeat cylinder.'),
 
                             Forms\Components\TextInput::make('up_tiga')
-                                ->label('UP 3 — Arah Lebar (Jalur / Lane)')
+                                ->label('UP 3 (Arah Lebar / Lane)')
                                 ->numeric()
                                 ->placeholder('Contoh: 2')
                                 ->helperText('Jumlah jalur / baris etiket melintang lebar web kertas.'),

@@ -47,7 +47,7 @@ class PaymentsRelationManager extends RelationManager
                 TextColumn::make('bukti_pembayaran')
                     ->label('Bukti Transfer')
                     ->alignCenter()
-                    ->placeholder('—')
+                    ->placeholder('-')
                     ->formatStateUsing(fn (?string $state, PoBillPay $record): ?string => $record->hasProof()
                         ? ($record->isProofPdf() ? 'PDF' : 'Foto')
                         : null)

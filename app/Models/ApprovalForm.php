@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasDigitalApprovals;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ApprovalForm extends Model
 {
-    use HasFactory;
+    use HasDigitalApprovals, HasFactory;
 
     protected $fillable = [
         'order_id',
@@ -92,7 +93,11 @@ class ApprovalForm extends Model
         $total = $items->count();
 
         foreach ($items as $item) {
-            if ($item->finish_good_item_id && $item->finishGoodItem && $item->finishGoodItem->materials()->exists()) {
+            if (
+                $item->finish_good_item_id
+                && $item->finishGoodItem
+                && $item->finishGoodItem->hasCompleteBom()
+            ) {
                 $withBom++;
             }
         }

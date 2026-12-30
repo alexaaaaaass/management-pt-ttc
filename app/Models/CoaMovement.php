@@ -36,11 +36,7 @@ class CoaMovement extends Model
         'balance_after'  => 'float',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Relations
-    |--------------------------------------------------------------------------
-    */
+    // Relations
 
     public function coa()
     {
@@ -52,11 +48,7 @@ class CoaMovement extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Helpers
-    |--------------------------------------------------------------------------
-    */
+    // Helpers
 
     public function getReferenceAttribute(): string
     {

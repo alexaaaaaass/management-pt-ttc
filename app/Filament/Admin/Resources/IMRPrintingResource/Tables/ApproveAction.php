@@ -53,11 +53,7 @@ class ApproveAction
 });
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Modal Form
-    |--------------------------------------------------------------------------
-    */
+    // Modal form
 
     protected static function approvalForm(
         ImrPrinting $record
@@ -113,11 +109,7 @@ class ApproveAction
         return $schema;
     }
 
-        /*
-    |--------------------------------------------------------------------------
-    | Item Grid
-    |--------------------------------------------------------------------------
-    */
+        // Item grid
 
     protected static function itemGrid($item, int $index, ?MaterialStock $stock = null, string $taxLabel = 'PPN'): Forms\Components\Grid
     {
@@ -165,11 +157,7 @@ class ApproveAction
             ]);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Approve
-    |--------------------------------------------------------------------------
-    */
+    // Approve
 
     protected static function approve(
         ImrPrinting $record,

@@ -43,11 +43,7 @@ class InvPaymentResource extends Resource
             Grid::make(['default' => 1, 'lg' => 3])
                 ->schema([
 
-                    /*
-                    |--------------------------------------------------------------------------
-                    | FORM PAYMENT
-                    |--------------------------------------------------------------------------
-                    */
+                    // Payment form
 
                     Section::make('Input Pembayaran')
                         ->description('Catat penerimaan pembayaran atau cicilan invoice customer.')
@@ -279,11 +275,7 @@ class InvPaymentResource extends Resource
 
                         ]),
 
-                    /*
-                    |--------------------------------------------------------------------------
-                    | SIDEBAR INFO
-                    |--------------------------------------------------------------------------
-                    */
+                    // Sidebar info
 
                     Section::make('Ringkasan Invoice')
                         ->description('Detail tagihan dan sisa pembayaran aktif.')
@@ -429,7 +421,7 @@ class InvPaymentResource extends Resource
                 Tables\Columns\TextColumn::make('bukti_pembayaran')
                     ->label('Bukti')
                     ->alignCenter()
-                    ->placeholder('—')
+                    ->placeholder('-')
                     ->formatStateUsing(fn (?string $state, InvPayment $record): ?string => $record->hasProof()
                         ? ($record->isProofPdf() ? 'PDF' : 'Foto')
                         : null)

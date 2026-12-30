@@ -62,9 +62,7 @@ class SalesOrderResource extends Resource
         return $form->schema([
             Wizard::make([
 
-                // ==========================================
-                // 🔥 TAHAP 1: INFORMASI ORDER & CUSTOMER
-                // ==========================================
+                // Tahap 1: Informasi Order & Customer
                 Wizard\Step::make('Informasi Order & Customer')
                     ->icon('heroicon-o-document-text')
                     ->description('Tipe pesanan, pilihan produk, data customer, dan referensi PO')
@@ -173,7 +171,7 @@ class SalesOrderResource extends Resource
                                             $qty = number_format((float) $item->qty, 0, ',', '.');
                                             $harga = number_format((float) $item->harga, 0, ',', '.');
                                             $isCreated = $item->finish_good_item_id && in_array($item->finish_good_item_id, $existingSoFgIds);
-                                            $badge = $isCreated ? ' ✅ (Sudah Terbit SO)' : ' ⚠️ (Belum Terbit SO)';
+                                            $badge = $isCreated ? ' (Sudah Terbit SO)' : ' (Belum Terbit SO)';
                                             return [$item->id => "{$name} (Qty: {$qty} pcs @ Rp {$harga}){$badge}"];
                                         });
                                 })
@@ -211,7 +209,12 @@ class SalesOrderResource extends Resource
                                 })
                                 ->options(function (callable $get) {
                                     if ($get('order_type') === 'SPK') {
-                                        return \App\Models\FinishGoodItem::latest('id')->pluck('nama_barang', 'id');
+                                        return \App\Models\FinishGoodItem::latest('id')
+                                            ->get(['id', 'nama_barang', 'tax_type'])
+                                            ->mapWithKeys(fn (\App\Models\FinishGoodItem $fg): array => [
+                                                $fg->id => $fg->nama_barang . ' [' . TaxType::label($fg->resolved_tax_type) . ']',
+                                            ])
+                                            ->all();
                                     }
                                     return \App\Models\MasterItem::latest('id')->pluck('nama_master_item', 'id');
                                 })
@@ -231,6 +234,9 @@ class SalesOrderResource extends Resource
                                         $set('itemable_id', $item?->id);
                                         $set('customer_id', $item?->customer_id);
                                         $set('kode_material', $item?->kode_material_produk);
+                                        if ($item && empty($get('order_confirmation_id'))) {
+                                            $set('tax_type', $item->resolved_tax_type);
+                                        }
                                         $currentProductName = trim((string) ($get('product_name') ?? ''));
                                         if ($currentProductName === '' && $item && strtoupper(trim((string) $item->nama_barang)) !== 'KERTAS IVORY') {
                                             $set('product_name', $item->nama_barang);
@@ -332,9 +338,7 @@ class SalesOrderResource extends Resource
                         ]),
                     ]),
 
-                // ==========================================
-                // 🔥 TAHAP 2: KUANTITAS & KETENTUAN KOMERSIAL
-                // ==========================================
+                // Tahap 2: Kuantitas & Ketentuan Komersial
                 Wizard\Step::make('Kuantitas & Komersial')
                     ->icon('heroicon-o-currency-dollar')
                     ->description('Jumlah pesanan, harga satuan, diskon, dan toleransi pengiriman')
@@ -425,7 +429,7 @@ class SalesOrderResource extends Resource
 
                                     $statusText = $free > 0
                                         ? "Tersedia Buffer Stock bebas [{$taxLabel}] siap pakai untuk langsung dipotong tanpa/kurangi SPK."
-                                        : "Belum ada Buffer Stock bebas [{$taxLabel}] di gudang — pesanan perlu diproduksi via SPK.";
+                                        : "Belum ada Buffer Stock bebas [{$taxLabel}] di gudang; pesanan perlu diproduksi via SPK.";
 
                                     return new \Illuminate\Support\HtmlString(
                                         '<div class="rounded-lg border p-3 text-sm ' . $badgeColor . '">'
@@ -585,9 +589,7 @@ class SalesOrderResource extends Resource
                         ]),
                     ]),
 
-                // ==========================================
-                // 🔥 TAHAP 3: SPESIFIKASI & MATERIAL (BOM)
-                // ==========================================
+                // Tahap 3: Spesifikasi & Material (BOM)
                 Wizard\Step::make('Spesifikasi & Material (BOM)')
                     ->icon('heroicon-o-queue-list')
                     ->description('Spesifikasi cetak, preview BOM pesanan, atau daftar material jual')
@@ -647,19 +649,33 @@ class SalesOrderResource extends Resource
                         ->columnSpanFull(),
 
                         Forms\Components\Section::make('Bill of Material')
-                            ->extraAttributes([
-                                'class' => 'border-l-4 border-green-500 bg-green-50 dark:bg-gray-900 rounded-xl p-4'
-                            ])
+                            ->description('Kebutuhan material bruto sudah memperhitungkan persentase waste dari Master Finish Good.')
                             ->visible(fn ($get) => $get('order_type') === 'SPK')
                             ->schema([
                                 Forms\Components\Placeholder::make('bom_empty_notice')
                                     ->hiddenLabel()
                                     ->content(new \Illuminate\Support\HtmlString('
                                         <div class="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg text-amber-800 dark:text-amber-200 text-xs">
-                                            ⚠️ <strong>Perhatian:</strong> Item Finish Good ini belum memiliki komponen Bill of Material (BOM). Silakan lengkapi data BOM pada master Finish Good jika diperlukan.
+                                            <strong>Perhatian:</strong> Item Finish Good ini belum memiliki komponen Bill of Material (BOM). Lengkapi resep BOM pada Master Finish Good agar kebutuhan material dan HPP akurat.
                                         </div>
                                     '))
                                     ->visible(fn (Get $get) => empty($get('bom_items')) && (!empty($get('item_source')) || !empty($get('itemable_id')))),
+
+                                Forms\Components\Placeholder::make('bom_zero_qty_notice')
+                                    ->hiddenLabel()
+                                    ->content(new \Illuminate\Support\HtmlString('
+                                        <div class="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg text-amber-800 dark:text-amber-200 text-xs">
+                                            <strong>Qty BOM Belum Lengkap:</strong> Terdapat material lama dengan Qty per 1 etiket = 0. Segera perbarui Qty riil pada Master Finish Good agar kebutuhan gudang dan HPP tidak meleset.
+                                        </div>
+                                    '))
+                                    ->visible(function (Get $get): bool {
+                                        $items = $get('bom_items');
+                                        if (! is_array($items) || empty($items)) {
+                                            return false;
+                                        }
+
+                                        return collect($items)->contains(fn ($row) => (float) ($row['qty_master'] ?? 0) <= 0);
+                                    }),
 
                                 Forms\Components\Repeater::make('bom_items')
                                     ->live()
@@ -673,11 +689,13 @@ class SalesOrderResource extends Resource
                                     ->itemLabel(function ($state) {
                                         $nama = $state['nama_material'] ?? 'Material';
                                         $qtyMaster = (float) ($state['qty_master'] ?? 0);
+                                        $qtyBruto = (float) ($state['qty_produksi'] ?? 0);
                                         $satuan = $state['satuan'] ?? '';
                                         if ($qtyMaster > 0) {
-                                            return "{$nama} ({$qtyMaster} {$satuan})";
+                                            $fmt = \App\Models\FinishGoodItemMaterial::formatPrecisionQty($qtyBruto);
+                                            return "{$nama} (Butuh Bruto: {$fmt} {$satuan})";
                                         }
-                                        return "{$nama} [Bahan Penolong / Request di IMR]";
+                                        return "{$nama} [Qty BOM Belum Diisi]";
                                     })
                                     ->schema([
                                         Forms\Components\TextInput::make('nama_material')
@@ -690,28 +708,32 @@ class SalesOrderResource extends Resource
                                             ->disabled(),
 
                                         Forms\Components\TextInput::make('qty_master')
-                                            ->label('Qty BOM (Per Pcs)')
+                                            ->label('Qty / Etiket')
                                             ->formatStateUsing(function ($state) {
                                                 $val = (float) ($state ?? 0);
-                                                return $val > 0 ? (string) $val : 'Bahan Penolong (0)';
+                                                return $val > 0
+                                                    ? \App\Models\FinishGoodItemMaterial::formatPrecisionQty($val)
+                                                    : 'Belum diisi (0)';
                                             })
                                             ->disabled(),
 
+                                        Forms\Components\TextInput::make('waste')
+                                            ->label('Waste (%)')
+                                            ->suffix('%')
+                                            ->disabled(),
+
                                         Forms\Components\TextInput::make('qty_produksi')
-                                            ->label('Total Qty Produksi')
+                                            ->label('Kebutuhan Bruto')
                                             ->formatStateUsing(function ($state) {
                                                 $val = (float) ($state ?? 0);
-                                                return $val > 0 ? (string) $val : 'Request saat IMR';
+                                                return $val > 0
+                                                    ? \App\Models\FinishGoodItemMaterial::formatPrecisionQty($val)
+                                                    : 'Perlu diisi di BOM';
                                             })
                                             ->disabled(),
 
                                         Forms\Components\TextInput::make('satuan')
                                             ->label('Satuan')
-                                            ->disabled(),
-
-                                        Forms\Components\TextInput::make('waste')
-                                            ->label('Waste (%)')
-                                            ->numeric()
                                             ->disabled(),
                                     ])
                                     ->columns(7)

@@ -56,7 +56,7 @@ class CreatePurchaseOrder extends CreateRecord
             return Notification::make()
                 ->success()
                 ->title('Purchase Order Berhasil Dibuat')
-                ->body("{$po->no_po} — {$supplierName}");
+                ->body("{$po->no_po} - {$supplierName}");
         }
 
         $summary = $pos

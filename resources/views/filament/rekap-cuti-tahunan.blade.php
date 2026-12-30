@@ -7,7 +7,7 @@
     <div class="mb-4 flex flex-wrap justify-between items-center gap-3 bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700">
         <div>
             <h3 class="font-bold text-gray-800 dark:text-gray-100">Rekap Hak & Penggunaan Cuti Tahunan</h3>
-            <p class="text-xs text-gray-500">Kuota Cuti Tahunan: {{ $recap['kuota'] }} Hari / Tahun (Tahun {{ $recap['tahun'] }}) — tidak menghitung cuti berstatus Rejected.</p>
+            <p class="text-xs text-gray-500">Kuota Cuti Tahunan: {{ $recap['kuota'] }} Hari / Tahun (Tahun {{ $recap['tahun'] }}), tidak menghitung cuti berstatus Rejected.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <a href="{{ \App\Filament\Admin\Resources\CutiResource::getUrl() }}"

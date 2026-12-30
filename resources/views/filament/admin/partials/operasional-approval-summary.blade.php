@@ -139,7 +139,7 @@
     @if($lampiranUrl)
         <div>
             <a href="{{ $lampiranUrl }}" target="_blank" rel="noopener" class="op-acc-link">
-                Lihat lampiran / nota pemohon &rarr;
+                Lihat lampiran / nota pemohon
             </a>
         </div>
     @endif

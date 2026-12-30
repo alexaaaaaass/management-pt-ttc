@@ -136,7 +136,7 @@
                         </p>
                     @else
                         <p class="font-medium text-gray-600 dark:text-gray-300">Menunggu Approval Direktur / Super Admin</p>
-                        <p class="text-xs text-gray-400 dark:text-gray-500 mt-0.5">Soft approval — cetak PDF & pembayaran tetap dapat berjalan</p>
+                        <p class="text-xs text-gray-400 dark:text-gray-500 mt-0.5">Soft approval: cetak PDF & pembayaran tetap dapat berjalan</p>
                     @endif
                 </div>
             </div>
@@ -430,7 +430,7 @@
                                                 + Lampirkan
                                             </a>
                                         @else
-                                            <span class="text-xs text-gray-400">—</span>
+                                            <span class="text-xs text-gray-400">-</span>
                                         @endif
                                     </td>
                                     <td class="py-3 px-3 text-center">
@@ -465,7 +465,7 @@
                                         <td class="py-3 px-3 text-gray-500">-</td>
                                         <td class="py-3 px-3 text-gray-500">-</td>
                                         <td class="py-3 px-3 text-xs text-gray-500">Dicatat saat pembuatan invoice</td>
-                                        <td class="py-3 px-3 text-center text-xs text-gray-400">—</td>
+                                        <td class="py-3 px-3 text-center text-xs text-gray-400">-</td>
                                         <td class="py-3 px-3 text-center">
                                             <x-filament::badge color="success" size="sm">SUCCESS</x-filament::badge>
                                         </td>

@@ -2,11 +2,13 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Filament\Admin\Concerns\ProductionPartialFormHelper;
 use App\Filament\Admin\Resources\DieMakingResource\Pages;
 use App\Models\DieMaking;
 use App\Models\ErrorProduction;
 use App\Models\MasterProsesProduksi;
 use App\Models\MasterSpk;
+use App\Services\Production\DailyProductionReportService;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -34,8 +36,8 @@ class DieMakingResource extends Resource
     public static function form(Form $form): Form
     {
         return $form->schema([
-            Forms\Components\Section::make('Laporan Hasil Akhir Stasiun Die Making')
-                ->description('Input 1 kali setelah seluruh proses Die Making untuk SPK ini selesai (bisa memilih banyak proses sekaligus).')
+            Forms\Components\Section::make('Laporan Hasil Produksi Harian / Parsial Die Making')
+                ->description('Catat hasil produksi Die Making setiap hari atau per shift secara langsung meski SPK belum selesai 100%. Akumulasi dihitung otomatis.')
                 ->columns(2)
                 ->schema([
                     Forms\Components\Select::make('spk_id')
@@ -43,26 +45,43 @@ class DieMakingResource extends Resource
                         ->relationship(
                             'spk',
                             'no_spk',
-                            modifyQueryUsing: fn (Builder $query) => $query->with('diemakings')->orderByDesc('id')
+                            modifyQueryUsing: fn (Builder $query) => $query->with(['diemakings', 'salesOrder'])->orderByDesc('id')
                         )
-                        ->getOptionLabelFromRecordUsing(function (MasterSpk $record): string {
-                            $hasFinal = $record->diemakings->where('status_laporan', 'selesai')->isNotEmpty();
-
-                            return $record->no_spk . ($hasFinal ? ' (Sudah Lapor Selesai)' : '');
-                        })
+                        ->getOptionLabelFromRecordUsing(fn (MasterSpk $record): string => ProductionPartialFormHelper::spkOptionLabel($record, DailyProductionReportService::STATION_DIEMAKING))
                         ->searchable()
                         ->preload()
                         ->live()
+                        ->afterStateUpdated(function ($state, Forms\Set $set): void {
+                            if (! $state) {
+                                return;
+                            }
+                            $acc = app(DailyProductionReportService::class)->getStationAccumulation((int) $state, DailyProductionReportService::STATION_DIEMAKING);
+                            if (! empty($acc['last_entry']['satuan_hasil'])) {
+                                $set('satuan_hasil', $acc['last_entry']['satuan_hasil']);
+                            }
+                        })
                         ->required(),
 
                     Forms\Components\Select::make('status_laporan')
                         ->label('Status Laporan')
                         ->options([
-                            'selesai' => 'Selesai (Laporan Akhir Stasiun)',
-                            'parsial' => 'Parsial / Bertahap',
+                            'parsial' => 'Parsial / Masih Berjalan (Harian)',
+                            'selesai' => 'Selesai / Tutup Stasiun Die Making',
                         ])
-                        ->default('selesai')
+                        ->default('parsial')
                         ->required(),
+
+                    Forms\Components\Placeholder::make('spk_partial_progress')
+                        ->hiddenLabel()
+                        ->visible(fn (Forms\Get $get) => filled($get('spk_id')))
+                        ->content(fn (Forms\Get $get, ?DieMaking $record) => ProductionPartialFormHelper::renderAccumulationPanel(
+                            $get('spk_id'),
+                            DailyProductionReportService::STATION_DIEMAKING,
+                            $get('hasil_baik'),
+                            $get('satuan_hasil'),
+                            $record?->id
+                        ))
+                        ->columnSpanFull(),
 
                     Forms\Components\Placeholder::make('handover_printing_info')
                         ->label('Info Hasil Stasiun Sebelumnya (Printing & Target SPK)')
@@ -111,9 +130,24 @@ class DieMakingResource extends Resource
                         ->required(),
 
                     Forms\Components\DatePicker::make('tanggal_entri')
-                        ->label('Tanggal Laporan / Selesai')
+                        ->label('Tanggal Produksi')
                         ->default(now())
                         ->required(),
+
+                    Forms\Components\Select::make('shift')
+                        ->label('Shift Kerja')
+                        ->options(DailyProductionReportService::shiftOptions())
+                        ->default('Shift 1')
+                        ->native(false)
+                        ->required(),
+
+                    Forms\Components\TimePicker::make('jam_mulai')
+                        ->label('Jam Mulai (Opsional)')
+                        ->seconds(false),
+
+                    Forms\Components\TimePicker::make('jam_selesai')
+                        ->label('Jam Selesai (Opsional)')
+                        ->seconds(false),
 
                     Forms\Components\Select::make('keterangan_spk')
                         ->label('Keterangan SPK')
@@ -157,7 +191,7 @@ class DieMakingResource extends Resource
                         ->columnSpanFull(),
                 ]),
 
-            Forms\Components\Section::make('Hasil Akhir & Rincian Waste Die Making')
+            Forms\Components\Section::make('Output Hasil Produksi & Rincian Waste Sesi Ini')
                 ->columns(3)
                 ->schema([
                     Forms\Components\Select::make('satuan_hasil')
@@ -165,15 +199,25 @@ class DieMakingResource extends Resource
                         ->options(MasterProsesProduksi::satuanHasilOptions())
                         ->default('lbr')
                         ->live()
+                        ->afterStateUpdated(fn (Forms\Get $get, Forms\Set $set, ?DieMaking $record) => ProductionPartialFormHelper::syncSuggestedStatus($get, $set, DailyProductionReportService::STATION_DIEMAKING, $record?->id))
                         ->required()
-                        ->columnSpanFull(),
+                        ->columnSpan(2),
+
+                    Forms\Components\Toggle::make('is_tanpa_hasil_baik')
+                        ->label('Khusus Setting / Tanpa Hasil Baik')
+                        ->default(false)
+                        ->live()
+                        ->helperText('Aktifkan hanya bila sesi ini 100% setting/waste (Hasil Baik = 0).'),
 
                     Forms\Components\TextInput::make('hasil_baik')
-                        ->label(fn (Forms\Get $get) => 'Hasil Baik (' . MasterProsesProduksi::satuanLabel($get('satuan_hasil'), 'lbr') . ')')
+                        ->label(fn (Forms\Get $get) => 'Hasil Baik Hari Ini (' . MasterProsesProduksi::satuanLabel($get('satuan_hasil'), 'lbr') . ')')
                         ->numeric()
                         ->suffix(fn (Forms\Get $get) => MasterProsesProduksi::satuanSuffix($get('satuan_hasil'), 'lbr'))
-                        ->default(0)
+                        ->placeholder('Masukkan hasil baik sesi ini')
                         ->minValue(0)
+                        ->live(onBlur: true)
+                        ->afterStateUpdated(fn (Forms\Get $get, Forms\Set $set, ?DieMaking $record) => ProductionPartialFormHelper::syncSuggestedStatus($get, $set, DailyProductionReportService::STATION_DIEMAKING, $record?->id))
+                        ->rule(fn (Forms\Get $get) => ProductionPartialFormHelper::hasilBaikRule($get))
                         ->required(),
 
                     Forms\Components\TextInput::make('hasil_rusak')
@@ -207,7 +251,7 @@ class DieMakingResource extends Resource
                             $qty = (float) ($state['qty_waste'] ?? 0);
                             $unit = MasterProsesProduksi::satuanSuffix($livewire->data['satuan_hasil'] ?? 'lbr', 'lbr');
 
-                            return $qty > 0 ? "{$name} — " . rtrim(rtrim(number_format($qty, 2, ',', '.'), '0'), ',') . " {$unit}" : $name;
+                            return $qty > 0 ? "{$name} - " . rtrim(rtrim(number_format($qty, 2, ',', '.'), '0'), ',') . " {$unit}" : $name;
                         })
                         ->deleteAction(
                             fn (Forms\Components\Actions\Action $action) => $action->after(function (Forms\Get $get, Forms\Set $set) {
@@ -259,7 +303,9 @@ class DieMakingResource extends Resource
                         ->columns(3),
 
                     Forms\Components\Textarea::make('catatan')
-                        ->label('Catatan Tambahan (Opsional)')
+                        ->label('Catatan Produksi')
+                        ->required(fn (Forms\Get $get) => (bool) ($get('is_tanpa_hasil_baik') ?? false))
+                        ->placeholder('Wajib diisi alasan jika sesi ini tanpa hasil baik (khusus setting/trial).')
                         ->rows(2)
                         ->columnSpanFull(),
                 ]),
@@ -292,6 +338,7 @@ class DieMakingResource extends Resource
                 Tables\Columns\TextColumn::make('tanggal_entri')
                     ->label('Tanggal')
                     ->date('d M Y')
+                    ->description(fn (DieMaking $r): string => ($r->shift ?: 'Shift 1') . ' · Lap #' . (int) ($r->laporan_ke ?: 1))
                     ->sortable(),
 
                 Tables\Columns\TextColumn::make('proses_summary')
@@ -388,9 +435,13 @@ class DieMakingResource extends Resource
                 Tables\Filters\SelectFilter::make('status_laporan')
                     ->label('Status Laporan')
                     ->options([
-                        'selesai' => 'Selesai',
                         'parsial' => 'Parsial',
+                        'selesai' => 'Selesai',
                     ]),
+
+                Tables\Filters\SelectFilter::make('shift')
+                    ->label('Shift')
+                    ->options(DailyProductionReportService::shiftOptions()),
 
                 Tables\Filters\SelectFilter::make('note_waste')
                     ->label('Note Waste')
@@ -420,6 +471,14 @@ class DieMakingResource extends Resource
                         ->when($data['sampai_tanggal'] ?? null, fn ($q, $d) => $q->whereDate('tanggal_entri', '<=', $d))),
             ])
             ->actions([
+                Tables\Actions\Action::make('lanjut_input')
+                    ->label('Lanjut Input')
+                    ->icon('heroicon-o-plus-circle')
+                    ->color('primary')
+                    ->visible(fn (DieMaking $record): bool => $record->status_laporan === 'parsial'
+                        && $record->spk !== null
+                        && ! $record->spk->diemakings->contains('status_laporan', 'selesai'))
+                    ->url(fn (DieMaking $record): string => static::getUrl('create', ['spk_id' => $record->spk_id])),
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\DeleteAction::make(),
             ])
@@ -434,6 +493,7 @@ class DieMakingResource extends Resource
     {
         return parent::getEloquentQuery()->with([
             'spk.salesOrder.itemable',
+            'spk.diemakings',
             'mesin',
             'operator',
             'errorProduction',

@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Admin\Pages\AdaptiveDashboard;
+use App\Filament\Admin\Pages\MySignaturePage;
 use App\Filament\Admin\Resources\AdminResource\Widgets\ProductionMonitoringWidget;
 use App\Filament\Admin\Widgets\OrderOperationsOverview;
 use App\Filament\Admin\Widgets\StatistikPembelianChart;
@@ -64,8 +65,11 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::HEAD_END,
                 fn () => view('filament.hooks.accurate-theme')
             )
+            ->renderHook(
+                PanelsRenderHook::SCRIPTS_BEFORE,
+                fn () => view('filament.hooks.mask-repeater-guard')
+            )
 
-            // ✅ TAMBAHKAN INI
             ->navigationGroups([
                 NavigationGroup::make()
                     ->label('Portal Karyawan'),
@@ -117,6 +121,7 @@ class AdminPanelProvider extends PanelProvider
             ->discoverPages(in: app_path('Filament/Admin/Pages'), for: 'App\\Filament\\Admin\\Pages')
             ->pages([
                 AdaptiveDashboard::class,
+                MySignaturePage::class,
             ])
             ->plugins([
                 \BezhanSalleh\FilamentShield\FilamentShieldPlugin::make(),

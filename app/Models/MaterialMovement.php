@@ -30,11 +30,7 @@ class MaterialMovement extends Model
 
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Relations
-    |--------------------------------------------------------------------------
-    */
+    // Relations
 
     public function item()
     {
@@ -49,11 +45,7 @@ class MaterialMovement extends Model
         return $this->belongsTo(User::class,'created_by');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Helper
-    |--------------------------------------------------------------------------
-    */
+    // Helpers
 
     public function getReferenceAttribute()
     {

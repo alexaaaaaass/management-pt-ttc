@@ -15,12 +15,17 @@ class MasterFinishing extends Model
         'mesin_finishing_id',
         'operator_finishing_id',
         'tanggal_entri',
+        'shift',
+        'jam_mulai',
+        'jam_selesai',
         'proses_finishing',
         'proses_list',
         'tahap_finishing',
         'status_laporan',
+        'laporan_ke',
         'satuan_hasil',
         'hasil_baik',
+        'is_tanpa_hasil_baik',
         'hasil_rusak',
         'semi_waste',
         'error_production_id',
@@ -29,15 +34,19 @@ class MasterFinishing extends Model
     ];
 
     protected $casts = [
-        'tanggal_entri' => 'date',
-        'proses_list'   => 'array',
+        'tanggal_entri'       => 'date',
+        'proses_list'         => 'array',
+        'laporan_ke'          => 'integer',
+        'is_tanpa_hasil_baik' => 'boolean',
     ];
 
     protected $attributes = [
-        'tahap_finishing' => 'reguler',
-        'status_laporan'  => 'selesai',
-        'satuan_hasil'    => 'pcs',
-        'keterangan_spk'  => 'reguler',
+        'tahap_finishing'     => 'reguler',
+        'status_laporan'      => 'parsial',
+        'shift'               => 'Shift 1',
+        'satuan_hasil'        => 'pcs',
+        'keterangan_spk'      => 'reguler',
+        'is_tanpa_hasil_baik' => false,
     ];
 
     public function getSatuanUnitAttribute(): string
@@ -45,11 +54,7 @@ class MasterFinishing extends Model
         return MasterProsesProduksi::satuanSuffix($this->satuan_hasil, 'pcs');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | RELATIONS
-    |--------------------------------------------------------------------------
-    */
+    // Relations
 
     public function spk()
     {
@@ -127,15 +132,21 @@ class MasterFinishing extends Model
         $this->updateQuietly($updates);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | AUTO GENERATE KODE FINISHING
-    |--------------------------------------------------------------------------
-    */
+    // Auto generate kode finishing
 
     protected static function booted()
     {
         static::creating(function ($model) {
+            if (empty($model->shift)) {
+                $model->shift = 'Shift 1';
+            }
+            if (empty($model->status_laporan)) {
+                $model->status_laporan = 'parsial';
+            }
+            if ($model->spk_id && (empty($model->laporan_ke) || (int) $model->laporan_ke <= 0)) {
+                $max = (int) static::where('spk_id', $model->spk_id)->max('laporan_ke');
+                $model->laporan_ke = $max + 1;
+            }
             if (empty($model->kode_finishing)) {
                 $tanggal = now()->format('Ymd');
                 $tahap = strtoupper((string) ($model->tahap_finishing ?: 'REG'));

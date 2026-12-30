@@ -36,11 +36,7 @@ class TransKas extends Model
         'nominal'           => 'float',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | RELATION
-    |--------------------------------------------------------------------------
-    */
+    // Relations
 
     public function karyawan()
     {
@@ -77,11 +73,7 @@ class TransKas extends Model
         return $this->belongsTo(MasterCOA::class, 'account_kas_id');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | AUTO GENERATE CODE
-    |--------------------------------------------------------------------------
-    */
+    // Auto generate transaction code
 
     protected static function booted()
     {

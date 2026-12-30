@@ -23,22 +23,10 @@ class IMRPrintingService
         protected IssueMaterial $issue,
     ) {}
 
-    /*
-    |--------------------------------------------------------------------------
-    | Create
-    |--------------------------------------------------------------------------
-    */
-
     public function create(array $data): ImrPrinting
     {
         return $this->create->handle($data);
     }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Approve
-    |--------------------------------------------------------------------------
-    */
 
     public function approve(
         ImrPrinting $imr,
@@ -47,23 +35,11 @@ class IMRPrintingService
         $this->approve->handle($imr, $data);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Reject
-    |--------------------------------------------------------------------------
-    */
-
     public function reject(
         ImrPrinting $imr
     ): void {
         $this->reject->handle($imr);
     }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Close
-    |--------------------------------------------------------------------------
-    */
 
     public function close(
         ImrPrinting $imr
@@ -71,23 +47,11 @@ class IMRPrintingService
         $this->close->handle($imr);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Update
-    |--------------------------------------------------------------------------
-    */
-
     public function update(
         ImrPrinting $imr
     ): void {
         $this->update->handle($imr);
     }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Delete
-    |--------------------------------------------------------------------------
-    */
 
     public function delete(
         ImrPrinting $imr
@@ -95,12 +59,7 @@ class IMRPrintingService
         $this->delete->handle($imr);
     }
 
-     /*
-    |--------------------------------------------------------------------------
-    | Isssue Material
-    |--------------------------------------------------------------------------
-    */
-   public function issue(
+    public function issue(
     ImrPrinting $imr,
     array $data
     ): void {

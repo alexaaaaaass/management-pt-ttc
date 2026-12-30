@@ -2,8 +2,10 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Filament\Admin\Pages\LaporanProduksiHarianPage;
 use App\Filament\Admin\Resources\ReportProduksiResource\Pages;
 use App\Models\MasterSpk;
+use App\Services\Production\DailyProductionReportService;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -49,6 +51,8 @@ class ReportProduksiResource extends Resource
                 'salesOrder.customer',
                 'salesOrder.itemable',
                 'printings.mesin',
+                'diemakings',
+                'finishings',
                 'packagings',
                 'suratJalans',
             ])
@@ -56,85 +60,143 @@ class ReportProduksiResource extends Resource
             ->orderBy('id', 'desc');
     }
 
+    protected static function formatStationDesc(array $info): string
+    {
+        if ((int) ($info['count'] ?? 0) === 0) {
+            return 'Belum mulai';
+        }
+
+        $status = ($info['status'] ?? '') === 'selesai' ? 'Selesai' : 'Parsial';
+
+        return "{$status} · {$info['count']} lap.";
+    }
+
     public static function table(Table $table): Table
     {
         return $table
+            ->headerActions([
+                Tables\Actions\Action::make('laporan_harian')
+                    ->label('Buka Laporan Produksi Harian')
+                    ->icon('heroicon-o-calendar-days')
+                    ->color('primary')
+                    ->url(fn () => LaporanProduksiHarianPage::getUrl()),
+            ])
             ->columns([
                 Tables\Columns\TextColumn::make('no_spk')
                     ->label('No. SPK')
+                    ->description(fn (MasterSpk $record): string => $record->salesOrder?->customer?->nama_customer ?? '-')
                     ->searchable()
                     ->sortable()
                     ->weight('bold')
                     ->copyable(),
 
-                Tables\Columns\TextColumn::make('salesOrder.no_sales_order')
-                    ->label('Order ID / SO')
-                    ->searchable()
-                    ->sortable(),
-
-                Tables\Columns\TextColumn::make('tanggal_po')
-                    ->label('Tgl Order')
-                    ->date('d/m/Y')
-                    ->sortable(),
-
-                Tables\Columns\TextColumn::make('salesOrder.customer.nama_customer')
-                    ->label('Customer')
-                    ->searchable()
-                    ->sortable(),
-
                 Tables\Columns\TextColumn::make('produk_summary')
-                    ->label('Order Summary / Produk')
+                    ->label('Produk')
                     ->state(fn (MasterSpk $record): string => $record->salesOrder?->product_name
                         ?: ($record->salesOrder?->itemable?->nama_barang ?: '-'))
+                    ->description(fn (MasterSpk $record): string => $record->salesOrder?->no_sales_order ?? '-')
                     ->searchable(query: function (Builder $query, string $search): Builder {
                         return $query->whereHas('salesOrder', function (Builder $q) use ($search) {
                             $q->where('product_name', 'like', "%{$search}%")
                                 ->orWhere('no_sales_order', 'like', "%{$search}%");
                         });
-                    }),
-
-                Tables\Columns\TextColumn::make('mesin_cetak')
-                    ->label('Mesin Cetak')
-                    ->state(function (MasterSpk $record): string {
-                        $names = $record->printings
-                            ->map(fn ($p) => $p->mesin?->nama_mesin)
-                            ->filter()
-                            ->unique()
-                            ->values();
-                        return $names->isNotEmpty() ? $names->implode(', ') : 'Belum Cetak';
                     })
-                    ->badge()
-                    ->color('info'),
+                    ->wrap(),
 
                 Tables\Columns\TextColumn::make('order_qty')
-                    ->label('Qty Order')
-                    ->numeric(decimalPlaces: 0, decimalSeparator: ',', thousandsSeparator: '.')
-                    ->alignRight(),
+                    ->label('Target SPK')
+                    ->formatStateUsing(fn ($state) => number_format((int) $state, 0, ',', '.') . ' pcs')
+                    ->alignEnd(),
 
-                Tables\Columns\TextColumn::make('hasil_cetak_baik')
-                    ->label('Hasil Cetak')
-                    ->state(fn (MasterSpk $record): int => (int) $record->printings->sum('hasil_baik'))
-                    ->numeric(decimalPlaces: 0, decimalSeparator: ',', thousandsSeparator: '.')
-                    ->alignRight(),
+                Tables\Columns\TextColumn::make('printing_progress')
+                    ->label('Printing')
+                    ->state(function (MasterSpk $record): string {
+                        $info = app(DailyProductionReportService::class)->getSpkStationSummary($record)['printing'];
 
-                Tables\Columns\TextColumn::make('waste_cetak')
-                    ->label('Waste')
-                    ->state(fn (MasterSpk $record): int => (int) $record->printings->sum(
-                        fn ($p) => (int) ($p->hasil_rusak ?? 0) + (int) ($p->semi_waste ?? 0)
-                    ))
+                        return number_format((int) $info['good'], 0, ',', '.') . ' ' . $info['unit_suffix'];
+                    })
+                    ->description(function (MasterSpk $record): string {
+                        $info = app(DailyProductionReportService::class)->getSpkStationSummary($record)['printing'];
+
+                        return static::formatStationDesc($info);
+                    })
+                    ->color(function (MasterSpk $record): string {
+                        $st = app(DailyProductionReportService::class)->getSpkStationSummary($record)['printing']['status'];
+
+                        return match ($st) {
+                            'selesai' => 'success',
+                            'parsial' => 'warning',
+                            default   => 'gray',
+                        };
+                    })
+                    ->alignEnd(),
+
+                Tables\Columns\TextColumn::make('diemaking_progress')
+                    ->label('Die Making')
+                    ->state(function (MasterSpk $record): string {
+                        $info = app(DailyProductionReportService::class)->getSpkStationSummary($record)['diemaking'];
+
+                        return number_format((int) $info['good'], 0, ',', '.') . ' ' . $info['unit_suffix'];
+                    })
+                    ->description(function (MasterSpk $record): string {
+                        $info = app(DailyProductionReportService::class)->getSpkStationSummary($record)['diemaking'];
+
+                        return static::formatStationDesc($info);
+                    })
+                    ->color(function (MasterSpk $record): string {
+                        $st = app(DailyProductionReportService::class)->getSpkStationSummary($record)['diemaking']['status'];
+
+                        return match ($st) {
+                            'selesai' => 'success',
+                            'parsial' => 'warning',
+                            default   => 'gray',
+                        };
+                    })
+                    ->alignEnd(),
+
+                Tables\Columns\TextColumn::make('finishing_progress')
+                    ->label('Finishing')
+                    ->state(function (MasterSpk $record): string {
+                        $info = app(DailyProductionReportService::class)->getSpkStationSummary($record)['finishing'];
+
+                        return number_format((int) $info['good'], 0, ',', '.') . ' ' . $info['unit_suffix'];
+                    })
+                    ->description(function (MasterSpk $record): string {
+                        $info = app(DailyProductionReportService::class)->getSpkStationSummary($record)['finishing'];
+
+                        return static::formatStationDesc($info);
+                    })
+                    ->color(function (MasterSpk $record): string {
+                        $st = app(DailyProductionReportService::class)->getSpkStationSummary($record)['finishing']['status'];
+
+                        return match ($st) {
+                            'selesai' => 'success',
+                            'parsial' => 'warning',
+                            default   => 'gray',
+                        };
+                    })
+                    ->alignEnd(),
+
+                Tables\Columns\TextColumn::make('waste_total_all')
+                    ->label('Total Waste')
+                    ->state(function (MasterSpk $record): int {
+                        $sum = app(DailyProductionReportService::class)->getSpkStationSummary($record);
+
+                        return (int) $sum['printing']['waste'] + (int) $sum['diemaking']['waste'] + (int) $sum['finishing']['waste'];
+                    })
                     ->numeric(decimalPlaces: 0, decimalSeparator: ',', thousandsSeparator: '.')
-                    ->alignRight()
-                    ->color('danger'),
+                    ->alignEnd()
+                    ->color(fn ($state) => (int) $state > 0 ? 'danger' : 'gray'),
 
                 Tables\Columns\TextColumn::make('total_good_packed')
-                    ->label('Hasil Packing')
+                    ->label('Packing (FG)')
                     ->numeric(decimalPlaces: 0, decimalSeparator: ',', thousandsSeparator: '.')
-                    ->alignRight(),
+                    ->alignEnd(),
 
                 Tables\Columns\TextColumn::make('total_shipped')
                     ->label('Terkirim (SJ)')
                     ->numeric(decimalPlaces: 0, decimalSeparator: ',', thousandsSeparator: '.')
-                    ->alignRight(),
+                    ->alignEnd(),
 
                 Tables\Columns\TextColumn::make('completion_rate')
                     ->label('Realisasi')

@@ -127,7 +127,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td class="fr-t-muted">—</td>
+                                <td class="fr-t-muted">-</td>
                                 <td style="padding-left: 28px;" class="fr-t-muted">Belum ada mutasi pendapatan pada periode ini</td>
                                 <td style="text-align: right;" class="fr-t-muted">Rp 0</td>
                             </tr>
@@ -160,7 +160,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td class="fr-t-muted">—</td>
+                                <td class="fr-t-muted">-</td>
                                 <td style="padding-left: 28px;" class="fr-t-muted">Belum ada mutasi HPP pada periode ini</td>
                                 <td style="text-align: right;" class="fr-t-muted">Rp 0</td>
                             </tr>
@@ -191,7 +191,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td class="fr-t-muted">—</td>
+                                <td class="fr-t-muted">-</td>
                                 <td style="padding-left: 28px;" class="fr-t-muted">Belum ada mutasi beban operasional pada periode ini</td>
                                 <td style="text-align: right;" class="fr-t-muted">Rp 0</td>
                             </tr>
@@ -230,7 +230,7 @@
                         @endforeach
                         @if (empty($data['pendapatan_lain']) && empty($data['beban_non_operasional']))
                             <tr>
-                                <td class="fr-t-muted">—</td>
+                                <td class="fr-t-muted">-</td>
                                 <td style="padding-left: 28px;" class="fr-t-muted">Tidak ada pendapatan/beban non-operasional pada periode ini</td>
                                 <td style="text-align: right;" class="fr-t-muted">Rp 0</td>
                             </tr>

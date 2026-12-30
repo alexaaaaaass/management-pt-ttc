@@ -231,9 +231,12 @@ class RbacEssAndDashboardTest extends TestCase
         $this->actingAs($empUser);
 
         $empDash = Livewire::test(AdaptiveDashboard::class)
-            ->assertSee('Portal Karyawan')
+            ->assertSee('Dashboard Saya')
             ->assertSee('Sisa Cuti Tahunan')
-            ->assertSee('Riwayat Pengajuan Terakhir Saya');
+            ->assertSee('Riwayat Pengajuan Terakhir Saya')
+            ->assertDontSeeHtml('<span class="ad-pill">Portal Karyawan</span>')
+            ->assertDontSeeHtml('<div class="ad-hero-meta">')
+            ->assertDontSee($empUser->email);
 
         $this->assertSame([], $empDash->instance()->getWidgets());
 
@@ -251,6 +254,7 @@ class RbacEssAndDashboardTest extends TestCase
         $printDash = Livewire::test(AdaptiveDashboard::class)
             ->assertSee('Unit Printing')
             ->assertSee('Job Printing Bulan Ini')
+            ->assertDontSeeHtml('<span class="ad-pill">Unit Printing</span>')
             ->assertDontSee('Portal Pribadi Saya:');
 
         $this->assertNotEmpty($printDash->instance()->getWidgets());
@@ -261,7 +265,8 @@ class RbacEssAndDashboardTest extends TestCase
 
         Livewire::test(AdaptiveDashboard::class)
             ->assertSee('HRD & Personalia')
-            ->assertSee('Antrean Approval HRD');
+            ->assertSee('Antrean Approval HRD')
+            ->assertDontSeeHtml('<span class="ad-pill">HRD &amp; Personalia</span>');
 
         // 4. Finance Dashboard
         [$finUser] = $this->makeEmployeeWithUser('dashfin', ['karyawan', 'finance']);
@@ -269,7 +274,8 @@ class RbacEssAndDashboardTest extends TestCase
 
         Livewire::test(AdaptiveDashboard::class)
             ->assertSee('Finance & Accounting')
-            ->assertSee('Total Saldo Kas & Bank');
+            ->assertSee('Total Saldo Kas & Bank')
+            ->assertDontSeeHtml('<span class="ad-pill">Finance &amp; Accounting</span>');
 
         // 5. Greeting follows Indonesia login time brackets accurately
         $this->assertSame('Asia/Jakarta', config('app.timezone'));

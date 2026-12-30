@@ -12,6 +12,7 @@ class FinishGoodItem extends Model
     protected $fillable = [
         'customer_id',
         'type_item_id',
+        'tax_type',
         'satuan_id',
         'kode_material_produk',
         'kode_barcode',
@@ -28,7 +29,6 @@ class FinishGoodItem extends Model
         'warna',
         'finishing',
 
-        // tambahan
         'gramasi',
         'tebal_kertas',
 
@@ -47,6 +47,15 @@ class FinishGoodItem extends Model
     protected $casts = [
         'kertas_items' => 'array',
     ];
+
+    protected $attributes = [
+        'tax_type' => \App\Support\TaxType::PPN,
+    ];
+
+    public function getResolvedTaxTypeAttribute(): string
+    {
+        return \App\Support\TaxType::normalize($this->attributes['tax_type'] ?? null);
+    }
 
     /**
      * Accessor: jika kertas_items masih kosong tapi ada spesifikasi_kertas legacy, kembalikan 1 item otomatis.
@@ -94,6 +103,40 @@ class FinishGoodItem extends Model
     public function materials()
     {
         return $this->hasMany(FinishGoodItemMaterial::class);
+    }
+
+    public function getBomStatusAttribute(): string
+    {
+        $materials = $this->relationLoaded('materials')
+            ? $this->materials
+            : $this->materials()->get(['id', 'qty']);
+
+        if ($materials->isEmpty()) {
+            return 'empty';
+        }
+
+        $hasZeroQty = $materials->contains(fn ($mat) => (float) ($mat->qty ?? 0) <= 0);
+
+        return $hasZeroQty ? 'incomplete' : 'complete';
+    }
+
+    public function hasCompleteBom(): bool
+    {
+        return $this->bom_status === 'complete';
+    }
+
+    public function getEstimatedBomCostPerUnitAttribute(): float
+    {
+        $materials = $this->relationLoaded('materials')
+            ? $this->materials
+            : $this->materials()->with('material')->get();
+
+        $total = 0.0;
+        foreach ($materials as $mat) {
+            $total += $mat->calculateEstimatedCost(1.0);
+        }
+
+        return round($total, 4);
     }
 
     public function salesOrders()
@@ -169,15 +212,19 @@ class FinishGoodItem extends Model
             }
         });
 
+        static::creating(function ($model) {
+            $model->tax_type = \App\Support\TaxType::normalize($model->tax_type);
+        });
+
         static::created(function ($model) {
             FinishGoodStock::firstOrCreate(
-                ['finish_good_item_id' => $model->id, 'tax_type' => \App\Support\TaxType::PPN],
+                ['finish_good_item_id' => $model->id, 'tax_type' => $model->resolved_tax_type],
                 ['on_hand' => 0, 'blocked' => 0]
             );
         });
 
         static::deleting(function ($model) {
-            $model->materials()->delete(); // 🔥 hapus BOM dulu
+            $model->materials()->delete();
         });
     }
 }

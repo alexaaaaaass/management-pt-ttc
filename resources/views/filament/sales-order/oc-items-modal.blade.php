@@ -138,8 +138,7 @@
     .oc-flexo-bar {
         background-color: var(--oc-bg-subtle);
         border: 1px solid var(--oc-border-subtle);
-        border-left: 3px solid var(--oc-accent);
-        border-radius: 6px;
+        border-radius: 8px;
         padding: 9px 14px;
         display: flex;
         flex-wrap: wrap;

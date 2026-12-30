@@ -35,6 +35,23 @@ class MasterItemResource extends Resource
             Forms\Components\TextInput::make('min_order')
                 ->quantityMask(2),
 
+            Forms\Components\TextInput::make('harga_standar')
+                ->label('Harga Standar HPP (Rp / Satuan)')
+                ->prefix('Rp')
+                ->currencyMask(2)
+                ->nullable()
+                ->dehydrateStateUsing(fn ($state) => filled($state) && (float) (\App\Support\MoneyHelper::clean($state) ?? 0) > 0
+                    ? (float) \App\Support\MoneyHelper::clean($state)
+                    : null)
+                ->helperText(function (?MasterItem $record): string {
+                    if ($record && $record->latest_po_price > 0) {
+                        $poPrice = \App\Support\MoneyHelper::format($record->latest_po_price, 2) ?? '0';
+                        return "Jika dikosongkan, BOM & HPP otomatis memakai harga PO terakhir: Rp {$poPrice}.";
+                    }
+
+                    return 'Referensi harga satuan untuk kalkulasi BOM & HPP (fallback ke PO terakhir bila kosong).';
+                }),
+
           Forms\Components\Select::make('satuan_id')
     ->label('Satuan')
     ->relationship('satuan','nama_satuan')
@@ -148,6 +165,20 @@ public static function getNavigationLabel(): string
             Tables\Columns\TextColumn::make('min_stock'),
 
             Tables\Columns\TextColumn::make('min_order'),
+
+            Tables\Columns\TextColumn::make('harga_standar')
+                ->label('Harga Standar HPP')
+                ->formatStateUsing(function ($state, MasterItem $record): string {
+                    $resolved = $record->resolved_hpp_price;
+                    if ($resolved <= 0) {
+                        return '-';
+                    }
+                    $fmt = \App\Support\MoneyHelper::format($resolved, 0) ?? '0';
+                    $tag = $record->hpp_price_source === 'po_terakhir' ? ' (PO)' : '';
+
+                    return "Rp {$fmt}{$tag}";
+                })
+                ->alignEnd(),
         ])
         ->actions([
             Tables\Actions\EditAction::make(),

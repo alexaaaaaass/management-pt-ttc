@@ -2,14 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasDigitalApprovals;
 use Illuminate\Database\Eloquent\Model;
 use Carbon\Carbon;
 
 class PurchaseOrder extends Model
 {
+    use HasDigitalApprovals;
       protected $fillable = [
         'no_po',
-        'po_type', // tambahkan ini
+        'po_type',
         'tax_type',
         'purchase_request_id',
         'supplier_id',

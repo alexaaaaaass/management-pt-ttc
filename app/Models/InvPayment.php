@@ -52,11 +52,7 @@ class InvPayment extends Model
         return $this->hasProof() ? route('inv-payment.proof.download', $this) : null;
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | RELATION
-    |--------------------------------------------------------------------------
-    */
+    // Relations
 
     public function invoice()
     {

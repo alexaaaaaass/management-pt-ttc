@@ -177,7 +177,7 @@ class PengPinjamanResource extends Resource
                     ->icon('heroicon-o-banknotes')
                     ->color('success')
                     ->visible(fn (PengPinjaman $r) => $r->status !== 'Rejected' && ! $r->is_disbursed)
-                    ->modalHeading(fn (PengPinjaman $r) => "Cairkan Pinjaman / Kasbon — {$r->karyawan?->nama}")
+                    ->modalHeading(fn (PengPinjaman $r) => "Cairkan Pinjaman / Kasbon: {$r->karyawan?->nama}")
                     ->modalDescription('Mencatat pencairan dana dari Kas/Bank Finance ke karyawan (DEBIT 602.101 Kasbon Karyawan / KREDIT 101.xxx Kas/Bank).')
                     ->form([
                         Forms\Components\Select::make('account_kas_id')

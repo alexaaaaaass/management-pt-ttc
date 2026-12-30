@@ -20,7 +20,7 @@ class ReportFinaceResource extends Resource
     protected static ?string $navigationGroup = 'Report';
     protected static ?string $navigationLabel = 'Trial Balance (Summary Account)';
     protected static ?string $modelLabel = 'Trial Balance (Summary Account)';
-    protected static ?string $pluralModelLabel = 'Report Analisa Transaksi — Trial Balance (Summary Account)';
+    protected static ?string $pluralModelLabel = 'Report Analisa Transaksi: Trial Balance (Summary Account)';
     protected static ?string $navigationIcon = 'heroicon-o-scale';
     protected static ?int $navigationSort = 4;
     protected static bool $shouldRegisterNavigation = false;

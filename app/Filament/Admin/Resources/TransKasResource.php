@@ -89,8 +89,8 @@ class TransKasResource extends Resource
                         Placeholder::make('tipe_transaksi_placeholder')
                             ->label('Tipe Transaksi')
                             ->content(fn (Get $get) => $get('tipe_transaksi') === 'KAS_KELUAR'
-                                ? '🔴 Kas Keluar (Pengeluaran Tunai)'
-                                : '🟢 Kas Masuk (Penerimaan Tunai)'
+                                ? 'Kas Keluar (Pengeluaran Tunai)'
+                                : 'Kas Masuk (Penerimaan Tunai)'
                             ),
 
                         Grid::make(3)
@@ -211,7 +211,7 @@ class TransKasResource extends Resource
                             ->currencyMask(2)
                             ->placeholder('0.00')
                             ->required()
-                            ->helperText('💡 Otomatis diberi pemisah ribuan saat diketik. Mendukung pecahan sen (contoh: 1,000,000.00).'),
+                            ->helperText('Otomatis diberi pemisah ribuan saat diketik. Mendukung pecahan sen (contoh: 1,000,000.00).'),
 
                         Textarea::make('keterangan')
                             ->label('Keterangan')
@@ -238,7 +238,7 @@ class TransKasResource extends Resource
                             ->preload()
                             ->live()
                             ->placeholder('Pilih Vendor Barang & Jasa / Supplier (opsional)...')
-                            ->helperText('Opsional — default COA beban otomatis terisi jika vendor memiliki pengaturan COA.')
+                            ->helperText('Opsional: default COA beban otomatis terisi jika vendor memiliki pengaturan COA.')
                             ->visible(fn (Get $get) => $get('tipe_transaksi') === 'KAS_KELUAR')
                             ->afterStateUpdated(function ($state, Get $get, Set $set): void {
                                 if (! $state || filled($get('account_bank_id'))) {

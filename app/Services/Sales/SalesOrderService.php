@@ -205,6 +205,7 @@ class SalesOrderService
     {
         $item = FinishGoodItem::with([
             'materials.material.satuan',
+            'materials.satuan',
             'materials.departemen',
         ])->find($finishGoodItemId);
 
@@ -214,16 +215,24 @@ class SalesOrderService
 
         $bom = [];
         foreach ($item->materials as $mat) {
-            $qtyMaster = (float) ($mat->qty ?? 0);
-            $qtyProduksi = $orderQty * $qtyMaster;
+            $qtyMaster = round((float) ($mat->qty ?? 0), 6);
+            $qtyNetto = $mat->calculateNetRequirement($orderQty);
+            $qtyBruto = $mat->calculateGrossRequirement($orderQty);
+            $hargaRef = (float) ($mat->material?->resolved_hpp_price ?? 0);
 
             $bom[] = [
-                'nama_material' => $mat->material?->nama_master_item ?? '-',
-                'departemen'    => $mat->departemen?->nama_departemen ?? '-',
-                'qty_master'    => $qtyMaster,
-                'qty_produksi'  => round($qtyProduksi, 2),
-                'satuan'        => strtoupper($mat->material?->satuan?->nama_satuan ?? ''),
-                'waste'         => $mat->waste ?? 0,
+                'master_item_id'  => $mat->master_item_id,
+                'nama_material'   => $mat->material?->nama_master_item ?? '-',
+                'departemen'      => $mat->departemen?->nama_departemen ?? '-',
+                'qty_master'      => $qtyMaster,
+                'qty_netto'       => round($qtyNetto, 4),
+                'qty_produksi'    => round($qtyBruto, 4),
+                'satuan'          => strtoupper($mat->resolved_satuan_name),
+                'waste'           => round((float) ($mat->waste ?? 0), 2),
+                'is_kertas_utama' => (bool) $mat->is_kertas_utama,
+                'is_qty_missing'  => $qtyMaster <= 0,
+                'harga_referensi' => round($hargaRef, 2),
+                'estimasi_biaya'  => round($mat->calculateEstimatedCost($orderQty, $hargaRef), 2),
             ];
         }
 

@@ -274,7 +274,7 @@ class KaryawanResource extends Resource
 
                 Wizard\Step::make('Pajak, Bank & BPJS')
                     ->icon('heroicon-o-shield-check')
-                    ->description('Opsional — data NPWP, rekening bank payroll, dan kepesertaan BPJS')
+                    ->description('Opsional: data NPWP, rekening bank payroll, dan kepesertaan BPJS')
                     ->schema([
                         Section::make('Data NPWP & Perpajakan (Opsional)')
                             ->schema([
@@ -433,7 +433,7 @@ class KaryawanResource extends Resource
                     ->icon('heroicon-o-key')
                     ->color('success')
                     ->visible(fn (Karyawan $record): bool => empty($record->user_id))
-                    ->modalHeading(fn (Karyawan $r) => "Buat Akun Login ERP — {$r->nama}")
+                    ->modalHeading(fn (Karyawan $r) => "Buat Akun Login ERP: {$r->nama}")
                     ->modalDescription('Otomatis membuat akun login dengan base role Karyawan (ESS) + opsional role divisi, lalu menautkannya ke profil karyawan ini.')
                     ->form([
                         TextInput::make('email')
@@ -493,7 +493,7 @@ class KaryawanResource extends Resource
                     ->label('Kontrak')
                     ->icon('heroicon-o-document-check')
                     ->color('info')
-                    ->modalHeading(fn (Karyawan $r) => "Atur / Perpanjang Kontrak — {$r->nama}")
+                    ->modalHeading(fn (Karyawan $r) => "Atur / Perpanjang Kontrak: {$r->nama}")
                     ->modalDescription('Pilih masa kontrak (1 Bulan / 3 Bulan / 6 Bulan / 1 Tahun / 2 Tahun / Manual / Tetap). Tanggal akhir dihitung otomatis dan tetap bisa diubah manual.')
                     ->form([
                         Select::make('masa_kontrak')

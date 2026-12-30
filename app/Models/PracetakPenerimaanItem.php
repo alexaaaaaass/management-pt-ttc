@@ -32,11 +32,7 @@ class PracetakPenerimaanItem extends Model
         'subtotal'         => 'decimal:2',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Relations
-    |--------------------------------------------------------------------------
-    */
+    // Relations
 
     public function penerimaan(): BelongsTo
     {
@@ -48,11 +44,7 @@ class PracetakPenerimaanItem extends Model
         return $this->belongsTo(MasterMaterialPlate::class, 'master_material_plate_id');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Helpers
-    |--------------------------------------------------------------------------
-    */
+    // Helpers
 
     public function getUkuranSheetAttribute(): string
     {

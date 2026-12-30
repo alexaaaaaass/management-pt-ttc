@@ -111,23 +111,29 @@ class NpbApprovalResource extends Resource
                     ->offIcon('heroicon-m-x-mark')
                     ->disabled(fn (NpbRequest $record): bool => in_array($record->status, ['DISBURSED', 'PARTIAL_SETTLED', 'SETTLED'], true))
                     ->tooltip(fn (NpbRequest $record): string => in_array($record->status, ['DISBURSED', 'PARTIAL_SETTLED', 'SETTLED'], true)
-                        ? 'Terkunci — NPB sudah dicairkan / masuk LPJ'
+                        ? 'Terkunci: NPB sudah dicairkan / masuk LPJ'
                         : ($record->is_approved_status
-                            ? 'Aktif (APPROVED) — klik untuk menonaktifkan'
-                            : 'Belum approved — aktifkan jika Owner sudah menyetujui'))
+                            ? 'Aktif (APPROVED), klik untuk menonaktifkan'
+                            : 'Belum approved, aktifkan jika Owner sudah menyetujui'))
                     ->updateStateUsing(function (NpbRequest $record, $state): bool {
                         $approved = (bool) $state;
 
                         if ($approved) {
+                            $actor = auth()->user();
                             $record->update([
                                 'status'         => 'APPROVED',
-                                'disetujui_oleh' => $record->disetujui_oleh ?: 'Owner',
+                                'disetujui_oleh' => $record->disetujui_oleh ?: ($actor?->name ?: 'Owner'),
                                 'disetujui_at'   => $record->disetujui_at ?: now(),
                             ]);
 
+                            $sigService = app(\App\Services\Signature\DigitalSignatureService::class);
+                            if ($actor && $sigService->canApprove($actor, 'approve_npb::request')) {
+                                $sigService->approve($record, $actor, 'approve_npb::request', null, 'primary', false);
+                            }
+
                             Notification::make()
                                 ->title("NPB {$record->nomor_pengajuan} diaktifkan (APPROVED)")
-                                ->body('Stempel merah APPROVED otomatis aktif di PDF NPB.')
+                                ->body('Persetujuan & tanda tangan digital otomatis aktif di PDF NPB.')
                                 ->success()
                                 ->send();
 
@@ -147,6 +153,12 @@ class NpbApprovalResource extends Resource
                             'status'       => 'SUBMITTED',
                             'disetujui_at' => null,
                         ]);
+
+                        $actor = auth()->user();
+                        $sigService = app(\App\Services\Signature\DigitalSignatureService::class);
+                        if ($actor && $sigService->canApprove($actor, 'approve_npb::request')) {
+                            $sigService->revoke($record, $actor, 'approve_npb::request', 'Approval NPB dinonaktifkan');
+                        }
 
                         Notification::make()
                             ->title("Approval NPB {$record->nomor_pengajuan} dinonaktifkan")
@@ -199,9 +211,10 @@ class NpbApprovalResource extends Resource
                         ->color('success')
                         ->visible(fn (NpbRequest $r) => ! in_array($r->status, ['PARTIAL_SETTLED', 'SETTLED'], true))
                         ->form([
+                            \App\Support\Filament\DigitalApprovalUi::signaturePreviewPlaceholder(),
                             TextInput::make('disetujui_oleh')
                                 ->label('Nama / Jabatan Penyetuju (Owner)')
-                                ->default(fn (NpbRequest $record) => $record->disetujui_oleh ?: 'Owner')
+                                ->default(fn (NpbRequest $record) => $record->disetujui_oleh ?: (auth()->user()?->name ?: 'Owner'))
                                 ->required(),
                             DateTimePicker::make('disetujui_at')
                                 ->label('Tanggal Approved')
@@ -284,6 +297,12 @@ class NpbApprovalResource extends Resource
 
                             $record->update($update);
 
+                            $actor = auth()->user();
+                            $sigService = app(\App\Services\Signature\DigitalSignatureService::class);
+                            if ($actor && $sigService->canApprove($actor, 'approve_npb::request')) {
+                                $sigService->approve($record, $actor, 'approve_npb::request', $data['catatan_approval'] ?? null, 'primary', false);
+                            }
+
                             if (! empty($data['langsung_cairkan'])) {
                                 $svc = app(NpbService::class);
                                 if (! empty($data['post_to_ledger']) && $data['sumber_dana_pencairan'] !== 'DANA_INTERNAL') {
@@ -296,7 +315,7 @@ class NpbApprovalResource extends Resource
                             Notification::make()
                                 ->title("NPB {$record->nomor_pengajuan} " . (! empty($data['langsung_cairkan']) ? 'APPROVED & DICAIRKAN!' : 'APPROVED!'))
                                 ->body(! empty($data['langsung_cairkan'])
-                                    ? 'Dicairkan Rp ' . number_format($nominal, 0, ',', '.') . ($posted ? ' & diposting ke Buku Besar.' : ' (tidak mengubah COA Bank — silakan input manual di Bank Masuk).')
+                                    ? 'Dicairkan Rp ' . number_format($nominal, 0, ',', '.') . ($posted ? ' & diposting ke Buku Besar.' : ' (tidak mengubah COA Bank, silakan input manual di Bank Masuk).')
                                     : 'Detail approval tersimpan & stempel APPROVED aktif di PDF.')
                                 ->success()
                                 ->duration(8000)

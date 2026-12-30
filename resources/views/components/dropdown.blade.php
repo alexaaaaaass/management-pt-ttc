@@ -21,10 +21,10 @@ switch ($width) {
 }
 @endphp
 
-<div class="relative" x-data="{ open: false }" @click.outside="open = false" @close.stop="open = false">
-    <div @click="open = ! open">
+<div class="relative" x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false" @close.stop="open = false">
+    <button type="button" class="inline-flex items-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600" :aria-expanded="open.toString()" aria-haspopup="menu" @click="open = ! open">
         {{ $trigger }}
-    </div>
+    </button>
 
     <div x-show="open"
             x-transition:enter="transition ease-out duration-200"

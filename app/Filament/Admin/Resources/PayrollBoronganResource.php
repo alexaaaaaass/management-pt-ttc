@@ -206,7 +206,7 @@ class PayrollBoronganResource extends Resource
                                     ->orderColumn('urutan')
                                     ->defaultItems(1)
                                     ->addActionLabel('+ Tambah Pekerja Borongan / Lepas')
-                                    ->itemLabel(fn (array $state): ?string => trim(($state['nama_pekerja'] ?? 'Pekerja Baru') . ' — Rp ' . ($state['total'] ?? '0')))
+                                    ->itemLabel(fn (array $state): ?string => trim(($state['nama_pekerja'] ?? 'Pekerja Baru') . ' - Rp ' . ($state['total'] ?? '0')))
                                     ->collapsible()
                                     ->schema([
                                         Grid::make(4)->schema([

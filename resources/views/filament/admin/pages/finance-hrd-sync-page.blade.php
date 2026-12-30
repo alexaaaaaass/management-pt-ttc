@@ -20,9 +20,9 @@
         --fhs-muted: #6b7280;
         --fhs-hover: #f9fafb;
         --fhs-accent: #2563eb;
-        --fhs-ok: #059669;
-        --fhs-warn: #d97706;
-        --fhs-err: #dc2626;
+        --fhs-ok: #047857;
+        --fhs-warn: #b45309;
+        --fhs-err: #b91c1c;
         --fhs-pill-ok-bg: #ecfdf5;
         --fhs-pill-ok-fg: #047857;
         --fhs-pill-warn-bg: #fffbeb;
@@ -44,8 +44,8 @@
         --fhs-border: rgba(255, 255, 255, 0.08);
         --fhs-border-soft: rgba(255, 255, 255, 0.05);
         --fhs-text: #f4f4f5;
-        --fhs-text-2: #a1a1aa;
-        --fhs-muted: #71717a;
+        --fhs-text-2: #cbd5e1;
+        --fhs-muted: #a1a1aa;
         --fhs-hover: rgba(255, 255, 255, 0.025);
         --fhs-accent: #60a5fa;
         --fhs-ok: #34d399;
@@ -99,10 +99,14 @@
         transition: border-color 0.15s ease;
     }
 
-    .fhs-select:hover,
-    .fhs-select:focus {
+    .fhs-select:hover {
         border-color: var(--fhs-accent);
-        outline: none;
+    }
+
+    .fhs-select:focus-visible {
+        border-color: var(--fhs-accent);
+        outline: 2px solid var(--fhs-accent);
+        outline-offset: 2px;
     }
 
     .fhs-meta {
@@ -156,7 +160,7 @@
     .fhs-kpi {
         background: var(--fhs-bg);
         border: 1px solid var(--fhs-border);
-        border-radius: 10px;
+        border-radius: 12px;
         padding: 16px 18px;
         display: flex;
         flex-direction: column;
@@ -192,7 +196,7 @@
     .fhs-panel {
         background: var(--fhs-bg);
         border: 1px solid var(--fhs-border);
-        border-radius: 10px;
+        border-radius: 12px;
         overflow: hidden;
     }
 
@@ -422,7 +426,7 @@
             <a href="{{ url('/admin/peng-pinjamen') }}" class="fhs-link">Kasbon</a>
             <a href="{{ url('/admin/npb-requests') }}" class="fhs-link">NPB</a>
             <a href="{{ url('/admin/npb-settlements') }}" class="fhs-link">LPJ NPB</a>
-            <a href="{{ url('/admin/hr-payroll-setting-page?tab=-integrasi-coa-tab') }}" class="fhs-link fhs-link-accent">Mapping COA &rarr;</a>
+            <a href="{{ url('/admin/hr-payroll-setting-page?tab=-integrasi-coa-tab') }}" class="fhs-link fhs-link-accent">Mapping COA</a>
         </nav>
     </div>
 
@@ -490,7 +494,7 @@
                     </div>
                 </template>
                 <template x-if="tab === 'kasbon'">
-                    <a href="{{ url('/admin/peng-pinjamen') }}" class="fhs-link fhs-link-accent">Kelola Pinjaman &rarr;</a>
+                    <a href="{{ url('/admin/peng-pinjamen') }}" class="fhs-link fhs-link-accent">Kelola Pinjaman</a>
                 </template>
             </div>
         </div>
@@ -574,7 +578,7 @@
                                 <tr>
                                     <td><span class="fhs-num-muted">BPJS PT</span> · Kontribusi BPJS Ketenagakerjaan</td>
                                     <td class="fhs-num-muted">Beban BPJS Perusahaan (3,7%)</td>
-                                    <td class="fhs-c fhs-num-muted">—</td>
+                                    <td class="fhs-c fhs-num-muted">-</td>
                                     <td class="fhs-r fhs-num">{{ $fmt($s['total_bpjs_perusahaan']) }}</td>
                                 </tr>
                             @endif
@@ -631,7 +635,7 @@
                                     <td class="fhs-num-muted">{{ $row['coa_label'] }}</td>
                                     <td class="fhs-r">{{ $fmt($row['gaji_pokok']) }}</td>
                                     <td class="fhs-r {{ $row['potongan_kasbon'] > 0 ? '' : 'fhs-num-muted' }}">
-                                        {{ $row['potongan_kasbon'] > 0 ? $fmt($row['potongan_kasbon']) : '—' }}
+                                        {{ $row['potongan_kasbon'] > 0 ? $fmt($row['potongan_kasbon']) : '-' }}
                                     </td>
                                     <td class="fhs-r">
                                         <div>{{ $fmt($row['potongan_bpjs']) }}</div>

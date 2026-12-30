@@ -47,7 +47,7 @@
                 <div class="company-sub">Offset Printing, Packaging &amp; Label Manufacturing</div>
             </td>
             <td style="vertical-align: middle;">
-                <div class="report-title">REPORT ANALISA TRANSAKSI — LABA RUGI (MESIN)</div>
+                <div class="report-title">REPORT ANALISA TRANSAKSI: LABA RUGI (MESIN)</div>
                 <div class="report-period">
                     Periode: {{ \Carbon\Carbon::parse($data['start_date'])->format('d/m/Y') }} s/d {{ \Carbon\Carbon::parse($data['end_date'])->format('d/m/Y') }}
                     @if(!empty($selectedMesin))
@@ -80,7 +80,7 @@
         </tr>
     </table>
 
-    <div class="section-heading">I. Laba Rugi (Mesin) — Rekapitulasi Per Unit Mesin Cetak</div>
+    <div class="section-heading">I. Laba Rugi (Mesin): Rekapitulasi Per Unit Mesin Cetak</div>
 
     <table class="machine-table">
         <thead>
@@ -131,7 +131,7 @@
         </tfoot>
     </table>
 
-    <div class="section-heading">II. Laba Rugi (Mesin)-Detail — Rincian Pendapatan &amp; Pengeluaran Per Mesin</div>
+    <div class="section-heading">II. Laba Rugi (Mesin) Detail: Rincian Pendapatan &amp; Pengeluaran Per Mesin</div>
 
     <table class="machine-table">
         <thead>

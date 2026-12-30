@@ -30,11 +30,7 @@ class SuratJalanResource extends Resource
         return 'Surat Jalan';
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | HELPER
-    |--------------------------------------------------------------------------
-    */
+    // Helper
 
     protected static function getSalesOrder(?int $salesOrderId): ?SalesOrder
     {
@@ -51,20 +47,14 @@ class SuratJalanResource extends Resource
         ])->find($salesOrderId);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | FORM
-    |--------------------------------------------------------------------------
-    */
+    // Form
     public static function form(Form $form): Form
     {
         return $form
             ->schema([
                 Wizard::make([
 
-                    // ==========================================
-                    // 🔥 TAHAP 1: SALES ORDER & KUANTITAS PENGIRIMAN
-                    // ==========================================
+                    // Tahap 1: Sales Order & Kuantitas Pengiriman
                     Wizard\Step::make('Sales Order & Kuantitas')
                         ->icon('heroicon-o-shopping-bag')
                         ->description('Pilih Sales Order yang sudah siap kirim (ready), cek stock, dan tentukan kuantiti kirim')
@@ -124,7 +114,7 @@ class SuratJalanResource extends Resource
                                     $taxLabel = TaxType::label($record->resolved_tax_type);
 
                                     return sprintf(
-                                        '%s [%s] — %s | %s (Siap Kirim: %s pcs | Sisa: %s pcs)',
+                                        '%s [%s] - %s | %s (Siap Kirim: %s pcs | Sisa: %s pcs)',
                                         $record->no_sales_order,
                                         $taxLabel,
                                         $customer,
@@ -299,9 +289,7 @@ class SuratJalanResource extends Resource
                                 ]),
                         ]),
 
-                    // ==========================================
-                    // 🔥 TAHAP 2: EKSPEDISI & DETAIL PENGIRIMAN
-                    // ==========================================
+                    // Tahap 2: Ekspedisi & Detail Pengiriman
                     Wizard\Step::make('Ekspedisi & Detail Pengiriman')
                         ->icon('heroicon-o-truck')
                         ->description('Tanggal kirim, alamat tujuan, kendaraan, driver, dan catatan pengiriman')
@@ -363,11 +351,7 @@ class SuratJalanResource extends Resource
             ]);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | TABLE
-    |--------------------------------------------------------------------------
-    */
+    // Table
     public static function table(Table $table): Table
     {
         return $table

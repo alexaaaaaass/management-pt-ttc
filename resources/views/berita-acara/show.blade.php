@@ -15,7 +15,7 @@
                 @endforeach
             </dl>
             @if ($beritaAcara->foto_bukti)
-                <div class="mt-6"><h3 class="text-sm font-semibold text-gray-700">Foto Bukti</h3><div class="mt-3 flex flex-wrap gap-3">@foreach ($beritaAcara->foto_bukti as $photo)<a href="{{ Storage::disk('public')->url($photo) }}" target="_blank" rel="noopener"><img src="{{ Storage::disk('public')->url($photo) }}" alt="Foto bukti" class="h-28 w-28 rounded object-cover"></a>@endforeach</div></div>
+                <div class="mt-6"><h3 class="text-sm font-semibold text-gray-700">Foto Bukti</h3><div class="mt-3 flex flex-wrap gap-3">@foreach ($beritaAcara->foto_bukti as $photo)<a href="{{ Storage::disk('public')->url($photo) }}" target="_blank" rel="noopener"><img src="{{ Storage::disk('public')->url($photo) }}" alt="Foto bukti" width="112" height="112" class="h-28 w-28 rounded object-cover"></a>@endforeach</div></div>
             @endif
             <form method="POST" action="{{ route('berita-acaras.destroy', $beritaAcara) }}" class="mt-8 border-t pt-5" onsubmit="return confirm('Hapus berita acara ini?')">
                 @csrf

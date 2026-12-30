@@ -736,13 +736,13 @@ class InvoiceService
 
     public function canApproveInvoice(?User $user): bool
     {
-        return (bool) ($user && $user->hasAnyRole(['super_admin', 'direktur']));
+        return (bool) ($user && ($user->hasAnyRole(['super_admin', 'direktur']) || $user->can('approve_invoice')));
     }
 
     public function approveInvoice(Invoice $invoice, User $actor, ?string $note = null): Invoice
     {
         if (! $this->canApproveInvoice($actor)) {
-            throw new AuthorizationException('Hanya Super Admin atau Direktur yang berhak menyetujui Invoice.');
+            throw new AuthorizationException('Hanya pengguna dengan hak akses Approve Invoice yang dapat menyetujui Invoice.');
         }
 
         return DB::transaction(function () use ($invoice, $actor, $note) {
@@ -754,6 +754,20 @@ class InvoiceService
             $invoice->approved_at = now();
             $invoice->approval_note = $cleanNote;
             $invoice->saveQuietly();
+
+            // Simpan snapshot TTD digital approver secara otomatis jika tersedia
+            $sigService = app(\App\Services\Signature\DigitalSignatureService::class);
+            if ($actor->hasRole('direktur') && ! $actor->can('approve_invoice')) {
+                $perm = \Spatie\Permission\Models\Permission::firstOrCreate([
+                    'name'       => 'approve_invoice',
+                    'guard_name' => 'web',
+                ]);
+                $actor->givePermissionTo($perm);
+            }
+
+            if ($sigService->canApprove($actor, 'approve_invoice')) {
+                $sigService->approve($invoice, $actor, 'approve_invoice', $cleanNote, 'primary', false);
+            }
 
             InvoiceLog::record(
                 invoice: $invoice,
@@ -773,7 +787,7 @@ class InvoiceService
     public function revokeApproval(Invoice $invoice, User $actor, ?string $reason = null): Invoice
     {
         if (! $this->canApproveInvoice($actor)) {
-            throw new AuthorizationException('Hanya Super Admin atau Direktur yang berhak membatalkan approval Invoice.');
+            throw new AuthorizationException('Hanya pengguna dengan hak akses Approve Invoice yang dapat membatalkan approval Invoice.');
         }
 
         return DB::transaction(function () use ($invoice, $actor, $reason) {
@@ -785,6 +799,13 @@ class InvoiceService
             $invoice->approved_at = null;
             $invoice->approval_note = null;
             $invoice->saveQuietly();
+
+            $sigService = app(\App\Services\Signature\DigitalSignatureService::class);
+            if ($sigService->canApprove($actor, 'approve_invoice')) {
+                $sigService->revoke($invoice, $actor, 'approve_invoice', $cleanReason, 'primary');
+            } else {
+                $sigService->resetOnEdit($invoice, $actor, $cleanReason ?: 'Approval invoice dibatalkan.', 'primary');
+            }
 
             InvoiceLog::record(
                 invoice: $invoice,

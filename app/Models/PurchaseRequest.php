@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasDigitalApprovals;
 use App\Models\PurchaseRequestItem;
 use Illuminate\Database\Eloquent\Model;
 
 class PurchaseRequest extends Model
 {
+    use HasDigitalApprovals;
 protected $fillable = [
     'nomor_pr',
     'departemen_id',

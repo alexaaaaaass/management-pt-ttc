@@ -35,5 +35,17 @@ class EditUser extends EditRecord
                 $karyawan->updateQuietly(['nama' => $record->name]);
             }
         }
+
+        $sigService = app(\App\Services\Signature\DigitalSignatureService::class);
+        $uploaded = $this->data['signature_upload'] ?? null;
+        if (is_array($uploaded)) {
+            $uploaded = reset($uploaded) ?: null;
+        }
+
+        if (is_string($uploaded) && trim($uploaded) !== '') {
+            $sigService->saveFromUploadedFile($record, $uploaded, 'local', $record->signature_title);
+        } elseif (! empty($this->data['remove_signature'])) {
+            $sigService->deleteUserSignature($record);
+        }
     }
 }

@@ -143,7 +143,7 @@ public static function form(Form $form): Form
                                     $unpacked = number_format($spk->unpacked_finishing_qty, 0, ',', '.');
                                     $sisaOrder = max(0, $spk->order_qty - $spk->total_good_packed);
                                     $extraMsg = $sisaOrder === 0
-                                        ? "Target order sudah terpenuhi — silakan transfer sisa <strong>{$unpacked} pcs</strong> dengan jenis <strong>Buffer Stock / Kelebihan Produksi</strong> agar masuk ke Gudang Finish Good."
+                                        ? "Target order sudah terpenuhi, silakan transfer sisa <strong>{$unpacked} pcs</strong> dengan jenis <strong>Buffer Stock / Kelebihan Produksi</strong> agar masuk ke Gudang Finish Good."
                                         : "Masih ada <strong>{$unpacked} pcs</strong> hasil baik Finishing yang belum ditransfer ke Gudang Finish Good (sisa target order: " . number_format($sisaOrder, 0, ',', '.') . ' pcs).';
 
                                     return new \Illuminate\Support\HtmlString(
@@ -160,11 +160,7 @@ public static function form(Form $form): Form
                 ])
                 ->columns(2),
 
-            /*
-            |--------------------------------------------------------------------------
-            | SATUAN PENUH
-            |--------------------------------------------------------------------------
-            */
+            // Satuan penuh
 
             Forms\Components\Section::make('Satuan Penuh')
                 ->description('Kemasan yang isinya penuh/standar (contoh: 5 Box × 10.000 pcs).')
@@ -187,11 +183,7 @@ public static function form(Form $form): Form
                 ])
                 ->columns(2),
 
-            /*
-            |--------------------------------------------------------------------------
-            | SATUAN SISA
-            |--------------------------------------------------------------------------
-            */
+            // Satuan sisa
 
             Forms\Components\Section::make('Satuan Sisa')
                 ->description('Kemasan tambahan yang tidak penuh bila ada sisa ganjil (biarkan 0 jika semua sudah pas penuh).')
@@ -214,11 +206,7 @@ public static function form(Form $form): Form
                 ])
                 ->columns(2),
 
-            /*
-            |--------------------------------------------------------------------------
-            | RINGKASAN
-            |--------------------------------------------------------------------------
-            */
+            // Ringkasan
 
             Forms\Components\Section::make('Ringkasan Packaging')
                 ->schema([

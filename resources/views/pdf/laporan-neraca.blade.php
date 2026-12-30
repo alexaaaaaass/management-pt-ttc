@@ -46,7 +46,7 @@
                 <div class="company-sub">Offset Printing, Packaging &amp; Label Manufacturing</div>
             </td>
             <td style="vertical-align: middle;">
-                <div class="report-title">REPORT ANALISA TRANSAKSI — NERACA</div>
+                <div class="report-title">REPORT ANALISA TRANSAKSI: NERACA</div>
                 <div class="report-period">
                     Per Tanggal: {{ \Carbon\Carbon::parse($data['as_of_date'])->format('d/m/Y') }}
                     | Status: <strong>{{ $data['is_balanced'] ? 'SEIMBANG (BALANCE)' : 'SELISIH' }}</strong>

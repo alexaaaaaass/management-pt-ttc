@@ -265,10 +265,10 @@ class PracetakPlateArchiveResource extends Resource
                     })
                     ->tooltip(function (PracetakPlateArchive $record): ?string {
                         if ($imr = $record->approvedPendingPlateImr()) {
-                            return "SPK {$imr->spk?->no_spk} — IMR sudah disetujui, siap diserahkan dari rak {$record->lokasi_rak}.";
+                            return "SPK {$imr->spk?->no_spk}: IMR sudah disetujui, siap diserahkan dari rak {$record->lokasi_rak}.";
                         }
                         if ($imr = $record->activeImrRequest()) {
-                            return "SPK {$imr->spk?->no_spk} — Menunggu approval IMR Printing terlebih dahulu.";
+                            return "SPK {$imr->spk?->no_spk}: menunggu approval IMR Printing terlebih dahulu.";
                         }
                         if ($record->status_kondisi === 'dipakai_printing' && ($issued = $record->latestIssuedImr())) {
                             return "Diserahkan via {$issued->no_imr} kepada {$issued->plate_received_by} (" . $issued->plate_issued_at?->format('d M Y H:i') . ').';
@@ -324,7 +324,7 @@ class PracetakPlateArchiveResource extends Resource
                     ->form([
                         Forms\Components\TextInput::make('plate_received_by')
                             ->label('Nama Penerima (Operator / Kepala Shift Printing)')
-                            ->placeholder('Contoh: Budi — Shift 1 Flexo Zonten')
+                            ->placeholder('Contoh: Budi (Shift 1 Flexo Zonten)')
                             ->required(),
 
                         Forms\Components\Textarea::make('plate_handover_notes')
@@ -413,7 +413,7 @@ class PracetakPlateArchiveResource extends Resource
                     ->color('danger')
                     ->visible(fn (PracetakPlateArchive $record) => in_array($record->status_kondisi, ['tersimpan', 'dipakai_printing', 'perlu_remake'], true)
                         && ($record->effective_qty_total - (int) $record->qty_rusak) > 0)
-                    ->modalHeading(fn (PracetakPlateArchive $record) => "Lapor Rusak / Remake — {$record->kode_arsip}")
+                    ->modalHeading(fn (PracetakPlateArchive $record) => "Lapor Rusak / Remake: {$record->kode_arsip}")
                     ->modalDescription(fn (PracetakPlateArchive $record) => "Total plate: {$record->effective_qty_total} Lbr · Di Rak: {$record->qty_di_rak} Lbr · Di Printing: {$record->qty_dipakai} Lbr · Sudah Rusak: {$record->qty_rusak} Lbr.")
                     ->form([
                         Forms\Components\Select::make('status_kondisi')
@@ -496,7 +496,7 @@ class PracetakPlateArchiveResource extends Resource
                     ->icon('heroicon-o-wrench-screwdriver')
                     ->color('info')
                     ->visible(fn (PracetakPlateArchive $record) => (int) $record->qty_rusak > 0 || $record->status_kondisi === 'perlu_remake')
-                    ->modalHeading(fn (PracetakPlateArchive $record) => "Pulihkan Plate Hasil Remake — {$record->kode_arsip}")
+                    ->modalHeading(fn (PracetakPlateArchive $record) => "Pulihkan Plate Hasil Remake: {$record->kode_arsip}")
                     ->modalDescription(fn (PracetakPlateArchive $record) => "Saat ini tercatat {$record->qty_rusak} lembar rusak. Masukkan jumlah plate yang sudah selesai di-remake dan dikembalikan ke {$record->lokasi_rak}.")
                     ->form([
                         Forms\Components\TextInput::make('qty_pulih')

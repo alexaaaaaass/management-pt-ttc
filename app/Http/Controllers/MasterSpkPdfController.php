@@ -30,6 +30,7 @@ class MasterSpkPdfController extends Controller
                 'typeItem',
                 'satuan',
                 'materials.material.satuan',
+                'materials.satuan',
                 'materials.departemen',
             ]);
         }
