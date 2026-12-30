@@ -268,7 +268,7 @@ class PracetakCostingService
                 : max(1, $availableInRack ?: $totalPlate);
 
             if ($availableInRack > 0 && $qtyOut > $availableInRack) {
-                throw new \Exception("Jumlah plate diminta ({$qtyOut} lembar) melebihi sisa plate di rak ({$availableInRack} lembar dari total {$totalPlate} lembar).");
+                throw new \DomainException("Jumlah plate diminta ({$qtyOut} lembar) melebihi sisa plate di rak ({$availableInRack} lembar dari total {$totalPlate} lembar).");
             }
 
             $newOut = min($totalPlate, $currentOut + $qtyOut);

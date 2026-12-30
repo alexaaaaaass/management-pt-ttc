@@ -11,6 +11,8 @@ class SatuanController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', MasterSatuan::class);
+
         $query = MasterSatuan::query();
 
         if ($search = $request->input('search')) {
@@ -20,22 +22,22 @@ class SatuanController extends Controller
             });
         }
 
-        $perPage = (int) $request->input('per_page', 15);
-        $data = $query->latest('id')->paginate($perPage);
+        $data = $query->latest('id')->paginate($this->perPage($request));
 
-        return response()->json([
-            'data' => $data->items(),
-            'meta' => [
-                'current_page' => $data->currentPage(),
-                'last_page'    => $data->lastPage(),
-                'per_page'     => $data->perPage(),
-                'total'        => $data->total(),
-            ],
-        ]);
+        return $this->paginated($data);
+    }
+
+    public function show(MasterSatuan $satuan): JsonResponse
+    {
+        $this->authorize('view', $satuan);
+
+        return $this->ok($satuan);
     }
 
     public function store(Request $request): JsonResponse
     {
+        $this->authorize('create', MasterSatuan::class);
+
         $validated = $request->validate([
             'kode_satuan' => ['required', 'string', 'max:50', 'unique:master_satuans,kode_satuan'],
             'nama_satuan' => ['required', 'string', 'max:255'],
@@ -51,6 +53,8 @@ class SatuanController extends Controller
 
     public function update(Request $request, MasterSatuan $satuan): JsonResponse
     {
+        $this->authorize('update', $satuan);
+
         $validated = $request->validate([
             'kode_satuan' => ['required', 'string', 'max:50', 'unique:master_satuans,kode_satuan,' . $satuan->id],
             'nama_satuan' => ['required', 'string', 'max:255'],
@@ -66,6 +70,8 @@ class SatuanController extends Controller
 
     public function destroy(MasterSatuan $satuan): JsonResponse
     {
+        $this->authorize('delete', $satuan);
+
         if ($satuan->items()->exists()) {
             return response()->json([
                 'message' => 'Satuan tidak dapat dihapus karena digunakan di Master Item.',

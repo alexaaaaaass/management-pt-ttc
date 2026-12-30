@@ -12,6 +12,8 @@ class SupplierController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', MasterSupplier::class);
+
         $query = MasterSupplier::query();
 
         if ($search = $request->input('search')) {
@@ -31,22 +33,22 @@ class SupplierController extends Controller
             $query->where('is_active', filter_var($request->input('is_active'), FILTER_VALIDATE_BOOLEAN));
         }
 
-        $perPage = (int) $request->input('per_page', 15);
-        $data = $query->latest('id')->paginate($perPage);
+        $data = $query->latest('id')->paginate($this->perPage($request));
 
-        return response()->json([
-            'data' => $data->items(),
-            'meta' => [
-                'current_page' => $data->currentPage(),
-                'last_page'    => $data->lastPage(),
-                'per_page'     => $data->perPage(),
-                'total'        => $data->total(),
-            ],
-        ]);
+        return $this->paginated($data);
+    }
+
+    public function show(MasterSupplier $supplier): JsonResponse
+    {
+        $this->authorize('view', $supplier);
+
+        return $this->ok($supplier);
     }
 
     public function store(Request $request): JsonResponse
     {
+        $this->authorize('create', MasterSupplier::class);
+
         $validated = $request->validate([
             'kode_supplier'        => ['required', 'string', 'max:50', 'unique:master_suppliers,kode_supplier'],
             'nama_supplier'        => ['required', 'string', 'max:255'],
@@ -79,6 +81,8 @@ class SupplierController extends Controller
 
     public function update(Request $request, MasterSupplier $supplier): JsonResponse
     {
+        $this->authorize('update', $supplier);
+
         $validated = $request->validate([
             'kode_supplier'        => ['required', 'string', 'max:50', 'unique:master_suppliers,kode_supplier,' . $supplier->id],
             'nama_supplier'        => ['required', 'string', 'max:255'],
@@ -110,6 +114,8 @@ class SupplierController extends Controller
 
     public function destroy(MasterSupplier $supplier): JsonResponse
     {
+        $this->authorize('delete', $supplier);
+
         if ($blocker = $supplier->deletionBlocker()) {
             return response()->json([
                 'message' => "Supplier / Vendor tidak dapat dihapus: {$blocker}. Nonaktifkan statusnya saja.",

@@ -17,6 +17,8 @@ class FinishGoodStockController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', FinishGoodStock::class);
+
         $query = FinishGoodStock::query()
             ->with(['finishGoodItem.customer', 'finishGoodItem.satuan']);
 
@@ -38,9 +40,7 @@ class FinishGoodStockController extends Controller
             $query->whereHas('finishGoodItem', fn ($q) => $q->where('customer_id', $customerId));
         }
 
-        $perPage = min(100, max(5, $request->integer('per_page', 15)));
-
-        return response()->json($query->paginate($perPage));
+        return $this->paginated($query->paginate($this->perPage($request)));
     }
 
     /**
@@ -48,6 +48,8 @@ class FinishGoodStockController extends Controller
      */
     public function track(FinishGoodStock $finishGoodStock): JsonResponse
     {
+        $this->authorize('view', $finishGoodStock);
+
         $finishGoodStock->loadMissing(['finishGoodItem.customer', 'finishGoodItem.satuan']);
 
         $taxType = TaxType::normalize($finishGoodStock->tax_type);
@@ -77,7 +79,7 @@ class FinishGoodStockController extends Controller
             ->where('source', 'SURAT_JALAN')
             ->sum('qty');
 
-        return response()->json([
+        return $this->ok([
             'stock'   => $finishGoodStock,
             'summary' => [
                 'total_packaging_in' => $totalPackagingIn,
@@ -93,6 +95,8 @@ class FinishGoodStockController extends Controller
      */
     public function adjust(Request $request, FinishGoodStock $finishGoodStock, FinishGoodStockService $service): JsonResponse
     {
+        $this->authorize('update', $finishGoodStock);
+
         $validated = $request->validate([
             'new_on_hand' => ['required', 'numeric', 'min:0'],
             'new_blocked' => ['required', 'numeric', 'min:0'],
@@ -103,7 +107,8 @@ class FinishGoodStockController extends Controller
             finishGoodItemId: (int) $finishGoodStock->finish_good_item_id,
             newOnHand: (float) $validated['new_on_hand'],
             remarks: $validated['remarks'],
-            taxType: TaxType::normalize($finishGoodStock->tax_type)
+            taxType: TaxType::normalize($finishGoodStock->tax_type),
+            newBlocked: (float) $validated['new_blocked']
         );
 
         return response()->json([
@@ -117,6 +122,8 @@ class FinishGoodStockController extends Controller
      */
     public function ledgers(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', FinishGoodMovement::class);
+
         $query = FinishGoodMovement::query()
             ->with(['finishGoodItem', 'spk', 'user'])
             ->latest('id');
@@ -146,9 +153,7 @@ class FinishGoodStockController extends Controller
             });
         }
 
-        $perPage = min(100, max(5, $request->integer('per_page', 15)));
-
-        return response()->json($query->paginate($perPage));
+        return $this->paginated($query->paginate($this->perPage($request)));
     }
 }
 

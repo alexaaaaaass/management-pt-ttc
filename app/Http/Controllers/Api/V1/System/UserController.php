@@ -13,6 +13,8 @@ class UserController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', User::class);
+
         $query = User::with('roles');
 
         if ($search = $request->input('search')) {
@@ -22,28 +24,33 @@ class UserController extends Controller
             });
         }
 
-        $perPage = (int) $request->input('per_page', 15);
-        $data = $query->latest('id')->paginate($perPage);
+        $data = $query->latest('id')->paginate($this->perPage($request));
 
-        return response()->json([
-            'data' => collect($data->items())->map(fn (User $u) => [
-                'id'         => $u->id,
-                'name'       => $u->name,
-                'email'      => $u->email,
-                'roles'      => $u->roles->pluck('name'),
-                'created_at' => $u->created_at,
-            ]),
-            'meta' => [
-                'current_page' => $data->currentPage(),
-                'last_page'    => $data->lastPage(),
-                'per_page'     => $data->perPage(),
-                'total'        => $data->total(),
-            ],
+        return $this->paginated($data, collect($data->items())->map(fn (User $u) => [
+            'id'         => $u->id,
+            'name'       => $u->name,
+            'email'      => $u->email,
+            'roles'      => $u->roles->pluck('name'),
+            'created_at' => $u->created_at,
+        ]));
+    }
+
+    public function show(User $user): JsonResponse
+    {
+        $this->authorize('view', $user);
+
+        return $this->ok([
+            'id'    => $user->id,
+            'name'  => $user->name,
+            'email' => $user->email,
+            'roles' => $user->getRoleNames(),
         ]);
     }
 
     public function store(Request $request): JsonResponse
     {
+        $this->authorize('create', User::class);
+
         $validated = $request->validate([
             'name'     => ['required', 'string', 'max:255'],
             'email'    => ['required', 'email', 'max:255', 'unique:users,email'],
@@ -75,6 +82,8 @@ class UserController extends Controller
 
     public function update(Request $request, User $user): JsonResponse
     {
+        $this->authorize('update', $user);
+
         $validated = $request->validate([
             'name'     => ['required', 'string', 'max:255'],
             'email'    => ['required', 'email', 'max:255', 'unique:users,email,' . $user->id],
@@ -111,6 +120,8 @@ class UserController extends Controller
 
     public function destroy(User $user): JsonResponse
     {
+        $this->authorize('delete', $user);
+
         if (auth()->id() === $user->id) {
             return response()->json([
                 'message' => 'Anda tidak dapat menghapus akun yang sedang digunakan.',

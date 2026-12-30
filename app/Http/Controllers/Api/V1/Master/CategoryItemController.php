@@ -11,6 +11,8 @@ class CategoryItemController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', CategoryItem::class);
+
         $query = CategoryItem::query();
 
         if ($search = $request->input('search')) {
@@ -20,22 +22,22 @@ class CategoryItemController extends Controller
             });
         }
 
-        $perPage = (int) $request->input('per_page', 15);
-        $data = $query->latest('id')->paginate($perPage);
+        $data = $query->latest('id')->paginate($this->perPage($request));
 
-        return response()->json([
-            'data' => $data->items(),
-            'meta' => [
-                'current_page' => $data->currentPage(),
-                'last_page'    => $data->lastPage(),
-                'per_page'     => $data->perPage(),
-                'total'        => $data->total(),
-            ],
-        ]);
+        return $this->paginated($data);
+    }
+
+    public function show(CategoryItem $category): JsonResponse
+    {
+        $this->authorize('view', $category);
+
+        return $this->ok($category);
     }
 
     public function store(Request $request): JsonResponse
     {
+        $this->authorize('create', CategoryItem::class);
+
         $validated = $request->validate([
             'kode_item_category' => ['required', 'string', 'max:50', 'unique:category_items,kode_item_category'],
             'nama_category'      => ['required', 'string', 'max:255'],
@@ -51,6 +53,8 @@ class CategoryItemController extends Controller
 
     public function update(Request $request, CategoryItem $category): JsonResponse
     {
+        $this->authorize('update', $category);
+
         $validated = $request->validate([
             'kode_item_category' => ['required', 'string', 'max:50', 'unique:category_items,kode_item_category,' . $category->id],
             'nama_category'      => ['required', 'string', 'max:255'],
@@ -66,6 +70,8 @@ class CategoryItemController extends Controller
 
     public function destroy(CategoryItem $category): JsonResponse
     {
+        $this->authorize('delete', $category);
+
         if ($category->typeItems()->exists() || $category->items()->exists()) {
             return response()->json([
                 'message' => 'Category Item tidak dapat dihapus karena masih memiliki Type Item atau Master Item terkait.',

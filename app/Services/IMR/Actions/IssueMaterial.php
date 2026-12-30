@@ -21,6 +21,10 @@ class IssueMaterial
         array $data
     ): void {
         DB::transaction(function () use ($imr, $data) {
+            if (! in_array($imr->status, ['Approved', 'Partial', 'Partial Issued'], true)) {
+                throw new \DomainException("IMR {$imr->no_imr} berstatus '{$imr->status}' dan tidak dapat diproses untuk pengeluaran material.");
+            }
+
             $imr->loadMissing([
                 'spk.salesOrder',
                 'items.item.stocks',
@@ -31,9 +35,10 @@ class IssueMaterial
             $taxType = $imr->resolved_tax_type;
             $taxLabel = \App\Support\TaxType::label($taxType);
             $anyProcessed = false;
+            $qtyByImrItemId = $this->resolveIssueQuantities($imr, $data['items'] ?? []);
 
-            foreach ($imr->items as $index => $item) {
-                $qtyIssue = (float) ($data['items'][$index]['qty_issue'] ?? 0);
+            foreach ($imr->items as $item) {
+                $qtyIssue = (float) ($qtyByImrItemId[$item->id] ?? 0);
 
                 if ($qtyIssue <= 0) {
                     continue;
@@ -42,7 +47,7 @@ class IssueMaterial
                 $remaining = (float) $item->qty_approved - (float) $item->qty_issued;
 
                 if ($qtyIssue > $remaining) {
-                    throw new \Exception("Qty Issue {$item->item->nama_master_item} melebihi sisa Qty Approved ({$remaining}).");
+                    throw new \DomainException("Qty Issue {$item->item->nama_master_item} melebihi sisa Qty Approved ({$remaining}).");
                 }
 
                 $stock = MaterialStock::where('item_id', $item->item_id)
@@ -51,12 +56,12 @@ class IssueMaterial
                     ->first();
 
                 if (! $stock) {
-                    throw new \Exception("Stok {$taxLabel} untuk material {$item->item->nama_master_item} tidak ditemukan.");
+                    throw new \DomainException("Stok {$taxLabel} untuk material {$item->item->nama_master_item} tidak ditemukan.");
                 }
 
                 // Cek fisik on_hand pada bucket jalur pajak SPK ini
                 if ($qtyIssue > (float) $stock->on_hand) {
-                    throw new \Exception("Stok fisik {$taxLabel} {$item->item->nama_master_item} di gudang hanya {$stock->on_hand} {$item->satuan}.");
+                    throw new \DomainException("Stok fisik {$taxLabel} {$item->item->nama_master_item} di gudang hanya {$stock->on_hand} {$item->satuan}.");
                 }
 
                 // Fix bug: increment qty_issued tepat 1 kali saja
@@ -90,7 +95,7 @@ class IssueMaterial
             if ($imr->hasPendingPlateIssue() && ! empty($data['issue_plate'])) {
                 $receiver = trim((string) ($data['plate_received_by'] ?? ''));
                 if ($receiver === '') {
-                    throw new \Exception('Nama Penerima (Operator Printing) wajib diisi untuk serah terima plate.');
+                    throw new \DomainException('Nama Penerima (Operator Printing) wajib diisi untuk serah terima plate.');
                 }
 
                 $handoverNotes = trim((string) ($data['plate_handover_notes'] ?? ''));
@@ -110,7 +115,7 @@ class IssueMaterial
                     $totalPlate = $archive->effective_qty_total;
                     $availableInRack = $archive->qty_di_rak;
                     if ($availableInRack > 0 && $qtyPlateOut > $availableInRack) {
-                        throw new \Exception("Jumlah plate diminta ({$qtyPlateOut} lembar) melebihi sisa di rak ({$availableInRack} lembar).");
+                        throw new \DomainException("Jumlah plate diminta ({$qtyPlateOut} lembar) melebihi sisa di rak ({$availableInRack} lembar).");
                     }
                     $newOut = min($totalPlate, (int) $archive->qty_dipakai + $qtyPlateOut);
                     $archive->increment('jumlah_dipakai');
@@ -133,10 +138,70 @@ class IssueMaterial
             }
 
             if (! $anyProcessed) {
-                throw new \Exception('Tidak ada material atau plate yang diproses. Isi jumlah keluar atau centang serah terima plate.');
+                throw new \DomainException('Tidak ada material atau plate yang diproses. Isi jumlah keluar atau centang serah terima plate.');
             }
 
             $this->statusUpdater->handle($imr);
         });
+    }
+
+    /**
+     * Petakan qty_issue ke ID item IMR (mendukung lookup berbasis id/imr_printing_item_id/item_id,
+     * serta fallback berbasis index posisi untuk kompatibilitas form Filament).
+     *
+     * @return array<int, float>
+     */
+    protected function resolveIssueQuantities(ImrPrinting $imr, array $rawItems): array
+    {
+        if (empty($rawItems)) {
+            return [];
+        }
+
+        $usesIdentifier = collect($rawItems)->contains(function ($row) {
+            return is_array($row) && (
+                array_key_exists('imr_printing_item_id', $row)
+                || array_key_exists('id', $row)
+                || array_key_exists('item_id', $row)
+            );
+        });
+
+        $quantities = [];
+
+        if ($usesIdentifier) {
+            $itemsById = $imr->items->keyBy('id');
+
+            foreach ($rawItems as $row) {
+                $qtyIssue = (float) ($row['qty_issue'] ?? 0);
+                $imrItemId = $row['imr_printing_item_id'] ?? $row['id'] ?? null;
+
+                if ($imrItemId !== null) {
+                    $matched = $itemsById->get((int) $imrItemId);
+                    if (! $matched) {
+                        throw new \DomainException("Item IMR #{$imrItemId} tidak ditemukan pada {$imr->no_imr}.");
+                    }
+                } elseif (isset($row['item_id'])) {
+                    $matches = $imr->items->where('item_id', (int) $row['item_id']);
+                    if ($matches->count() > 1) {
+                        throw new \DomainException("Material ID #{$row['item_id']} muncul lebih dari sekali di {$imr->no_imr}; kirimkan id item IMR secara spesifik.");
+                    }
+                    $matched = $matches->first();
+                    if (! $matched) {
+                        throw new \DomainException("Material ID #{$row['item_id']} tidak terdaftar pada {$imr->no_imr}.");
+                    }
+                } else {
+                    throw new \DomainException('Setiap baris item pengeluaran material harus menyertakan id item IMR.');
+                }
+
+                $quantities[$matched->id] = ($quantities[$matched->id] ?? 0.0) + $qtyIssue;
+            }
+
+            return $quantities;
+        }
+
+        foreach ($imr->items as $index => $item) {
+            $quantities[$item->id] = (float) ($rawItems[$index]['qty_issue'] ?? 0);
+        }
+
+        return $quantities;
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Costing;
 
 use App\Http\Controllers\Controller;
+use App\Models\OrderConfirmation;
 use App\Services\Costing\FlexoHppCalculatorService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,6 +15,7 @@ class HppCalculatorController extends Controller
      */
     public function calculate(Request $request, FlexoHppCalculatorService $calculator): JsonResponse
     {
+        $this->authorize('viewAny', OrderConfirmation::class);
         $validated = $request->validate([
             'target_order'                   => ['required', 'numeric', 'min:1'],
             'panjang_etiket_jadi'            => ['required', 'numeric', 'min:1'],

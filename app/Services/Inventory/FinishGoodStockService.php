@@ -318,11 +318,12 @@ class FinishGoodStockService
         int $finishGoodItemId,
         float $newOnHand,
         ?string $remarks = null,
-        string $taxType = TaxType::PPN
+        string $taxType = TaxType::PPN,
+        ?float $newBlocked = null
     ): FinishGoodStock {
         $taxType = TaxType::assertValid($taxType);
 
-        return DB::transaction(function () use ($finishGoodItemId, $newOnHand, $remarks, $taxType) {
+        return DB::transaction(function () use ($finishGoodItemId, $newOnHand, $remarks, $taxType, $newBlocked) {
             $stock = FinishGoodStock::firstOrCreate(
                 ['finish_good_item_id' => $finishGoodItemId, 'tax_type' => $taxType],
                 ['on_hand' => 0, 'blocked' => 0]
@@ -331,26 +332,40 @@ class FinishGoodStockService
             $stock = FinishGoodStock::where('id', $stock->id)->lockForUpdate()->first();
 
             $before = (float) $stock->on_hand;
-            $diff = round($newOnHand - $before, 2);
+            $targetOnHand = max(0.0, round($newOnHand, 2));
+            $diff = round($targetOnHand - $before, 2);
+
+            $beforeBlocked = (float) ($stock->blocked ?? 0);
+            $targetBlocked = $newBlocked !== null ? max(0.0, round($newBlocked, 2)) : $beforeBlocked;
+            $blockedDiff = round($targetBlocked - $beforeBlocked, 2);
 
             $stock->update([
-                'on_hand' => max(0.0, round($newOnHand, 2)),
+                'on_hand' => $targetOnHand,
+                'blocked' => $targetBlocked,
             ]);
 
-            if ($diff != 0.0) {
+            if ($diff != 0.0 || $blockedDiff != 0.0) {
+                $parts = [];
+                if ($diff != 0.0) {
+                    $parts[] = 'On Hand: ' . ($diff > 0 ? "+{$diff}" : "{$diff}");
+                }
+                if ($blockedDiff != 0.0) {
+                    $parts[] = 'Blocked: ' . ($blockedDiff > 0 ? "+{$blockedDiff}" : "{$blockedDiff}");
+                }
+
                 FinishGoodMovement::create([
                     'finish_good_item_id' => $finishGoodItemId,
                     'tax_type'            => $taxType,
                     'spk_id'              => null,
                     'movement_type'       => 'ADJUSTMENT',
                     'source'              => 'MANUAL_ADJUSTMENT',
-                    'qty'                 => abs($diff),
+                    'qty'                 => abs($diff != 0.0 ? $diff : $blockedDiff),
                     'before_stock'        => $before,
-                    'after_stock'         => max(0.0, round($newOnHand, 2)),
+                    'after_stock'         => $targetOnHand,
                     'reference_type'      => FinishGoodStock::class,
                     'reference_id'        => $stock->id,
                     'user_id'             => auth()->id(),
-                    'remarks'             => ($remarks ?: 'Penyesuaian Stok Manual') . ($diff > 0 ? " (+{$diff})" : " ({$diff})"),
+                    'remarks'             => ($remarks ?: 'Penyesuaian Stok Manual') . ' (' . implode(', ', $parts) . ')',
                 ]);
             }
 

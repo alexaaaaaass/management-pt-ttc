@@ -42,19 +42,24 @@ class User extends Authenticatable implements FilamentUser
         'password',
     ];
 
-    public function canAccessPanel(Panel $panel): bool
+    public function canAccessErp(): bool
     {
         if ($this->hasRole('super_admin')) {
             return true;
         }
 
-        // Blokir akses panel jika akun terhubung ke karyawan yang sudah Nonaktif / Resign / PHK
-        $karyawan = $this->karyawan;
-        if ($karyawan && in_array($karyawan->status_pegawai, ['Nonaktif', 'Resign', 'PHK'], true)) {
+        // Blokir akses sistem jika akun terhubung ke karyawan yang sudah Nonaktif / Resign / PHK
+        $statusPegawai = $this->karyawan()->value('status_pegawai');
+        if ($statusPegawai && in_array($statusPegawai, ['Nonaktif', 'Resign', 'PHK'], true)) {
             return false;
         }
 
         return true;
+    }
+
+    public function canAccessPanel(Panel $panel): bool
+    {
+        return $this->canAccessErp();
     }
 
     public function karyawan(): HasOne

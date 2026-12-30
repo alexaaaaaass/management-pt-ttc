@@ -11,6 +11,8 @@ class CustomerController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', Customer::class);
+
         $query = Customer::query();
 
         if ($search = $request->input('search')) {
@@ -22,22 +24,22 @@ class CustomerController extends Controller
             });
         }
 
-        $perPage = (int) $request->input('per_page', 15);
-        $data = $query->latest('id')->paginate($perPage);
+        $data = $query->latest('id')->paginate($this->perPage($request));
 
-        return response()->json([
-            'data' => $data->items(),
-            'meta' => [
-                'current_page' => $data->currentPage(),
-                'last_page'    => $data->lastPage(),
-                'per_page'     => $data->perPage(),
-                'total'        => $data->total(),
-            ],
-        ]);
+        return $this->paginated($data);
+    }
+
+    public function show(Customer $customer): JsonResponse
+    {
+        $this->authorize('view', $customer);
+
+        return $this->ok($customer);
     }
 
     public function store(Request $request): JsonResponse
     {
+        $this->authorize('create', Customer::class);
+
         $validated = $request->validate([
             'kode_customer'  => ['required', 'string', 'max:50', 'unique:customers,kode_customer'],
             'nama_customer'  => ['required', 'string', 'max:255'],
@@ -59,6 +61,8 @@ class CustomerController extends Controller
 
     public function update(Request $request, Customer $customer): JsonResponse
     {
+        $this->authorize('update', $customer);
+
         $validated = $request->validate([
             'kode_customer'  => ['required', 'string', 'max:50', 'unique:customers,kode_customer,' . $customer->id],
             'nama_customer'  => ['required', 'string', 'max:255'],
@@ -80,6 +84,8 @@ class CustomerController extends Controller
 
     public function destroy(Customer $customer): JsonResponse
     {
+        $this->authorize('delete', $customer);
+
         $customer->delete();
 
         return response()->json([

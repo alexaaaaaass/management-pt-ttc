@@ -28,6 +28,21 @@ class MarketingWorkflowService
             $af = $item->approvalForm;
             $customer = $af->customer;
 
+            $normalizedName = mb_strtolower(trim((string) $item->item_name));
+            if ($normalizedName !== '') {
+                $existingFg = FinishGoodItem::where('customer_id', $af->customer_id)
+                    ->whereRaw('LOWER(TRIM(nama_barang)) = ?', [$normalizedName])
+                    ->first();
+
+                if ($existingFg) {
+                    $item->updateQuietly([
+                        'finish_good_item_id' => $existingFg->id,
+                    ]);
+
+                    return $existingFg;
+                }
+            }
+
             // Default Satuan dan Tipe Item
             $satuanId = \App\Models\MasterSatuan::where('nama_satuan', 'like', '%PCS%')
                 ->orWhere('kode_satuan', 'like', '%PCS%')

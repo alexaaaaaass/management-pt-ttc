@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Warehouse;
 use App\Http\Controllers\Controller;
 use App\Models\MaterialMovement;
 use App\Models\MaterialStock;
+use App\Services\Inventory\StockService;
 use App\Support\TaxType;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,6 +17,8 @@ class MaterialStockController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', MaterialStock::class);
+
         $query = MaterialStock::query()
             ->with(['item.satuan', 'item.kategori', 'item.typeItem']);
 
@@ -38,9 +41,7 @@ class MaterialStockController extends Controller
             });
         }
 
-        $perPage = min(100, max(5, $request->integer('per_page', 15)));
-
-        return response()->json($query->paginate($perPage));
+        return $this->paginated($query->paginate($this->perPage($request)));
     }
 
     /**
@@ -48,6 +49,8 @@ class MaterialStockController extends Controller
      */
     public function track(MaterialStock $materialStock): JsonResponse
     {
+        $this->authorize('view', $materialStock);
+
         $materialStock->loadMissing(['item.satuan']);
 
         $movements = MaterialMovement::with('user')
@@ -57,9 +60,50 @@ class MaterialStockController extends Controller
             ->limit(25)
             ->get();
 
-        return response()->json([
+        return $this->ok([
             'stock'     => $materialStock,
             'movements' => $movements,
+        ]);
+    }
+
+    /**
+     * Penyesuaian Stok Material (Stock Opname Material) via StockService.
+     * Menerima new_on_hand target; selisih akan di-increase atau di-decrease otomatis.
+     */
+    public function adjust(Request $request, MaterialStock $materialStock, StockService $stockService): JsonResponse
+    {
+        $this->authorize('update', $materialStock);
+
+        $validated = $request->validate([
+            'new_on_hand' => ['required', 'numeric', 'min:0'],
+            'remarks'     => ['required', 'string', 'max:500'],
+        ]);
+
+        $current = (float) $materialStock->on_hand;
+        $target  = (float) $validated['new_on_hand'];
+        $diff    = round($target - $current, 2);
+
+        if ($diff > 0) {
+            $stockService->increaseStock(
+                itemId: (int) $materialStock->item_id,
+                qty: $diff,
+                remarks: $validated['remarks'],
+                taxType: TaxType::normalize($materialStock->tax_type),
+            );
+        } elseif ($diff < 0) {
+            $stockService->decreaseStock(
+                itemId: (int) $materialStock->item_id,
+                qty: abs($diff),
+                remarks: $validated['remarks'],
+                taxType: TaxType::normalize($materialStock->tax_type),
+            );
+        }
+
+        $materialStock->refresh();
+
+        return $this->ok([
+            'message' => 'Stok Material berhasil disesuaikan.',
+            'data'    => $materialStock->load(['item.satuan', 'item.kategori', 'item.typeItem']),
         ]);
     }
 
@@ -68,6 +112,8 @@ class MaterialStockController extends Controller
      */
     public function movements(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', MaterialMovement::class);
+
         $query = MaterialMovement::with(['item.satuan', 'user']);
 
         if ($search = trim((string) $request->input('search'))) {
@@ -89,8 +135,6 @@ class MaterialStockController extends Controller
             }
         }
 
-        $perPage = min(100, max(5, $request->integer('per_page', 15)));
-
-        return response()->json($query->latest('id')->paginate($perPage));
+        return $this->paginated($query->latest('id')->paginate($this->perPage($request)));
     }
 }

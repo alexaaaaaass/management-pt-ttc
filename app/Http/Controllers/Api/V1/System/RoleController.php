@@ -15,6 +15,10 @@ class RoleController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', Role::class);
+
+        $perPage = min(100, max(1, (int) $request->input('per_page', 15)));
+
         $query = Role::with('permissions')->withCount('permissions');
 
         if ($search = $request->input('search')) {
@@ -30,7 +34,9 @@ class RoleController extends Controller
             ->groupBy($rolePivotKey)
             ->pluck('total', $rolePivotKey);
 
-        $roles = $query->orderBy('name')->get()->map(fn (Role $r) => [
+        $paginator = $query->orderBy('name')->paginate($perPage);
+
+        $roles = $paginator->getCollection()->map(fn (Role $r) => [
             'id'                => $r->id,
             'name'              => $r->name,
             'guard_name'        => $r->guard_name,
@@ -39,11 +45,38 @@ class RoleController extends Controller
             'permissions'       => $r->permissions->pluck('name'),
         ]);
 
-        return response()->json(['data' => $roles]);
+        return response()->json([
+            'data' => $roles->values()->all(),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page'    => $paginator->lastPage(),
+                'per_page'     => $paginator->perPage(),
+                'total'        => $paginator->total(),
+            ],
+        ]);
+    }
+
+    public function show(Role $role): JsonResponse
+    {
+        $this->authorize('view', $role);
+
+        $role->load('permissions');
+
+        return response()->json([
+            'data' => [
+                'id'                => $role->id,
+                'name'              => $role->name,
+                'guard_name'        => $role->guard_name,
+                'permissions_count' => $role->permissions_count,
+                'permissions'       => $role->permissions->pluck('name'),
+            ],
+        ]);
     }
 
     public function permissions(): JsonResponse
     {
+        $this->authorize('viewAny', Role::class);
+
         $permissions = Permission::orderBy('name')->pluck('name');
 
         return response()->json(['data' => $permissions]);
@@ -51,6 +84,8 @@ class RoleController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $this->authorize('create', Role::class);
+
         $validated = $request->validate([
             'name'          => ['required', 'string', 'max:100', 'unique:roles,name'],
             'permissions'   => ['nullable', 'array'],
@@ -76,6 +111,8 @@ class RoleController extends Controller
 
     public function update(Request $request, Role $role): JsonResponse
     {
+        $this->authorize('update', $role);
+
         $validated = $request->validate([
             'name'          => ['required', 'string', 'max:100', 'unique:roles,name,' . $role->id],
             'permissions'   => ['nullable', 'array'],
@@ -98,6 +135,8 @@ class RoleController extends Controller
 
     public function destroy(Role $role): JsonResponse
     {
+        $this->authorize('delete', $role);
+
         if ($role->name === 'super_admin') {
             return response()->json([
                 'message' => 'Role super_admin tidak dapat dihapus.',

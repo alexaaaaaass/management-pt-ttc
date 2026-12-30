@@ -1383,28 +1383,31 @@ class IndigamaCoaSeeder extends Seeder
 
     private function resolveCoaClass(string $code, string $name, string $defaultCode): int
     {
-        try {
-            if (Schema::hasTable('coa_classes')) {
-                $class = CoaClass::where('code', $code)
-                    ->orWhere('code', $defaultCode)
-                    ->orWhere('name', 'LIKE', "%{$name}%")
-                    ->first();
+        if (! Schema::hasTable('coa_classes')) {
+            throw new \RuntimeException('Tabel coa_classes tidak tersedia; jalankan migrasi terlebih dahulu.');
+        }
 
-                if ($class) {
-                    return $class->id;
-                }
+        $class = CoaClass::where('code', $code)
+            ->orWhere('code', $defaultCode)
+            ->orWhere('name', 'LIKE', "%{$name}%")
+            ->first();
 
-                $created = CoaClass::create([
-                    'karyawan_id' => 1,
-                    'code' => $defaultCode,
-                    'name' => $name,
-                    'status' => 'aktif',
-                ]);
+        if ($class) {
+            return $class->id;
+        }
 
-                return $created->id;
-            }
-        } catch (\Throwable $e) {}
+        $karyawanId = Karyawan::orderBy('id')->value('id');
+        if (! $karyawanId) {
+            throw new \RuntimeException('Data karyawan belum tersedia; jalankan KaryawanSeeder terlebih dahulu.');
+        }
 
-        return 1;
+        $created = CoaClass::create([
+            'karyawan_id' => $karyawanId,
+            'code' => $defaultCode,
+            'name' => $name,
+            'status' => 'aktif',
+        ]);
+
+        return $created->id;
     }
 }

@@ -465,7 +465,7 @@ class BismillahMacroSalesSeeder extends Seeder
         };
 
         $coaBri         = $coaByCode('1111', '101.003'); // Bank BRI - Operasional (BRI TTC)
-        $coaBca         = $coaByCode('1112', '101.002'); // Bank BCA - Operasional (BCA TTC)
+        $coaBca         = $coaByCode('1112', '101.101', '101.002'); // Bank BCA - Operasional (BCA TTC)
         $coaPetty       = $coaByCode('1116', '101.001'); // Petty Cash (Cash on Hand)
         $coaPiutang     = $coaByCode('1121', '101.201'); // Piutang - Barang Jadi IDR
         $coaPersBaku    = $coaByCode('1141', '101.301'); // Persediaan Bahan Baku

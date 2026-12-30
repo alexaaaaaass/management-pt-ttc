@@ -30,11 +30,11 @@ class PenerimaanBarangService
     }
 
     /**
-     * Cek apakah Penerimaan Barang aman untuk dimodifikasi atau dihapus (tidak memiliki retur).
+     * Cek apakah Penerimaan Barang aman untuk dimodifikasi atau dihapus (tidak memiliki retur atau tagihan PO Billing).
      */
     public function canModify(PenerimaanBarang $pb): bool
     {
-        return ! $pb->externalReturns()->exists();
+        return ! $pb->externalReturns()->exists() && ! $pb->poBilling()->exists();
     }
 
     /**
@@ -133,8 +133,12 @@ class PenerimaanBarangService
     public function updatePenerimaanBarang(PenerimaanBarang $pb, array $data, array $items): PenerimaanBarang
     {
         return DB::transaction(function () use ($pb, $data, $items) {
-            if (! $this->canModify($pb)) {
-                throw new \Exception('Penerimaan Barang tidak dapat diedit karena sudah memiliki Retur Eksternal terkait.');
+            if ($pb->poBilling()->exists()) {
+                throw new \DomainException('Penerimaan Barang tidak dapat diedit karena sudah memiliki Tagihan Supplier (PO Billing) terkait.');
+            }
+
+            if ($pb->externalReturns()->exists()) {
+                throw new \DomainException('Penerimaan Barang tidak dapat diedit karena sudah memiliki Retur Eksternal terkait.');
             }
 
             $pb->loadMissing(['items.purchaseOrderItem', 'purchaseOrder.items']);
@@ -205,8 +209,12 @@ class PenerimaanBarangService
     public function deletePenerimaanBarang(PenerimaanBarang $pb): bool
     {
         return DB::transaction(function () use ($pb) {
-            if (! $this->canModify($pb)) {
-                throw new \Exception('Penerimaan Barang tidak dapat dihapus karena sudah memiliki Retur Eksternal terkait.');
+            if ($pb->poBilling()->exists()) {
+                throw new \DomainException('Penerimaan Barang tidak dapat dihapus karena sudah memiliki Tagihan Supplier (PO Billing) terkait.');
+            }
+
+            if ($pb->externalReturns()->exists()) {
+                throw new \DomainException('Penerimaan Barang tidak dapat dihapus karena sudah memiliki Retur Eksternal terkait.');
             }
 
             $pb->loadMissing(['items.purchaseOrderItem', 'purchaseOrder']);

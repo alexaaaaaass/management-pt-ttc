@@ -17,6 +17,8 @@ class FinishGoodItemController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', FinishGoodItem::class);
+
         $query = FinishGoodItem::with(['customer', 'typeItem', 'satuan', 'materials.item', 'materials.departemen']);
 
         if ($request->boolean('with_trashed')) {
@@ -32,23 +34,16 @@ class FinishGoodItemController extends Controller
             });
         }
 
-        $perPage = (int) $request->input('per_page', 15);
-        $data = $query->latest('id')->paginate($perPage);
+        $data = $query->latest('id')->paginate($this->perPage($request));
 
-        return response()->json([
-            'data' => $data->items(),
-            'meta' => [
-                'current_page' => $data->currentPage(),
-                'last_page'    => $data->lastPage(),
-                'per_page'     => $data->perPage(),
-                'total'        => $data->total(),
-            ],
-        ]);
+        return $this->paginated($data);
     }
 
     public function options(): JsonResponse
     {
-        return response()->json([
+        $this->authorize('viewAny', FinishGoodItem::class);
+
+        return $this->ok([
             'customers'   => Customer::select('id', 'kode_customer', 'nama_customer')->orderBy('nama_customer')->get(),
             'types'       => TypeItem::select('id', 'kode_type_item', 'nama_type_item')->orderBy('nama_type_item')->get(),
             'satuans'     => MasterSatuan::select('id', 'kode_satuan', 'nama_satuan')->orderBy('nama_satuan')->get(),
@@ -63,11 +58,15 @@ class FinishGoodItemController extends Controller
             ->with(['customer', 'typeItem', 'satuan', 'materials.item', 'materials.departemen'])
             ->findOrFail($id);
 
+        $this->authorize('view', $item);
+
         return response()->json(['data' => $item]);
     }
 
     public function store(Request $request): JsonResponse
     {
+        $this->authorize('create', FinishGoodItem::class);
+
         $validated = $request->validate([
             'customer_id'          => ['required', 'exists:customers,id'],
             'type_item_id'         => ['required', 'exists:type_items,id'],
@@ -122,6 +121,7 @@ class FinishGoodItemController extends Controller
     public function update(Request $request, int $id): JsonResponse
     {
         $finishGoodItem = FinishGoodItem::withTrashed()->findOrFail($id);
+        $this->authorize('update', $finishGoodItem);
 
         $validated = $request->validate([
             'customer_id'          => ['required', 'exists:customers,id'],
@@ -180,6 +180,7 @@ class FinishGoodItemController extends Controller
     public function destroy(int $id): JsonResponse
     {
         $item = FinishGoodItem::findOrFail($id);
+        $this->authorize('delete', $item);
         $item->delete();
 
         return response()->json([
@@ -190,6 +191,7 @@ class FinishGoodItemController extends Controller
     public function restore(int $id): JsonResponse
     {
         $item = FinishGoodItem::withTrashed()->findOrFail($id);
+        $this->authorize('restore', $item);
         $item->restore();
 
         return response()->json([

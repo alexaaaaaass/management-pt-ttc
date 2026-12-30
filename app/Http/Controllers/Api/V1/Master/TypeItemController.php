@@ -11,6 +11,8 @@ class TypeItemController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', TypeItem::class);
+
         $query = TypeItem::with('category');
 
         if ($search = $request->input('search')) {
@@ -25,22 +27,22 @@ class TypeItemController extends Controller
             $query->where('category_item_id', $categoryId);
         }
 
-        $perPage = (int) $request->input('per_page', 15);
-        $data = $query->latest('id')->paginate($perPage);
+        $data = $query->latest('id')->paginate($this->perPage($request));
 
-        return response()->json([
-            'data' => $data->items(),
-            'meta' => [
-                'current_page' => $data->currentPage(),
-                'last_page'    => $data->lastPage(),
-                'per_page'     => $data->perPage(),
-                'total'        => $data->total(),
-            ],
-        ]);
+        return $this->paginated($data);
+    }
+
+    public function show(TypeItem $type): JsonResponse
+    {
+        $this->authorize('view', $type);
+
+        return $this->ok($type->load('category'));
     }
 
     public function store(Request $request): JsonResponse
     {
+        $this->authorize('create', TypeItem::class);
+
         $validated = $request->validate([
             'kode_type_item'   => ['required', 'string', 'max:50', 'unique:type_items,kode_type_item'],
             'nama_type_item'   => ['required', 'string', 'max:255'],
@@ -58,6 +60,8 @@ class TypeItemController extends Controller
 
     public function update(Request $request, TypeItem $type): JsonResponse
     {
+        $this->authorize('update', $type);
+
         $validated = $request->validate([
             'kode_type_item'   => ['required', 'string', 'max:50', 'unique:type_items,kode_type_item,' . $type->id],
             'nama_type_item'   => ['required', 'string', 'max:255'],
@@ -75,6 +79,8 @@ class TypeItemController extends Controller
 
     public function destroy(TypeItem $type): JsonResponse
     {
+        $this->authorize('delete', $type);
+
         if ($type->items()->exists()) {
             return response()->json([
                 'message' => 'Type Item tidak dapat dihapus karena masih digunakan di Master Item.',

@@ -7,15 +7,19 @@ use App\Models\ApprovalForm;
 use App\Models\ApprovalFormItem;
 use App\Models\Customer;
 use App\Models\FinishGoodItem;
+use App\Models\OrderConfirmation;
 use App\Services\Marketing\MarketingWorkflowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ApprovalFormController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', ApprovalForm::class);
+
         $query = ApprovalForm::with(['customer', 'items.finishGoodItem', 'orderConfirmation']);
 
         if ($search = $request->input('search')) {
@@ -32,7 +36,7 @@ class ApprovalFormController extends Controller
             }
         }
 
-        $perPage = (int) $request->input('per_page', 15);
+        $perPage = min(100, max(1, (int) $request->input('per_page', 15)));
         $data = $query->latest('id')->paginate($perPage);
 
         $rows = collect($data->items())->map(function (ApprovalForm $af) {
@@ -55,8 +59,25 @@ class ApprovalFormController extends Controller
         ]);
     }
 
+    public function show(ApprovalForm $approvalForm): JsonResponse
+    {
+        $this->authorize('view', $approvalForm);
+
+        $approvalForm->load(['customer', 'items.finishGoodItem', 'orderConfirmation']);
+
+        return response()->json([
+            'data' => array_merge($approvalForm->toArray(), [
+                'has_oc'                => (bool) $approvalForm->orderConfirmation,
+                'order_confirmation_id' => $approvalForm->orderConfirmation?->id,
+                'oc_doc_no'             => $approvalForm->orderConfirmation?->doc_no,
+            ]),
+        ]);
+    }
+
     public function options(): JsonResponse
     {
+        $this->authorize('viewAny', ApprovalForm::class);
+
         return response()->json([
             'customers' => Customer::select('id', 'kode_customer', 'nama_customer', 'nama_pic')
                 ->orderBy('nama_customer')
@@ -70,6 +91,8 @@ class ApprovalFormController extends Controller
 
     public function store(Request $request, MarketingWorkflowService $workflow): JsonResponse
     {
+        $this->authorize('create', ApprovalForm::class);
+
         $validated = $request->validate([
             'customer_id'         => ['required', 'exists:customers,id'],
             'tanggal'             => ['required', 'date'],
@@ -151,6 +174,14 @@ class ApprovalFormController extends Controller
 
     public function update(Request $request, ApprovalForm $approvalForm, MarketingWorkflowService $workflow): JsonResponse
     {
+        $this->authorize('update', $approvalForm);
+
+        if ($approvalForm->hasOrderConfirmation()) {
+            return response()->json([
+                'message' => 'Approval Form tidak dapat diubah karena sudah dikonversi menjadi Order Confirmation.',
+            ], 422);
+        }
+
         $validated = $request->validate([
             'customer_id'         => ['required', 'exists:customers,id'],
             'tanggal'             => ['required', 'date'],
@@ -158,8 +189,10 @@ class ApprovalFormController extends Controller
             'catatan_produksi'    => ['nullable', 'string'],
             'disetujui_marketing' => ['nullable', 'string', 'max:255'],
             'disetujui_produksi'  => ['nullable', 'string', 'max:255'],
-            'status'              => ['nullable', 'in:draft,approved,converted_to_oc'],
+            'status'              => ['nullable', 'in:draft,reviewed_marketing,approved_produksi,approved,cancelled'],
+            'auto_create_fg'      => ['nullable', 'boolean'],
             'items'               => ['required', 'array', 'min:1'],
+            'items.*.id'                  => ['nullable', 'integer'],
             'items.*.finish_good_item_id' => ['nullable', 'exists:finish_good_items,id'],
             'items.*.item_name'           => ['required', 'string', 'max:255'],
             'items.*.jenis'               => ['nullable', 'string', 'max:100'],
@@ -187,33 +220,66 @@ class ApprovalFormController extends Controller
                 'status'              => $validated['status'] ?? $approvalForm->status,
             ]);
 
-            $approvalForm->items()->delete();
+            $autoCreateFg = (bool) ($validated['auto_create_fg'] ?? false);
+            $existingItems = $approvalForm->items()->get()->keyBy('id');
+            $keptIds = [];
 
             foreach ($validated['items'] as $row) {
-                $item = ApprovalFormItem::create([
-                    'approval_form_id'    => $approvalForm->id,
-                    'finish_good_item_id' => $row['finish_good_item_id'] ?? null,
-                    'item_name'           => $row['item_name'],
-                    'jenis'               => $row['jenis'] ?? null,
-                    'komponen'            => $row['komponen'] ?? null,
-                    'isi'                 => $row['isi'] ?? null,
-                    'kertas'              => $row['kertas'] ?? null,
-                    'warna'               => $row['warna'] ?? null,
-                    'finishing'           => $row['finishing'] ?? null,
-                    'qty'                 => (float) $row['qty'],
-                    'satuan'              => $row['satuan'] ?? 'Pcs',
-                    'cek_desain'          => (bool) ($row['cek_desain'] ?? false),
-                    'cek_plate'           => (bool) ($row['cek_plate'] ?? false),
-                    'cek_produksi'        => (bool) ($row['cek_produksi'] ?? false),
-                    'cek_qc'              => (bool) ($row['cek_qc'] ?? false),
-                ]);
+                if (! empty($row['id'])) {
+                    $itemId = (int) $row['id'];
+                    $item = $existingItems->get($itemId);
+                    if (! $item) {
+                        throw ValidationException::withMessages([
+                            'items' => "Item Approval Form #{$itemId} tidak ditemukan pada dokumen ini.",
+                        ]);
+                    }
 
-                if (empty($item->finish_good_item_id)) {
+                    $item->update([
+                        'finish_good_item_id' => array_key_exists('finish_good_item_id', $row) ? $row['finish_good_item_id'] : $item->finish_good_item_id,
+                        'item_name'           => $row['item_name'],
+                        'jenis'               => $row['jenis'] ?? null,
+                        'komponen'            => $row['komponen'] ?? null,
+                        'isi'                 => $row['isi'] ?? null,
+                        'kertas'              => $row['kertas'] ?? null,
+                        'warna'               => $row['warna'] ?? null,
+                        'finishing'           => $row['finishing'] ?? null,
+                        'qty'                 => (float) $row['qty'],
+                        'satuan'              => $row['satuan'] ?? ($item->satuan ?: 'Pcs'),
+                        'cek_desain'          => array_key_exists('cek_desain', $row) ? (bool) $row['cek_desain'] : (bool) $item->cek_desain,
+                        'cek_plate'           => array_key_exists('cek_plate', $row) ? (bool) $row['cek_plate'] : (bool) $item->cek_plate,
+                        'cek_produksi'        => array_key_exists('cek_produksi', $row) ? (bool) $row['cek_produksi'] : (bool) $item->cek_produksi,
+                        'cek_qc'              => array_key_exists('cek_qc', $row) ? (bool) $row['cek_qc'] : (bool) $item->cek_qc,
+                    ]);
+                } else {
+                    $item = ApprovalFormItem::create([
+                        'approval_form_id'    => $approvalForm->id,
+                        'finish_good_item_id' => $row['finish_good_item_id'] ?? null,
+                        'item_name'           => $row['item_name'],
+                        'jenis'               => $row['jenis'] ?? null,
+                        'komponen'            => $row['komponen'] ?? null,
+                        'isi'                 => $row['isi'] ?? null,
+                        'kertas'              => $row['kertas'] ?? null,
+                        'warna'               => $row['warna'] ?? null,
+                        'finishing'           => $row['finishing'] ?? null,
+                        'qty'                 => (float) $row['qty'],
+                        'satuan'              => $row['satuan'] ?? 'Pcs',
+                        'cek_desain'          => (bool) ($row['cek_desain'] ?? false),
+                        'cek_plate'           => (bool) ($row['cek_plate'] ?? false),
+                        'cek_produksi'        => (bool) ($row['cek_produksi'] ?? false),
+                        'cek_qc'              => (bool) ($row['cek_qc'] ?? false),
+                    ]);
+                }
+
+                $keptIds[] = $item->id;
+
+                if ($autoCreateFg && empty($item->finish_good_item_id)) {
                     $workflow->createOrLinkFinishGoodFromApprovalFormItem($item);
                 }
             }
 
-            return $approvalForm->load(['customer', 'items.finishGoodItem', 'orderConfirmation']);
+            $approvalForm->items()->whereNotIn('id', $keptIds)->delete();
+
+            return $approvalForm->fresh(['customer', 'items.finishGoodItem', 'orderConfirmation']);
         });
 
         return response()->json([
@@ -224,6 +290,8 @@ class ApprovalFormController extends Controller
 
     public function destroy(ApprovalForm $approvalForm): JsonResponse
     {
+        $this->authorize('delete', $approvalForm);
+
         if ($approvalForm->orderConfirmation()->exists()) {
             return response()->json([
                 'message' => 'Approval Form tidak dapat dihapus karena sudah memiliki Order Confirmation.',
@@ -239,6 +307,9 @@ class ApprovalFormController extends Controller
 
     public function convertToOc(ApprovalForm $approvalForm, MarketingWorkflowService $workflow): JsonResponse
     {
+        $this->authorize('update', $approvalForm);
+        $this->authorize('create', OrderConfirmation::class);
+
         $oc = $workflow->generateOrderConfirmationFromApprovalForm($approvalForm);
 
         return response()->json([

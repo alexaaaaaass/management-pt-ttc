@@ -31,13 +31,27 @@ class AuthController extends Controller
             ]);
         }
 
+        if (! $user->canAccessErp()) {
+            $user->tokens()->delete();
+
+            return response()->json([
+                'message' => 'Akun Anda tidak aktif atau sudah resign. Hubungi HRD atau Administrator.',
+            ], 403);
+        }
+
+        // Bersihkan token kedaluwarsa milik user ini
+        $user->tokens()->where('expires_at', '<', now())->delete();
+
         $deviceName = $credentials['device_name'] ?? 'ttc-nextjs-web';
-        $token = $user->createToken($deviceName)->plainTextToken;
+        $expirationMinutes = max(1, (int) config('sanctum.expiration', 480));
+        $expiresAt = now()->addMinutes($expirationMinutes);
+        $token = $user->createToken($deviceName, ['*'], $expiresAt)->plainTextToken;
 
         return response()->json([
             'message'     => 'Login berhasil.',
             'token'       => $token,
             'token_type'  => 'Bearer',
+            'expires_at'  => $expiresAt->toIso8601String(),
             'user'        => [
                 'id'    => $user->id,
                 'name'  => $user->name,
@@ -68,11 +82,20 @@ class AuthController extends Controller
     }
 
     /**
-     * Logout & cabut token Sanctum saat ini.
+     * Logout & cabut token Sanctum saat ini (atau seluruh perangkat jika all_devices=true).
      */
     public function logout(Request $request): JsonResponse
     {
-        $request->user()?->currentAccessToken()?->delete();
+        $user = $request->user();
+
+        if ($user && $request->boolean('all_devices')) {
+            $user->tokens()->delete();
+        } else {
+            $token = $user?->currentAccessToken();
+            if ($token && method_exists($token, 'delete')) {
+                $token->delete();
+            }
+        }
 
         return response()->json([
             'message' => 'Logout berhasil.',

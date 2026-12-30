@@ -18,6 +18,8 @@ class SalesOrderController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', SalesOrder::class);
+
         $query = SalesOrder::with(['customer', 'itemable', 'orderConfirmation']);
 
         if ($search = $request->input('search')) {
@@ -29,7 +31,7 @@ class SalesOrderController extends Controller
             });
         }
 
-        $perPage = (int) $request->input('per_page', 15);
+        $perPage = min(100, max(1, (int) $request->input('per_page', 15)));
         $data = $query->latest('id')->paginate($perPage);
 
         $rows = collect($data->items())->map(function (SalesOrder $so) {
@@ -52,8 +54,26 @@ class SalesOrderController extends Controller
         ]);
     }
 
+    public function show(SalesOrder $salesOrder): JsonResponse
+    {
+        $this->authorize('view', $salesOrder);
+
+        $salesOrder->load(['customer', 'itemable', 'orderConfirmation']);
+
+        return response()->json([
+            'data' => array_merge($salesOrder->toArray(), [
+                'effective_product_name' => $salesOrder->product_name,
+                'qty_delivered'          => (float) $salesOrder->qty_delivered,
+                'qty_outstanding'        => (float) $salesOrder->qty_outstanding,
+                'total_nilai'            => (float) $salesOrder->qty * (float) $salesOrder->harga_pcs,
+            ]),
+        ]);
+    }
+
     public function options(): JsonResponse
     {
+        $this->authorize('viewAny', SalesOrder::class);
+
         $finishGoods = FinishGoodItem::with('stock')
             ->select(
                 'id', 'customer_id', 'kode_material_produk', 'nama_barang',
@@ -79,6 +99,8 @@ class SalesOrderController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $this->authorize('create', SalesOrder::class);
+
         $validated = $request->validate([
             'customer_id'          => ['required', 'exists:customers,id'],
             'itemable_id'          => ['required', 'exists:finish_good_items,id'],
@@ -97,7 +119,10 @@ class SalesOrderController extends Controller
         ]);
 
         $fg = FinishGoodItem::findOrFail($validated['itemable_id']);
-        $noSo = $validated['no_sales_order'] ?: ('SO-' . date('ym') . '-' . str_pad((SalesOrder::withTrashed()->count() + 1), 4, '0', STR_PAD_LEFT));
+        $rawNoSo = trim((string) ($validated['no_sales_order'] ?? ''));
+        $noSo = $rawNoSo !== ''
+            ? $this->salesOrderService->ensureUniqueNoSalesOrder($rawNoSo)
+            : $this->salesOrderService->generateNoSalesOrder();
 
         $so = $this->salesOrderService->createSalesOrder([
             'customer_id'          => $validated['customer_id'],
@@ -137,6 +162,8 @@ class SalesOrderController extends Controller
 
     public function update(Request $request, SalesOrder $salesOrder): JsonResponse
     {
+        $this->authorize('update', $salesOrder);
+
         $validated = $request->validate([
             'customer_id'          => ['required', 'exists:customers,id'],
             'itemable_id'          => ['required', 'exists:finish_good_items,id'],
@@ -182,6 +209,8 @@ class SalesOrderController extends Controller
 
     public function destroy(SalesOrder $salesOrder): JsonResponse
     {
+        $this->authorize('delete', $salesOrder);
+
         if ($salesOrder->suratJalans()->exists()) {
             return response()->json([
                 'message' => 'Sales Order tidak dapat dihapus karena sudah memiliki Surat Jalan pengiriman.',
